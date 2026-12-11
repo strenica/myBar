@@ -62,22 +62,31 @@ _ = late.apply([window(1, 10)])
 check("a newly launched app goes after the running one",
       late.apply([window(9, 30), window(1, 10)]).map(\.id), [1, 9])
 
-// The bar hides when an application fills the display. Zoomed windows are the case that must
-// not trigger it: they stop at the menu bar, which is exactly what tells them apart.
+// The bar hides when an application fills the display. What separates a fullscreen window from a
+// window zoomed with a double-click is the reserved strip: the zoom stops at it, fullscreen goes
+// past it to the bottom of the display.
 print("fullscreen")
 let display = CGRect(x: 0, y: 0, width: 1470, height: 956)
-func box(_ width: CGFloat, _ height: CGFloat, _ x: CGFloat = 0, _ y: CGFloat = 0) -> CGRect {
-    CGRect(x: x, y: y, width: width, height: height)
-}
-check("a window the size of the display counts", Fullscreen.covers(box(1470, 956), display))
-check("a zoomed window that leaves the menu bar alone does not",
-      !Fullscreen.covers(box(1470, 931), display))
-check("a full-height window on another display does not",
-      !Fullscreen.covers(box(1470, 956, 1470, 0), display))
-check("a window one point inside the edges still counts",
-      Fullscreen.covers(box(1468, 954, 1, 1), display))
-check("a window dragged well off the edge does not",
-      !Fullscreen.covers(box(1470, 956, -40, 0), display))
+let reserved = CGRect(x: 0, y: 40, width: 1470, height: 883)   // with a 40 pt bar reserved
+let unreserved = CGRect(x: 0, y: 0, width: 1470, height: 923)  // no strip: menu bar only
+
+check("a fullscreen window that reaches past the reserved strip counts",
+      Fullscreen.isFullscreen(window: CGRect(x: 0, y: 0, width: 1470, height: 923),
+                              screenFrame: display, usable: reserved))
+check("a window zoomed to the reserved strip does not",
+      !Fullscreen.isFullscreen(window: reserved, screenFrame: display, usable: reserved))
+check("a window covering the whole display counts",
+      Fullscreen.isFullscreen(window: display, screenFrame: display, usable: reserved))
+check("a window on another display does not",
+      !Fullscreen.isFullscreen(window: CGRect(x: 1470, y: 0, width: 1920, height: 1080),
+                               screenFrame: display, usable: reserved))
+check("a small window in the corner does not",
+      !Fullscreen.isFullscreen(window: CGRect(x: 100, y: 0, width: 600, height: 400),
+                               screenFrame: display, usable: reserved))
+check("without a strip, a zoom is not mistaken for fullscreen",
+      !Fullscreen.isFullscreen(window: unreserved, screenFrame: display, usable: unreserved))
+check("without a strip, a window covering everything still counts",
+      Fullscreen.isFullscreen(window: display, screenFrame: display, usable: unreserved))
 
 if failures == 0 {
     print("all tests passed")

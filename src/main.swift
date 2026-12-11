@@ -202,7 +202,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard settings.hideInFullscreen || isFullscreenHidden else { return }
 
         let screen = panel.screen ?? NSScreen.main
-        let covered = settings.hideInFullscreen && screen.map(Fullscreen.isCovered) == true
+        let covered = settings.hideInFullscreen && screen.map(Fullscreen.isFullscreen) == true
         guard covered != isFullscreenHidden else { return }
         isFullscreenHidden = covered
 

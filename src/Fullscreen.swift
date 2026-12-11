@@ -3,22 +3,23 @@ import AppKit
 /// Whether an application is filling a display.
 ///
 /// Nothing in the public API reports the kind of Space the user is on, and a browser's video
-/// fullscreen does not even create a fullscreen Space — it just resizes its window over the
-/// whole screen. What both cases do produce is a layer-0 window the size of the display, which
-/// can be read from the window server. The bar itself sits a few points *above* such a window,
-/// so without this check it draws over the film.
+/// fullscreen does not even create a fullscreen Space — it resizes its window over the display.
+/// So the geometry has to answer it, and the reserved strip is what makes that possible: a window
+/// zoomed with a double-click stops *at* the strip, while a fullscreen window reaches past it to
+/// the bottom of the display. Without a strip both land in the same place, which is why the bar
+/// stands down on displays where nothing is reserved.
 enum Fullscreen {
     /// Slack in points, so a window drawn a hair inside the display still counts.
     static let tolerance: CGFloat = 2
 
-    /// Dock and the window server keep full-screen layer-0 windows of their own; they are the
-    /// system talking about itself, not an application going full screen.
+    /// Dock and the window server keep windows of their own; they are the system talking about
+    /// itself, not an application taking the display.
     private static let systemOwners: Set<String> = [
         "Dock", "Window Server", "WindowManager", "Control Center", "Notification Center"
     ]
 
-    /// Bounds of every on-screen window that fills a display, in Cocoa coordinates.
-    static func coveringWindows() -> [CGRect] {
+    /// A window's rectangle in Cocoa's coordinates, for every window that could take a display.
+    static func candidateWindows() -> [CGRect] {
         guard let raw = CGWindowListCopyWindowInfo(
             [.optionOnScreenOnly, .excludeDesktopElements],
             kCGNullWindowID
@@ -47,17 +48,30 @@ enum Fullscreen {
         return result
     }
 
-    static func isCovered(_ screen: NSScreen) -> Bool {
-        // Without a strip reserved for the menu bar, a merely zoomed window also fills the display
-        // and nothing can tell the two apart. That is the state of every display that does not own
-        // the menu bar — a secondary display reserves nothing at all — and of every display when
-        // the menu bar hides itself. A bar that never hides is the smaller mistake than one that
-        // vanishes and stays gone, so the feature stands down there.
+    static func isFullscreen(_ screen: NSScreen) -> Bool {
+        // With nothing reserved for the menu bar there is no usable strip to tell a zoom from a
+        // fullscreen window, so the bar stays rather than vanish over a zoom.
         guard screen.visibleFrame.maxY < screen.frame.maxY - 1 else { return false }
-        return coveringWindows().contains { covers($0, screen.frame) }
+        let windows = candidateWindows()
+        return windows.contains {
+            isFullscreen(window: $0, screenFrame: screen.frame, usable: screen.visibleFrame)
+        }
     }
 
     /// The rule itself, kept free of screens and window lists so it can be tested.
+    static func isFullscreen(window: CGRect, screenFrame: CGRect, usable: CGRect) -> Bool {
+        guard abs(window.minX - screenFrame.minX) <= tolerance,
+              abs(window.width - screenFrame.width) <= tolerance,
+              // Bottom edge on the bottom of the display, top edge at the top of the usable area.
+              abs(window.minY - screenFrame.minY) <= tolerance,
+              window.maxY >= usable.maxY - tolerance
+        else { return false }
+
+        // Reaching below the usable strip is what a zoom never does. Where there is no strip, only
+        // a window covering the whole display counts.
+        return window.minY < usable.minY - tolerance || covers(window, screenFrame)
+    }
+
     static func covers(_ window: CGRect, _ screen: CGRect) -> Bool {
         abs(window.minX - screen.minX) <= tolerance
             && abs(window.maxX - screen.maxX) <= tolerance
