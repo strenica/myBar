@@ -4,6 +4,10 @@ final class BarModel: ObservableObject {
     @Published private(set) var windows: [TaskWindow] = []
     @Published private(set) var trusted: Bool = AX.trusted
 
+    /// Set while the panel is off-screen: nobody can be looking at the bar, so polling the
+    /// accessibility tree is pure waste.
+    var isPaused = false
+
     private var timer: Timer?
     private var observers: [NSObjectProtocol] = []
 
@@ -36,6 +40,7 @@ final class BarModel: ObservableObject {
     }
 
     func refresh() {
+        guard !isPaused else { return }
         let nowTrusted = AX.trusted
         if nowTrusted != trusted { trusted = nowTrusted }
 

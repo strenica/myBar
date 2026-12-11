@@ -40,6 +40,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         )
 
         show()
+        // The subscription below skips its first value, so the launch-time hide has to be
+        // requested here or an auto-hiding bar would stay visible until the pointer left it.
+        if settings.autoHide { scheduleHide(after: 2.5) }
 
         // Turning auto-hide off must bring a hidden bar back immediately, rather than leaving
         // the panel parked off-screen until the pointer finds the hot edge.
@@ -83,12 +86,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         isShown = true
         panel.setFrame(Geometry.shownFrame(on: screen), display: true)
         panel.orderFrontRegardless()
+        model.isPaused = false
         model.refresh()
     }
 
     private func hide() {
         guard settings.autoHide, let panel, let screen = panel.screen ?? NSScreen.main else { return }
         isShown = false
+        model.isPaused = true
         panel.setFrame(Geometry.hiddenFrame(on: screen), display: false)
     }
 

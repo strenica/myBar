@@ -28,6 +28,15 @@ enum AX {
         attr(element, name) as? Bool
     }
 
+    /// Reads several attributes in one round trip. Every AX call is a message to the target
+    /// process, so this is what keeps the poll cheap as window and application counts grow.
+    static func attributes(_ element: AXUIElement, _ names: [String]) -> [Any]? {
+        var values: CFArray?
+        guard AXUIElementCopyMultipleAttributeValues(element, names as CFArray, [], &values) == .success,
+              let array = values as? [Any], array.count == names.count else { return nil }
+        return array
+    }
+
     static func setBool(_ element: AXUIElement, _ name: String, _ value: Bool) {
         AXUIElementSetAttributeValue(element, name as CFString, value ? kCFBooleanTrue : kCFBooleanFalse)
     }
@@ -49,6 +58,14 @@ extension TaskWindow {
     /// Windows macOS reports as chrome rather than something the user can switch to.
     private static let skippedSubroles: Set<String> = ["AXSystemDialog", "AXPopup", "AXSheet"]
 
+    /// Read together, in one IPC round trip per window.
+    private static let windowAttributes = [
+        kAXRoleAttribute,
+        kAXSubroleAttribute,
+        kAXTitleAttribute,
+        kAXMinimizedAttribute
+    ]
+
     static func list() -> [TaskWindow] {
         guard AX.trusted else { return [] }
         let workspace = NSWorkspace.shared
@@ -68,11 +85,18 @@ extension TaskWindow {
             guard let windows = AX.attr(appElement, kAXWindowsAttribute) as? [AXUIElement] else { continue }
 
             for window in windows {
-                guard let id = windowID(window) else { continue }
-                if let subrole = AX.string(window, kAXSubroleAttribute), skippedSubroles.contains(subrole) { continue }
+                guard let values = AX.attributes(window, windowAttributes),
+                      values[0] as? String == kAXWindowRole as String else { continue }
 
-                let title = AX.string(window, kAXTitleAttribute) ?? ""
-                let minimized = AX.bool(window, kAXMinimizedAttribute) ?? false
+                // CFHash is stable for the lifetime of the window, so it doubles as the identity
+                // the bar diffs on between polls.
+                let id = CFHash(window)
+                guard id != 0 else { continue }
+
+                if let subrole = values[1] as? String, skippedSubroles.contains(subrole) { continue }
+
+                let title = values[2] as? String ?? ""
+                let minimized = values[3] as? Bool ?? false
                 let isFrontmost = (id == frontWindowID)
                 // Untitled windows are the desktop, palettes and other chrome; keep them only
                 // when minimized, so a minimized window can still be brought back.
@@ -92,17 +116,6 @@ extension TaskWindow {
         }
         return result
     }
-
-    /// CFHash of an AX window element is stable for the lifetime of the window, so it
-    /// doubles as the identity the bar diffs on between polls.
-    private static func windowID(_ window: AXUIElement) -> UInt? {
-        let role = AX.string(window, kAXRoleAttribute)
-        guard role == kAXWindowRole as String else { return nil }
-        let id = CFHash(window)
-        return id == 0 ? nil : id
-    }
-
-    var isAlive: Bool { AX.string(element, kAXRoleAttribute) == kAXWindowRole as String }
 
     func focus() {
         if let app = NSRunningApplication(processIdentifier: pid) {
