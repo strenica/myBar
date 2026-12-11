@@ -13,6 +13,7 @@ final class Settings: ObservableObject {
         static let maxButtonWidth = "maxButtonWidth"
         static let showTitles = "showTitles"
         static let keepDisplayAwake = "keepDisplayAwake"
+        static let iconSize = "iconSize"
     }
 
     private let defaults: UserDefaults
@@ -27,7 +28,8 @@ final class Settings: ObservableObject {
             Key.barHeight: 40.0,
             Key.maxButtonWidth: 190.0,
             Key.showTitles: true,
-            Key.keepDisplayAwake: false
+            Key.keepDisplayAwake: false,
+            Key.iconSize: 16.0
         ])
         autoHide = defaults.bool(forKey: Key.autoHide)
         keepOrder = defaults.bool(forKey: Key.keepOrder)
@@ -35,6 +37,7 @@ final class Settings: ObservableObject {
         maxButtonWidth = defaults.double(forKey: Key.maxButtonWidth)
         showTitles = defaults.bool(forKey: Key.showTitles)
         keepDisplayAwake = defaults.bool(forKey: Key.keepDisplayAwake)
+        iconSize = defaults.double(forKey: Key.iconSize)
     }
 
     @Published var autoHide: Bool {
@@ -56,6 +59,11 @@ final class Settings: ObservableObject {
 
     @Published var showTitles: Bool {
         didSet { defaults.set(showTitles, forKey: Key.showTitles) }
+    }
+
+    /// Window icon side in points. Buttons widen with it.
+    @Published var iconSize: Double {
+        didSet { defaults.set(iconSize, forKey: Key.iconSize) }
     }
 
     /// Also hold off display sleep while the wake state is on (`caffeinate -d` as well as `-i`).

@@ -47,6 +47,7 @@ Changes apply as you make them.
 | Height | 40 pt | Bar height. |
 | Keep window order fixed | on | Off, buttons follow window stacking, so the window you click jumps to the start. |
 | Show window titles | on | Off, buttons are icon-only and shrink to the icon. |
+| Icon size | 16 pt | Window icons, 12–24 pt. Buttons widen with them; they never outgrow the bar. |
 | Maximum width | 190 pt | Upper bound for a button; longer titles truncate in the middle. |
 | Keep the display awake too | off | While the cup is on, also stop the screen from sleeping. |
 

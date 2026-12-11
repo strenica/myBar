@@ -23,6 +23,15 @@ struct SettingsView: View {
                 Toggle("Show window titles", isOn: $settings.showTitles)
                 caption("Off, buttons are icon-only.")
                 HStack(spacing: 8) {
+                    Text("Icon size")
+                    Slider(value: $settings.iconSize, in: 12...24, step: 1)
+                    Text("\(Int(settings.iconSize)) pt")
+                        .monospacedDigit()
+                        .foregroundStyle(.secondary)
+                        .frame(width: 44, alignment: .trailing)
+                }
+                caption("Window icons. Buttons widen with them; they stop at the bar's height.")
+                HStack(spacing: 8) {
                     Text("Maximum width")
                     Slider(value: $settings.maxButtonWidth, in: 100...320, step: 10)
                     Text("\(Int(settings.maxButtonWidth)) pt")

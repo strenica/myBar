@@ -69,7 +69,7 @@ private struct TaskButton: View {
                 Image(nsImage: icon)
                     .resizable()
                     .interpolation(.high)
-                    .frame(width: 16, height: 16)
+                    .frame(width: iconSide, height: iconSide)
                     .opacity(window.isMinimized ? 0.55 : 1)
             }
             if settings.showTitles {
@@ -83,7 +83,7 @@ private struct TaskButton: View {
         .padding(.horizontal, settings.showTitles ? 8 : 6)
         // Icon-only buttons are sized to the icon. A max width would let the stack spread them
         // out into wide empty pills, which is not what "just the icons" means.
-        .frame(maxWidth: settings.showTitles ? CGFloat(settings.maxButtonWidth) : 30,
+        .frame(maxWidth: settings.showTitles ? CGFloat(settings.maxButtonWidth) : iconSide + 12,
                alignment: settings.showTitles ? .leading : .center)
         // The pill fills the bar, so what the eye sees is exactly the click target. Leaving it
         // at text height left dead strips above and below it that did nothing when clicked.
@@ -101,6 +101,11 @@ private struct TaskButton: View {
             Button("Close") { window.close(); model.refresh() }
         }
         .help("\(window.appName) — \(window.title)")
+    }
+
+    /// An icon must never outgrow the bar it sits in.
+    private var iconSide: CGFloat {
+        min(CGFloat(settings.iconSize), CGFloat(settings.barHeight) - 12)
     }
 
     private var background: Color {
