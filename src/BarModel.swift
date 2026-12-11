@@ -8,14 +8,6 @@ final class BarModel: ObservableObject {
     /// accessibility tree is pure waste.
     var isPaused = false
 
-    /// The display the bar is on and how tall it is. Nil while the bar is away because an
-    /// application owns the display, where there is nothing left to dodge.
-    var barStrip: (() -> (screen: NSScreen, barHeight: CGFloat)?)?
-    /// Fired when the answer changes: is some window sitting on the bar?
-    var onOverlap: ((Bool) -> Void)?
-
-    private var lastOverlap = false
-
     private var stableOrder = StableOrder()
     private var timer: Timer?
     private var observers: [NSObjectProtocol] = []
@@ -59,13 +51,6 @@ final class BarModel: ObservableObject {
         }
 
         var next = TaskWindow.list()
-        if let strip = barStrip?() {
-            let overlap = Overlap.anyWindow(next, on: strip.screen, barHeight: strip.barHeight)
-            if overlap != lastOverlap {
-                lastOverlap = overlap
-                onOverlap?(overlap)
-            }
-        }
         if Settings.shared.keepOrder {
             next = stableOrder.apply(next)
         }

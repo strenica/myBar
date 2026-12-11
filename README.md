@@ -17,9 +17,6 @@ highlighted and minimized ones dimmed.
 - A cup at the right end keeps the Mac awake: click it to toggle, right-click for 5, 10, 15,
   20, 30 or 60 minutes, or until you turn it off. The minutes left show beside it.
 - Visible all the time by default; auto-hide is optional.
-- Steps aside while a window sits on it — one zoomed to the bottom edge, or dragged down to it —
-  and comes back when the window moves away. macOS reserves no space for a bar, so this is what
-  keeps the bar from covering a window's bottom edge.
 - Steps aside while a window fills the screen — a film, a browser tab gone full screen — and
   comes back when you leave.
 - No Dock icon, no menu bar. Right-click the empty part of the bar for settings and Quit.
@@ -49,7 +46,6 @@ Changes apply as you make them.
 | Setting | Default | Effect |
 | --- | --- | --- |
 | Auto-hide | off | Slides the bar off the bottom edge, leaving one pixel as a hot edge to summon it. |
-| Dodge windows | on | Steps out of the way while a window sits on the bar and returns when nothing does. Without it the bar covers the bottom of any window that reaches the screen's edge, which is what every zoomed window does. |
 | Hide in fullscreen | on | Steps aside while a window fills the screen and returns when you leave. Browsers resize their window instead of switching Space, so this is read from the window server once a second. |
 | Height | 40 pt | Bar height. |
 | Keep window order fixed | on | Off, buttons follow window stacking, so the window you click jumps to the start. |
@@ -57,7 +53,7 @@ Changes apply as you make them.
 | Icon size | 16 pt | Window icons, 12–24 pt. Buttons widen with them; they never outgrow the bar. |
 | Maximum width | 190 pt | Upper bound for a button; longer titles truncate in the middle. |
 | Keep the display awake too | off | While the cup is on, also stop the screen from sleeping. |
-| Reserve space for the bar | off | Borrows the strip macOS reserves for the Dock, so maximized windows stop at the bar instead of hiding under it. Restarts the Dock to claim the space; your own Dock settings are restored when it is turned off or myBar quits. |
+| Reserve space for the bar | off | Borrows the strip macOS reserves for the Dock, so a window maximized with a title-bar double-click stops at the top of the bar instead of running under it. Only the display that holds the Dock can lend its strip; on any other display this does nothing. Restarts the Dock to claim the space; your own Dock settings are restored when it is turned off or myBar quits. |
 
 Settings persist in the app's defaults domain:
 
@@ -113,11 +109,17 @@ one leaves the others in place.
 
 The bar floats over other windows, so a window zoomed with a title-bar double-click uses the
 whole screen and its bottom edge ends up behind the bar. macOS gives no way for a third-party
-app to reserve screen space — `NSScreen.visibleFrame` belongs to the Dock and the menu bar — so
-the only real fix is **Reserve space for the bar** (off by default), which makes the Dock take
-a strip exactly the bar's height and then draws the bar over it. Turning it on restarts the
-Dock; if the Dock ever looks wrong afterwards, toggle "Automatically hide and show the Dock"
-once in System Settings.
+app to reserve screen space — `NSScreen.visibleFrame` belongs to the Dock and the menu bar, and
+nothing else — so the only fix that makes every application stop at the bar is **Reserve space
+for the bar** (off by default): the Dock is asked to take a strip exactly the bar's height, and
+the bar is drawn over it. Turning it on restarts the Dock; if the Dock ever looks wrong
+afterwards, toggle "Automatically hide and show the Dock" once in System Settings.
+
+The strip can only be borrowed from the display that holds the Dock — the one with the menu
+bar. On any other display macOS reserves nothing, so a zoomed window still runs under the bar
+there. Two other routes were measured and do not work: resizing the window after it zooms
+(Chromium reports success and ignores the call, and other apps re-apply their own zoom state)
+and asking the Dock to move displays.
 
 ## Known limits
 

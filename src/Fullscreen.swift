@@ -49,11 +49,10 @@ enum Fullscreen {
 
     static func isCovered(_ screen: NSScreen) -> Bool {
         // Without a strip reserved for the menu bar, a merely zoomed window also fills the display
-        // and nothing can tell the two apart. That is the state of any display that does not own
-        // the menu bar, and of every display when the menu bar hides itself. A bar that never
-        // hides is the smaller mistake than one that vanishes and cannot be summoned back, so the
-        // feature stands down there and `Overlap` takes over: it only parks the bar at its hot
-        // edge instead of removing it.
+        // and nothing can tell the two apart. That is the state of every display that does not own
+        // the menu bar — a secondary display reserves nothing at all — and of every display when
+        // the menu bar hides itself. A bar that never hides is the smaller mistake than one that
+        // vanishes and stays gone, so the feature stands down there.
         guard screen.visibleFrame.maxY < screen.frame.maxY - 1 else { return false }
         return coveringWindows().contains { covers($0, screen.frame) }
     }

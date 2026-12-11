@@ -22,18 +22,46 @@ final class DockSpace {
     /// 16 is the smallest tile size the Dock accepts.
     private static let minimumTilesize = 16
 
+    private static func sameDisplay(_ a: NSScreen, _ b: NSScreen) -> Bool {
+        let key = NSDeviceDescriptionKey("NSScreenNumber")
+        let idA = (a.deviceDescription[key] as? NSNumber)?.uint32Value
+        let idB = (b.deviceDescription[key] as? NSNumber)?.uint32Value
+        return idA != nil && idA == idB
+    }
+
     private let defaults = UserDefaults.standard
     private(set) var isSquatting = false
 
-    /// Points macOS currently leaves free at the bottom of the main screen.
-    static var reservedStrip: CGFloat {
-        guard let screen = NSScreen.main else { return 0 }
+    /// Points macOS currently leaves free at the bottom of `screen`.
+    static func reservedStrip(on screen: NSScreen?) -> CGFloat {
+        guard let screen else { return 0 }
         return max(0, screen.visibleFrame.minY - screen.frame.minY)
+    }
+
+    /// The strip on the display the Dock is on, which is the only one that can ever be borrowed.
+    static var reservedStrip: CGFloat {
+        reservedStrip(on: dockScreen() ?? NSScreen.main)
+    }
+
+    /// The display the Dock lives on: the main display, the one with the menu bar. macOS keeps the
+    /// Dock at the bottom of that display and reserves space there and nowhere else, so a bar on
+    /// another display has nothing to borrow.
+    static func dockScreen() -> NSScreen? {
+        NSScreen.screens.first
     }
 
     /// Claims the strip for a bar of `barHeight`, then reports the height actually granted —
     /// the Dock's own rounding wins over the request, and the bar should fill what it got.
-    func apply(barHeight: CGFloat, completion: @escaping (CGFloat) -> Void) {
+    ///
+    /// A bar on any other display gets nothing and leaves the Dock alone: borrowing is only
+    /// possible where the Dock is, so restarting it for a display it does not cover would be
+    /// pointless.
+    func apply(barHeight: CGFloat, on screen: NSScreen?, completion: @escaping (CGFloat) -> Void) {
+        guard let screen, let dockScreen = Self.dockScreen(),
+              Self.sameDisplay(screen, dockScreen) else {
+            completion(Self.reservedStrip(on: screen))
+            return
+        }
         saveOriginalSettings()
 
         let tilesize = max(Self.minimumTilesize, Int((barHeight - Self.chromeHeight).rounded()))

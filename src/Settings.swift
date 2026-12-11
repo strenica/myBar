@@ -16,7 +16,6 @@ final class Settings: ObservableObject {
         static let iconSize = "iconSize"
         static let reserveSpace = "reserveSpace"
         static let hideInFullscreen = "hideInFullscreen"
-        static let dodgeWindows = "dodgeWindows"
     }
 
     private let defaults: UserDefaults
@@ -36,10 +35,7 @@ final class Settings: ObservableObject {
             // Off by default: this restarts the Dock, so it is opt-in.
             Key.reserveSpace: false,
             // On by default: a bar over a fullscreen film is the complaint that produced it.
-            Key.hideInFullscreen: true,
-            // On by default: macOS gives the bar no reserved space, so it would otherwise cover
-            // the bottom of every window that reaches the edge.
-            Key.dodgeWindows: true
+            Key.hideInFullscreen: true
         ])
         autoHide = defaults.bool(forKey: Key.autoHide)
         keepOrder = defaults.bool(forKey: Key.keepOrder)
@@ -50,7 +46,6 @@ final class Settings: ObservableObject {
         iconSize = defaults.double(forKey: Key.iconSize)
         reserveSpace = defaults.bool(forKey: Key.reserveSpace)
         hideInFullscreen = defaults.bool(forKey: Key.hideInFullscreen)
-        dodgeWindows = defaults.bool(forKey: Key.dodgeWindows)
     }
 
     @Published var autoHide: Bool {
@@ -83,11 +78,6 @@ final class Settings: ObservableObject {
     /// hiding their bottom edge under it. Restores the user's Dock settings when off.
     @Published var reserveSpace: Bool {
         didSet { defaults.set(reserveSpace, forKey: Key.reserveSpace) }
-    }
-
-    /// Step aside while a window sits on the bar, and come back when none does.
-    @Published var dodgeWindows: Bool {
-        didSet { defaults.set(dodgeWindows, forKey: Key.dodgeWindows) }
     }
 
     /// Step aside while an application fills the display, and come back when it does not.

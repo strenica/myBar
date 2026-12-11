@@ -10,10 +10,8 @@ struct SettingsView: View {
             Section("Bar") {
                 Toggle("Auto-hide", isOn: $settings.autoHide)
                 caption("Hides the bar until the pointer reaches the bottom edge of the screen.")
-                Toggle("Dodge windows", isOn: $settings.dodgeWindows)
-                caption("Steps out of the way while a window sits on the bar — one zoomed to the bottom edge, or dragged down to it — and comes back when nothing does. macOS gives a bar no reserved space, so without this the bar covers the bottom of that window.")
                 Toggle("Reserve space for the bar", isOn: $settings.reserveSpace)
-                caption("Borrows the strip macOS reserves for the Dock, so maximized windows stop at the bar instead of hiding under it. Turning it on restarts the Dock to claim the space, and your Dock settings are put back when it is off or myBar quits.")
+                caption("Borrows the strip macOS reserves for the Dock, so a window maximized with a double-click stops at the top of the bar instead of running under it. Only the display that holds the Dock can lend its strip; elsewhere this does nothing. Turning it on restarts the Dock to claim the space, and your Dock settings are put back when it is off or myBar quits.")
                 Toggle("Hide in fullscreen", isOn: $settings.hideInFullscreen)
                 caption("Steps aside while a window fills the screen — a film, a full-screen browser tab — and comes back when you leave. Browsers resize their window instead of using a fullscreen Space, so this is read from the window server once a second.")
                 Picker("Height", selection: $settings.barHeight) {
