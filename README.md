@@ -17,6 +17,9 @@ highlighted and minimized ones dimmed.
 - A cup at the right end keeps the Mac awake: click it to toggle, right-click for 5, 10, 15,
   20, 30 or 60 minutes, or until you turn it off. The minutes left show beside it.
 - Visible all the time by default; auto-hide is optional.
+- Steps aside while a window sits on it — one zoomed to the bottom edge, or dragged down to it —
+  and comes back when the window moves away. macOS reserves no space for a bar, so this is what
+  keeps the bar from covering a window's bottom edge.
 - Steps aside while a window fills the screen — a film, a browser tab gone full screen — and
   comes back when you leave.
 - No Dock icon, no menu bar. Right-click the empty part of the bar for settings and Quit.
@@ -46,6 +49,7 @@ Changes apply as you make them.
 | Setting | Default | Effect |
 | --- | --- | --- |
 | Auto-hide | off | Slides the bar off the bottom edge, leaving one pixel as a hot edge to summon it. |
+| Dodge windows | on | Steps out of the way while a window sits on the bar and returns when nothing does. Without it the bar covers the bottom of any window that reaches the screen's edge, which is what every zoomed window does. |
 | Hide in fullscreen | on | Steps aside while a window fills the screen and returns when you leave. Browsers resize their window instead of switching Space, so this is read from the window server once a second. |
 | Height | 40 pt | Bar height. |
 | Keep window order fixed | on | Off, buttons follow window stacking, so the window you click jumps to the start. |

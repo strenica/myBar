@@ -26,6 +26,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Parked off screen because an application is filling the display, so the bar must not
     /// cover it. Separate from `isShown`, which records whether the bar is meant to be visible.
     private var isFullscreenHidden = false
+    /// Parked off screen because a window is sitting on the bar. Separate from the auto-hide
+    /// state: the bar comes back on its own when the window moves away.
+    private var isDodged = false
     private var pendingHide: DispatchWorkItem?
     private var fullscreenTimer: Timer?
     private var cancellables = Set<AnyCancellable>()
@@ -44,6 +47,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             object: nil
         )
 
+        model.barStrip = { [weak self] in
+            guard let self, !self.isFullscreenHidden,
+                  let screen = self.panel?.screen ?? NSScreen.main else { return nil }
+            return (screen, Geometry.barHeight)
+        }
+        model.onOverlap = { [weak self] overlap in self?.setOverlap(overlap) }
         show()
         applyBottomReservation()
         startFullscreenWatch()
@@ -83,6 +92,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .dropFirst()
             .removeDuplicates()
             .sink { [weak self] _ in self?.updateFullscreen() }
+            .store(in: &cancellables)
+
+        settings.$dodgeWindows
+            .dropFirst()
+            .removeDuplicates()
+            .sink { [weak self] enabled in
+                guard let self, !enabled else { return }
+                self.setOverlap(false)
+            }
             .store(in: &cancellables)
 
         // Ordering lives in the model, so flipping it needs a refresh rather than a redraw.
@@ -125,17 +143,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func hide() {
-        guard settings.autoHide, !isFullscreenHidden,
+        guard settings.autoHide || isDodged, !isFullscreenHidden,
               let panel, let screen = panel.screen ?? NSScreen.main else { return }
         isShown = false
-        model.isPaused = true
+        // Dodging keeps the poll running: the window that pushed the bar away is also the only
+        // thing that can bring it back.
+        model.isPaused = !isDodged
         panel.setFrame(Geometry.hiddenFrame(on: screen), display: false)
     }
 
     /// Grace period before hiding, so sliding the pointer from the hot edge up into the bar
     /// does not flicker it away.
     private func scheduleHide(after delay: TimeInterval) {
-        guard settings.autoHide else { return }
+        guard settings.autoHide || isDodged else { return }
         pendingHide?.cancel()
         let work = DispatchWorkItem { [weak self] in
             guard let self, !self.isFullscreenHidden, let panel = self.panel else { return }
@@ -167,6 +187,33 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillTerminate(_ notification: Notification) {
         // Leave the Dock as we found it, whatever the setting says at this point.
         dockSpace.restoreSynchronously()
+    }
+
+    // MARK: dodging
+
+    /// Some window is sitting on the bar, or none is any more.
+    ///
+    /// macOS reserves no space for a bar, so a window zoomed with a double-click on its title bar
+    /// runs underneath it, and no amount of window resizing sticks — apps re-apply their own zoom
+    /// state. The bar is what gives way instead: it slides out of the screen and comes back when
+    /// nothing overlaps it. While the pointer is on the bar it is left alone, so summoning it over
+    /// a window still works; it retracts again once the pointer leaves.
+    private func setOverlap(_ overlap: Bool) {
+        guard settings.dodgeWindows else {
+            guard isDodged else { return }
+            isDodged = false
+            if !isShown, !settings.autoHide { show() }
+            return
+        }
+
+        if overlap {
+            guard !isDodged else { return }
+            isDodged = true
+            if isShown { scheduleHide(after: 0) }
+        } else if isDodged {
+            isDodged = false
+            if !isShown, !settings.autoHide { show() }
+        }
     }
 
     // MARK: fullscreen

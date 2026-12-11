@@ -14,6 +14,7 @@ func window(_ id: UInt, _ pid: pid_t) -> TaskWindow {
         icon: nil,
         isMinimized: false,
         isFrontmost: false,
+        frame: nil,
         element: AXUIElementCreateSystemWide()
     )
 }
@@ -78,6 +79,20 @@ check("a window one point inside the edges still counts",
       Fullscreen.covers(box(1468, 954, 1, 1), display))
 check("a window dragged well off the edge does not",
       !Fullscreen.covers(box(1470, 956, -40, 0), display))
+
+// Windows run under the bar, so the bar steps aside when one is sitting on it. A window that ends
+// exactly at the bar's top edge has not touched it.
+print("overlap")
+check("a window reaching the bottom edge touches the bar",
+      Overlap.touches(CGRect(x: 100, y: 0, width: 600, height: 400), screen: display, barHeight: 40))
+check("a window that ends at the bar's top edge does not",
+      !Overlap.touches(CGRect(x: 100, y: 40, width: 600, height: 400), screen: display, barHeight: 40))
+check("a window flush above the bar does not",
+      !Overlap.touches(CGRect(x: 0, y: 923, width: 1470, height: 33), screen: display, barHeight: 40))
+check("a full-height window touches the bar",
+      Overlap.touches(CGRect(x: 0, y: 0, width: 1470, height: 956), screen: display, barHeight: 40))
+check("a window on another display does not",
+      !Overlap.touches(CGRect(x: 1470, y: 0, width: 1920, height: 400), screen: display, barHeight: 40))
 
 if failures == 0 {
     print("all tests passed")
