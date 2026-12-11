@@ -46,7 +46,7 @@ Changes apply as you make them.
 | Auto-hide | off | Slides the bar off the bottom edge, leaving one pixel as a hot edge to summon it. |
 | Height | 40 pt | Bar height. |
 | Keep window order fixed | on | Off, buttons follow window stacking, so the window you click jumps to the start. |
-| Show window titles | on | Off, buttons are icon-only. |
+| Show window titles | on | Off, buttons are icon-only and shrink to the icon. |
 | Maximum width | 190 pt | Upper bound for a button; longer titles truncate in the middle. |
 | Keep the display awake too | off | While the cup is on, also stop the screen from sleeping. |
 

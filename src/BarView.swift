@@ -45,6 +45,7 @@ struct BarView: View {
                 .contextMenu {
                     Button("Settings…") { SettingsWindowController.shared.present() }
                     Toggle("Auto-hide", isOn: $settings.autoHide)
+                    Toggle("Window titles", isOn: $settings.showTitles)
                     Divider()
                     Button("Quit myBar") { NSApp.terminate(nil) }
                 }
@@ -79,8 +80,11 @@ private struct TaskButton: View {
                     .foregroundStyle(window.isMinimized ? .secondary : .primary)
             }
         }
-        .padding(.horizontal, 8)
-        .frame(maxWidth: CGFloat(settings.maxButtonWidth), alignment: settings.showTitles ? .leading : .center)
+        .padding(.horizontal, settings.showTitles ? 8 : 6)
+        // Icon-only buttons are sized to the icon. A max width would let the stack spread them
+        // out into wide empty pills, which is not what "just the icons" means.
+        .frame(maxWidth: settings.showTitles ? CGFloat(settings.maxButtonWidth) : 30,
+               alignment: settings.showTitles ? .leading : .center)
         // The pill fills the bar, so what the eye sees is exactly the click target. Leaving it
         // at text height left dead strips above and below it that did nothing when clicked.
         .frame(height: CGFloat(settings.barHeight) - 4)
