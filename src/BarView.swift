@@ -21,6 +21,15 @@ struct BarView: View {
                 PermissionPrompt()
             }
             Spacer(minLength: 0)
+            Button {
+                SettingsWindowController.shared.present()
+            } label: {
+                Image(systemName: "gearshape")
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+            }
+            .buttonStyle(.plain)
+            .help("myBar settings")
         }
         .padding(.horizontal, 8)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
@@ -31,6 +40,7 @@ struct BarView: View {
                 .fill(.clear)
                 .contentShape(Rectangle())
                 .contextMenu {
+                    Button("Settings…") { SettingsWindowController.shared.present() }
                     Toggle("Auto-hide", isOn: $settings.autoHide)
                     Divider()
                     Button("Quit myBar") { NSApp.terminate(nil) }
@@ -46,6 +56,7 @@ struct BarView: View {
 private struct TaskButton: View {
     let window: TaskWindow
     @ObservedObject var model: BarModel
+    @ObservedObject private var settings = Settings.shared
     @State private var hovering = false
 
     var body: some View {
@@ -57,15 +68,17 @@ private struct TaskButton: View {
                     .frame(width: 16, height: 16)
                     .opacity(window.isMinimized ? 0.55 : 1)
             }
-            Text(window.title)
-                .font(.system(size: 11, weight: window.isFrontmost ? .semibold : .regular))
-                .lineLimit(1)
-                .truncationMode(.middle)
-                .foregroundStyle(window.isMinimized ? .secondary : .primary)
+            if settings.showTitles {
+                Text(window.title)
+                    .font(.system(size: 11, weight: window.isFrontmost ? .semibold : .regular))
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .foregroundStyle(window.isMinimized ? .secondary : .primary)
+            }
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 4)
-        .frame(maxWidth: 190, alignment: .leading)
+        .frame(maxWidth: CGFloat(settings.maxButtonWidth), alignment: settings.showTitles ? .leading : .center)
         .background(Capsule().fill(background))
         .contentShape(Capsule())
         .onHover { hovering = $0 }

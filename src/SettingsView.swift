@@ -1,0 +1,48 @@
+import SwiftUI
+
+struct SettingsView: View {
+    @ObservedObject private var settings = Settings.shared
+
+    private static let heights: [Double] = [32, 36, 40, 44, 48, 56]
+
+    var body: some View {
+        Form {
+            Section("Bar") {
+                Toggle("Auto-hide", isOn: $settings.autoHide)
+                caption("Hides the bar until the pointer reaches the bottom edge of the screen.")
+                Picker("Height", selection: $settings.barHeight) {
+                    ForEach(Self.heights, id: \.self) { height in
+                        Text("\(Int(height)) pt").tag(height)
+                    }
+                }
+            }
+
+            Section("Task buttons") {
+                Toggle("Keep window order fixed", isOn: $settings.keepOrder)
+                caption("Off, buttons follow window stacking: the window you click jumps to the start of the bar.")
+                Toggle("Show window titles", isOn: $settings.showTitles)
+                caption("Off, buttons are icon-only.")
+                HStack(spacing: 8) {
+                    Text("Maximum width")
+                    Slider(value: $settings.maxButtonWidth, in: 100...320, step: 10)
+                    Text("\(Int(settings.maxButtonWidth)) pt")
+                        .monospacedDigit()
+                        .foregroundStyle(.secondary)
+                        .frame(width: 44, alignment: .trailing)
+                }
+            }
+
+            Section("About") {
+                caption("myBar lists one button per window. Changes apply as you make them.")
+            }
+        }
+        .formStyle(.grouped)
+        .frame(width: 460, height: 430)
+    }
+
+    private func caption(_ text: String) -> some View {
+        Text(text)
+            .font(.caption)
+            .foregroundStyle(.secondary)
+    }
+}

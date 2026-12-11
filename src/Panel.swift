@@ -52,7 +52,7 @@ final class BarContainerView: NSView {
 }
 
 enum Geometry {
-    static let barHeight: CGFloat = 40
+    static var barHeight: CGFloat { CGFloat(Settings.shared.barHeight) }
 
     static func shownFrame(on screen: NSScreen) -> NSRect {
         NSRect(x: screen.frame.minX, y: screen.frame.minY, width: screen.frame.width, height: barHeight)

@@ -8,6 +8,7 @@ final class BarModel: ObservableObject {
     /// accessibility tree is pure waste.
     var isPaused = false
 
+    private var stableOrder = StableOrder()
     private var timer: Timer?
     private var observers: [NSObjectProtocol] = []
 
@@ -49,7 +50,10 @@ final class BarModel: ObservableObject {
             return
         }
 
-        let next = TaskWindow.list()
+        var next = TaskWindow.list()
+        if Settings.shared.keepOrder {
+            next = stableOrder.apply(next)
+        }
         if !Self.matches(next, windows) {
             windows = next
         }

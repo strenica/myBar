@@ -12,6 +12,7 @@ highlighted and minimized ones dimmed.
 - One button per window: application icon, window title, accent highlight when focused.
 - Click a button to focus that window — unminimizing it first if needed.
 - Middle-click a button to close the window. Right-click for Minimize / Close.
+- Buttons stay where they are: focusing a window does not move it to the start of the bar.
 - Visible all the time by default; auto-hide is optional.
 - No Dock icon, no menu bar. Right-click the empty part of the bar for settings and Quit.
 
@@ -34,17 +35,22 @@ under Privacy & Security → Accessibility. Without the grant the bar has nothin
 
 ## Settings
 
-Right-click the empty part of the bar:
+Click the gear at the right end of the bar, or right-click the bar and choose **Settings…**.
+Changes apply as you make them.
 
-- **Auto-hide** — off by default. When on, the bar slides off the bottom edge and leaves one
-  pixel on screen; moving the pointer to that edge brings it back.
-- **Quit myBar**
+| Setting | Default | Effect |
+| --- | --- | --- |
+| Auto-hide | off | Slides the bar off the bottom edge, leaving one pixel as a hot edge to summon it. |
+| Height | 40 pt | Bar height. |
+| Keep window order fixed | on | Off, buttons follow window stacking, so the window you click jumps to the start. |
+| Show window titles | on | Off, buttons are icon-only. |
+| Maximum width | 190 pt | Upper bound for a button; longer titles truncate in the middle. |
 
 Settings persist in the app's defaults domain:
 
 ```bash
-defaults read dev.mybar.app              # inspect
-defaults write dev.mybar.app autoHide -bool true
+defaults read dev.mybar.app
+defaults write dev.mybar.app keepWindowOrder -bool false
 ```
 
 ## Diagnostics
@@ -81,6 +87,15 @@ leaf = H"…"`, which survives rebuilds.
 Without the certificate `build.sh` falls back to ad-hoc signing and prints a warning; the app
 then needs its permission re-granted after each build.
 
+## Tests
+
+```bash
+./scripts/test.sh
+```
+
+Covers the ordering rules: a focused window must not move, a new window is appended, a closed
+one leaves the others in place.
+
 ## Known limits
 
 - Other applications' menu bar items cannot be read or re-hosted, so there is no system tray.
@@ -95,5 +110,8 @@ then needs its permission re-granted after each build.
 | `src/Panel.swift` | The non-activating `NSPanel`, its tracking area, geometry |
 | `src/AX.swift` | Accessibility window enumeration and the focus/minimize/close actions |
 | `src/BarModel.swift` | Polling and workspace notifications, diffing the window list |
-| `src/BarView.swift` | SwiftUI bar, task buttons, middle-click handling, context menu |
+| `src/BarView.swift` | SwiftUI bar, task buttons, gear button, context menu |
+| `src/Ordering.swift` | Fixed task-button order |
 | `src/Settings.swift` | Persisted preferences |
+| `src/SettingsView.swift` | The settings form |
+| `src/SettingsWindow.swift` | The settings window |

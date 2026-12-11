@@ -58,6 +58,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 }
             }
             .store(in: &cancellables)
+
+        settings.$barHeight
+            .dropFirst()
+            .removeDuplicates()
+            .sink { [weak self] _ in self?.relayout() }
+            .store(in: &cancellables)
+
+        // Ordering lives in the model, so flipping it needs a refresh rather than a redraw.
+        settings.$keepOrder
+            .dropFirst()
+            .sink { [weak self] _ in self?.model.refresh() }
+            .store(in: &cancellables)
     }
 
     // MARK: panel
@@ -110,8 +122,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
     }
 
-    @objc private func screenParametersChanged() {
+    /// Re-applies the current frame, for a height change or a display change.
+    private func relayout() {
         guard let panel, let screen = panel.screen ?? NSScreen.main else { return }
         panel.setFrame(isShown ? Geometry.shownFrame(on: screen) : Geometry.hiddenFrame(on: screen), display: true)
+    }
+
+    @objc private func screenParametersChanged() {
+        relayout()
     }
 }
