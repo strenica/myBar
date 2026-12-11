@@ -3,6 +3,7 @@ import SwiftUI
 
 struct BarView: View {
     @ObservedObject var model: BarModel
+    @ObservedObject private var settings = Settings.shared
 
     var body: some View {
         HStack(spacing: 4) {
@@ -24,11 +25,14 @@ struct BarView: View {
         .padding(.horizontal, 8)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .background {
-            // LSUIElement means no Dock icon and no menu bar, so quitting has to live here.
+            // LSUIElement means no Dock icon and no menu bar, so settings and quitting have to
+            // live on the bar itself.
             Rectangle()
                 .fill(.clear)
                 .contentShape(Rectangle())
                 .contextMenu {
+                    Toggle("Auto-hide", isOn: $settings.autoHide)
+                    Divider()
                     Button("Quit myBar") { NSApp.terminate(nil) }
                 }
         }

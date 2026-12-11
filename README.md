@@ -12,9 +12,8 @@ highlighted and minimized ones dimmed.
 - One button per window: application icon, window title, accent highlight when focused.
 - Click a button to focus that window — unminimizing it first if needed.
 - Middle-click a button to close the window. Right-click for Minimize / Close.
-- Hides itself when the pointer leaves; moving the pointer to the very bottom edge brings it
-  back. One pixel of the bar stays on screen while hidden, which is the hot edge.
-- No Dock icon, no menu bar. Right-click the empty part of the bar → Quit myBar.
+- Visible all the time by default; auto-hide is optional.
+- No Dock icon, no menu bar. Right-click the empty part of the bar for settings and Quit.
 
 ## Requirements
 
@@ -33,11 +32,22 @@ open ./myBar.app
 On first launch the bar shows a permission row: click **Open Settings**, then switch myBar on
 under Privacy & Security → Accessibility. Without the grant the bar has nothing to list.
 
-To keep the bar permanently visible:
+## Settings
+
+Right-click the empty part of the bar:
+
+- **Auto-hide** — off by default. When on, the bar slides off the bottom edge and leaves one
+  pixel on screen; moving the pointer to that edge brings it back.
+- **Quit myBar**
+
+Settings persist in the app's defaults domain:
 
 ```bash
-open ./myBar.app --args --always-visible
+defaults read dev.mybar.app              # inspect
+defaults write dev.mybar.app autoHide -bool true
 ```
+
+## Diagnostics
 
 To print the window list the way the app sees it (useful when the bar looks wrong):
 
@@ -81,8 +91,9 @@ then needs its permission re-granted after each build.
 
 | File | Purpose |
 | --- | --- |
-| `src/main.swift` | Entry point, `--dump` mode, panel lifetime, show/hide |
+| `src/main.swift` | Entry point, `--dump` mode, panel lifetime, show/hide, settings reactions |
 | `src/Panel.swift` | The non-activating `NSPanel`, its tracking area, geometry |
 | `src/AX.swift` | Accessibility window enumeration and the focus/minimize/close actions |
 | `src/BarModel.swift` | Polling and workspace notifications, diffing the window list |
-| `src/BarView.swift` | SwiftUI bar, task buttons, middle-click handling |
+| `src/BarView.swift` | SwiftUI bar, task buttons, middle-click handling, context menu |
+| `src/Settings.swift` | Persisted preferences |

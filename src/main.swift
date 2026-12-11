@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import SwiftUI
 
 if CommandLine.arguments.contains("--dump") {
@@ -23,7 +24,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var panel: TaskPanel?
     private var isShown = false
     private var pendingHide: DispatchWorkItem?
-    private let autoHide = !CommandLine.arguments.contains("--always-visible")
+    private var cancellables = Set<AnyCancellable>()
+    private let settings = Settings.shared
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
@@ -37,10 +39,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             object: nil
         )
 
-        // Show first, hide later: a bar that auto-hides before the user has ever seen it is
-        // indistinguishable from an app that failed to launch.
         show()
-        if autoHide { scheduleHide(after: 2.5) }
+
+        // Turning auto-hide off must bring a hidden bar back immediately, rather than leaving
+        // the panel parked off-screen until the pointer finds the hot edge.
+        settings.$autoHide
+            .dropFirst()
+            .removeDuplicates()
+            .sink { [weak self] enabled in
+                guard let self else { return }
+                if enabled {
+                    self.scheduleHide(after: 2.5)
+                } else {
+                    self.show()
+                }
+            }
+            .store(in: &cancellables)
     }
 
     // MARK: panel
@@ -73,7 +87,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func hide() {
-        guard let panel, autoHide, let screen = panel.screen ?? NSScreen.main else { return }
+        guard settings.autoHide, let panel, let screen = panel.screen ?? NSScreen.main else { return }
         isShown = false
         panel.setFrame(Geometry.hiddenFrame(on: screen), display: false)
     }
@@ -81,7 +95,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Grace period before hiding, so sliding the pointer from the hot edge up into the bar
     /// does not flicker it away.
     private func scheduleHide(after delay: TimeInterval) {
-        guard autoHide else { return }
+        guard settings.autoHide else { return }
         pendingHide?.cancel()
         let work = DispatchWorkItem { [weak self] in
             guard let self, let panel = self.panel else { return }
