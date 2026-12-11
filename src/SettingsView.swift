@@ -10,6 +10,8 @@ struct SettingsView: View {
             Section("Bar") {
                 Toggle("Auto-hide", isOn: $settings.autoHide)
                 caption("Hides the bar until the pointer reaches the bottom edge of the screen.")
+                Toggle("Reserve space for the bar", isOn: $settings.reserveSpace)
+                caption("Borrows the strip macOS reserves for the Dock, so maximized windows stop at the bar instead of hiding under it. Turning it on restarts the Dock to claim the space, and your Dock settings are put back when it is off or myBar quits.")
                 Picker("Height", selection: $settings.barHeight) {
                     ForEach(Self.heights, id: \.self) { height in
                         Text("\(Int(height)) pt").tag(height)

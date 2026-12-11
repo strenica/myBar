@@ -26,6 +26,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var pendingHide: DispatchWorkItem?
     private var cancellables = Set<AnyCancellable>()
     private let settings = Settings.shared
+    private let dockSpace = DockSpace.shared
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
@@ -40,6 +41,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         )
 
         show()
+        applyBottomReservation()
         // The subscription below skips its first value, so the launch-time hide has to be
         // requested here or an auto-hiding bar would stay visible until the pointer left it.
         if settings.autoHide { scheduleHide(after: 2.5) }
@@ -59,10 +61,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             .store(in: &cancellables)
 
+        // A height change re-measures the Dock strip it buys.
         settings.$barHeight
             .dropFirst()
             .removeDuplicates()
-            .sink { [weak self] _ in self?.relayout() }
+            .sink { [weak self] _ in self?.applyBottomReservation() }
+            .store(in: &cancellables)
+
+        settings.$reserveSpace
+            .dropFirst()
+            .removeDuplicates()
+            .sink { [weak self] _ in self?.applyBottomReservation() }
             .store(in: &cancellables)
 
         // Ordering lives in the model, so flipping it needs a refresh rather than a redraw.
@@ -120,6 +129,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         pendingHide = work
         DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
+    }
+
+    /// Takes the Dock's reserved strip when the user asked for it, and gives the Dock back its
+    /// own settings otherwise. The granted strip, not the requested height, decides how tall the
+    /// bar is: it is what macOS actually took away from every other window.
+    private func applyBottomReservation() {
+        guard settings.reserveSpace else {
+            dockSpace.restore { [weak self] in
+                Geometry.heightOverride = nil
+                self?.relayout()
+            }
+            return
+        }
+        let requested = CGFloat(settings.barHeight)
+        dockSpace.apply(barHeight: requested) { [weak self] strip in
+            guard let self else { return }
+            Geometry.heightOverride = strip > 0 ? strip : nil
+            self.relayout()
+        }
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        // Leave the Dock as we found it, whatever the setting says at this point.
+        dockSpace.restoreSynchronously()
     }
 
     /// Re-applies the current frame, for a height change or a display change.

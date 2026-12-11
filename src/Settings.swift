@@ -14,6 +14,7 @@ final class Settings: ObservableObject {
         static let showTitles = "showTitles"
         static let keepDisplayAwake = "keepDisplayAwake"
         static let iconSize = "iconSize"
+        static let reserveSpace = "reserveSpace"
     }
 
     private let defaults: UserDefaults
@@ -29,7 +30,9 @@ final class Settings: ObservableObject {
             Key.maxButtonWidth: 190.0,
             Key.showTitles: true,
             Key.keepDisplayAwake: false,
-            Key.iconSize: 16.0
+            Key.iconSize: 16.0,
+            // Off by default: this restarts the Dock, so it is opt-in.
+            Key.reserveSpace: false
         ])
         autoHide = defaults.bool(forKey: Key.autoHide)
         keepOrder = defaults.bool(forKey: Key.keepOrder)
@@ -38,6 +41,7 @@ final class Settings: ObservableObject {
         showTitles = defaults.bool(forKey: Key.showTitles)
         keepDisplayAwake = defaults.bool(forKey: Key.keepDisplayAwake)
         iconSize = defaults.double(forKey: Key.iconSize)
+        reserveSpace = defaults.bool(forKey: Key.reserveSpace)
     }
 
     @Published var autoHide: Bool {
@@ -64,6 +68,12 @@ final class Settings: ObservableObject {
     /// Window icon side in points. Buttons widen with it.
     @Published var iconSize: Double {
         didSet { defaults.set(iconSize, forKey: Key.iconSize) }
+    }
+
+    /// Squat in the strip the Dock reserves, so maximized windows stop at the bar instead of
+    /// hiding their bottom edge under it. Restores the user's Dock settings when off.
+    @Published var reserveSpace: Bool {
+        didSet { defaults.set(reserveSpace, forKey: Key.reserveSpace) }
     }
 
     /// Also hold off display sleep while the wake state is on (`caffeinate -d` as well as `-i`).

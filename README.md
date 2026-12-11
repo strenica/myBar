@@ -50,6 +50,7 @@ Changes apply as you make them.
 | Icon size | 16 pt | Window icons, 12–24 pt. Buttons widen with them; they never outgrow the bar. |
 | Maximum width | 190 pt | Upper bound for a button; longer titles truncate in the middle. |
 | Keep the display awake too | off | While the cup is on, also stop the screen from sleeping. |
+| Reserve space for the bar | off | Borrows the strip macOS reserves for the Dock, so maximized windows stop at the bar instead of hiding under it. Restarts the Dock to claim the space; your own Dock settings are restored when it is turned off or myBar quits. |
 
 Settings persist in the app's defaults domain:
 
@@ -100,6 +101,16 @@ then needs its permission re-granted after each build.
 
 Covers the ordering rules: a focused window must not move, a new window is appended, a closed
 one leaves the others in place.
+
+## Maximized windows and the bar
+
+The bar floats over other windows, so a window zoomed with a title-bar double-click uses the
+whole screen and its bottom edge ends up behind the bar. macOS gives no way for a third-party
+app to reserve screen space — `NSScreen.visibleFrame` belongs to the Dock and the menu bar — so
+the only real fix is **Reserve space for the bar** (off by default), which makes the Dock take
+a strip exactly the bar's height and then draws the bar over it. Turning it on restarts the
+Dock; if the Dock ever looks wrong afterwards, toggle "Automatically hide and show the Dock"
+once in System Settings.
 
 ## Known limits
 

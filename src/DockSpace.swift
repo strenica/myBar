@@ -1,0 +1,181 @@
+import AppKit
+
+/// Borrows the strip of screen macOS reserves for the Dock, so that zoomed windows stop at the
+/// bar instead of sliding underneath it.
+///
+/// There is no API for a third-party app to reserve screen space: `NSScreen.visibleFrame` is
+/// whatever the Dock and the menu bar leave behind, and apps lay themselves out against it. So
+/// myBar temporarily becomes the Dock — same place, right height, drawn over it — and hands the
+/// user's own Dock settings back when it stops or quits.
+final class DockSpace {
+    static let shared = DockSpace()
+
+    private enum Key {
+        static let saved = "dockSettingsSaved"
+        static let autohide = "dockSavedAutohide"
+        static let tilesize = "dockSavedTilesize"
+    }
+
+    /// Height the Dock adds around its tiles. Measured on macOS 26: 16→36, 22→42, 28→48.
+    static let chromeHeight: CGFloat = 20
+
+    /// 16 is the smallest tile size the Dock accepts.
+    private static let minimumTilesize = 16
+
+    private let defaults = UserDefaults.standard
+    private(set) var isSquatting = false
+
+    /// Points macOS currently leaves free at the bottom of the main screen.
+    static var reservedStrip: CGFloat {
+        guard let screen = NSScreen.main else { return 0 }
+        return max(0, screen.visibleFrame.minY - screen.frame.minY)
+    }
+
+    /// Claims the strip for a bar of `barHeight`, then reports the height actually granted —
+    /// the Dock's own rounding wins over the request, and the bar should fill what it got.
+    func apply(barHeight: CGFloat, completion: @escaping (CGFloat) -> Void) {
+        saveOriginalSettings()
+
+        let tilesize = max(Self.minimumTilesize, Int((barHeight - Self.chromeHeight).rounded()))
+        isSquatting = true
+        let expected = CGFloat(tilesize) + Self.chromeHeight
+        setDockPreferences(autohide: false, tilesize: tilesize, expectedStrip: expected) { [weak self] in
+            guard let self else { return }
+            self.waitForStrip(expected: expected) { strip in completion(strip) }
+        }
+    }
+
+    /// Puts the user's Dock settings back, exactly as they were before the first apply().
+    func restore(completion: (() -> Void)? = nil) {
+        guard defaults.bool(forKey: Key.saved) else {
+            completion?()
+            return
+        }
+        let autohide = defaults.bool(forKey: Key.autohide)
+        let tilesize = defaults.integer(forKey: Key.tilesize)
+        setDockPreferences(autohide: autohide,
+                           tilesize: tilesize,
+                           expectedStrip: autohide ? 0 : CGFloat(tilesize) + Self.chromeHeight) { [weak self] in
+            self?.defaults.removeObject(forKey: Key.saved)
+            self?.isSquatting = false
+            completion?()
+        }
+    }
+
+    /// Blocking restore for application shutdown: the async path can be cut short when the
+    /// process exits, leaving macOS holding a strip myBar no longer needs.
+    func restoreSynchronously() {
+        guard defaults.bool(forKey: Key.saved) else { return }
+        let autohide = defaults.bool(forKey: Key.autohide)
+        let tilesize = defaults.integer(forKey: Key.tilesize)
+        let expected: CGFloat = autohide ? 0 : CGFloat(tilesize) + Self.chromeHeight
+
+        for _ in 0..<2 where abs(Self.reservedStrip - expected) >= 0.5 {
+            killDock()
+            Thread.sleep(forTimeInterval: 0.9)
+            writeDockPreference("autohide", flag: autohide)
+            writeDockPreference("tilesize", int: tilesize)
+            Thread.sleep(forTimeInterval: 0.2)
+            killDock()
+            Thread.sleep(forTimeInterval: 1.6)
+        }
+        defaults.removeObject(forKey: Key.saved)
+        isSquatting = false
+    }
+
+    // MARK: - Dock preferences
+
+    /// A running Dock keeps the settings it started with, so the preference write has to happen
+    /// while no Dock is alive: kill, write, kill. One kill is not enough — the fresh Dock can
+    /// still come up with the state the old one left behind — hence the verification pass and the
+    /// second cycle.
+    ///
+    /// The kills are graceful (SIGTERM). SIGKILL was tried and is worse: killing the Dock
+    /// repeatedly leaves its live state diverged from com.apple.dock, with macOS still reserving
+    /// a strip the preferences say is gone, and only a toggle in System Settings resyncs it.
+    private func setDockPreferences(autohide: Bool,
+                                    tilesize: Int,
+                                    expectedStrip: CGFloat,
+                                    cycle: Int = 0,
+                                    completion: @escaping () -> Void) {
+        killDock()
+        after(0.9) {
+            self.writeDockPreference("autohide", flag: autohide)
+            self.writeDockPreference("tilesize", int: tilesize)
+            self.after(0.2) {
+                self.killDock()
+                self.after(1.4) {
+                    let settled = abs(Self.reservedStrip - expectedStrip) < 0.5
+                    if settled || cycle >= 1 {
+                        completion()
+                    } else {
+                        self.setDockPreferences(autohide: autohide,
+                                                tilesize: tilesize,
+                                                expectedStrip: expectedStrip,
+                                                cycle: cycle + 1,
+                                                completion: completion)
+                    }
+                }
+            }
+        }
+    }
+
+    private func saveOriginalSettings() {
+        guard !defaults.bool(forKey: Key.saved) else { return }
+        defaults.set(readDockPreference("autohide") == "1", forKey: Key.autohide)
+        defaults.set(Int(readDockPreference("tilesize")) ?? 48, forKey: Key.tilesize)
+        defaults.set(true, forKey: Key.saved)
+    }
+
+    /// The Dock restarts asynchronously, so the granted strip is polled, not computed.
+    private func waitForStrip(expected: CGFloat,
+                              attempt: Int = 0,
+                              completion: @escaping (CGFloat) -> Void) {
+        let strip = Self.reservedStrip
+        if (strip > 0 && abs(strip - expected) < 0.5) || attempt >= 12 {
+            completion(strip)
+            return
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
+            self?.waitForStrip(expected: expected, attempt: attempt + 1, completion: completion)
+        }
+    }
+
+    private func after(_ seconds: TimeInterval, _ work: @escaping () -> Void) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: work)
+    }
+
+    private func readDockPreference(_ key: String) -> String {
+        run("/usr/bin/defaults", ["read", "com.apple.dock", key])
+    }
+
+    private func writeDockPreference(_ key: String, flag: Bool) {
+        run("/usr/bin/defaults", ["write", "com.apple.dock", key, "-bool", flag ? "true" : "false"])
+    }
+
+    private func writeDockPreference(_ key: String, int: Int) {
+        run("/usr/bin/defaults", ["write", "com.apple.dock", key, "-int", "\(int)"])
+    }
+
+    private func killDock() {
+        run("/usr/bin/killall", ["Dock"])
+    }
+
+    @discardableResult
+    private func run(_ path: String, _ arguments: [String]) -> String {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: path)
+        process.arguments = arguments
+        let output = Pipe()
+        process.standardOutput = output
+        process.standardError = FileHandle.nullDevice
+        do {
+            try process.run()
+        } catch {
+            return ""
+        }
+        let data = output.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
+        return String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+}
