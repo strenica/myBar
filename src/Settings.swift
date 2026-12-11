@@ -15,6 +15,7 @@ final class Settings: ObservableObject {
         static let keepDisplayAwake = "keepDisplayAwake"
         static let iconSize = "iconSize"
         static let reserveSpace = "reserveSpace"
+        static let hideInFullscreen = "hideInFullscreen"
     }
 
     private let defaults: UserDefaults
@@ -32,7 +33,9 @@ final class Settings: ObservableObject {
             Key.keepDisplayAwake: false,
             Key.iconSize: 16.0,
             // Off by default: this restarts the Dock, so it is opt-in.
-            Key.reserveSpace: false
+            Key.reserveSpace: false,
+            // On by default: a bar over a fullscreen film is the complaint that produced it.
+            Key.hideInFullscreen: true
         ])
         autoHide = defaults.bool(forKey: Key.autoHide)
         keepOrder = defaults.bool(forKey: Key.keepOrder)
@@ -42,6 +45,7 @@ final class Settings: ObservableObject {
         keepDisplayAwake = defaults.bool(forKey: Key.keepDisplayAwake)
         iconSize = defaults.double(forKey: Key.iconSize)
         reserveSpace = defaults.bool(forKey: Key.reserveSpace)
+        hideInFullscreen = defaults.bool(forKey: Key.hideInFullscreen)
     }
 
     @Published var autoHide: Bool {
@@ -74,6 +78,11 @@ final class Settings: ObservableObject {
     /// hiding their bottom edge under it. Restores the user's Dock settings when off.
     @Published var reserveSpace: Bool {
         didSet { defaults.set(reserveSpace, forKey: Key.reserveSpace) }
+    }
+
+    /// Step aside while an application fills the display, and come back when it does not.
+    @Published var hideInFullscreen: Bool {
+        didSet { defaults.set(hideInFullscreen, forKey: Key.hideInFullscreen) }
     }
 
     /// Also hold off display sleep while the wake state is on (`caffeinate -d` as well as `-i`).

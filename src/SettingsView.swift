@@ -12,6 +12,8 @@ struct SettingsView: View {
                 caption("Hides the bar until the pointer reaches the bottom edge of the screen.")
                 Toggle("Reserve space for the bar", isOn: $settings.reserveSpace)
                 caption("Borrows the strip macOS reserves for the Dock, so maximized windows stop at the bar instead of hiding under it. Turning it on restarts the Dock to claim the space, and your Dock settings are put back when it is off or myBar quits.")
+                Toggle("Hide in fullscreen", isOn: $settings.hideInFullscreen)
+                caption("Steps aside while a window fills the screen — a film, a full-screen browser tab — and comes back when you leave. Browsers resize their window instead of using a fullscreen Space, so this is read from the window server once a second.")
                 Picker("Height", selection: $settings.barHeight) {
                     ForEach(Self.heights, id: \.self) { height in
                         Text("\(Int(height)) pt").tag(height)
@@ -53,7 +55,7 @@ struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
-        .frame(width: 460, height: 430)
+        .frame(width: 460, height: 490)
     }
 
     private func caption(_ text: String) -> some View {

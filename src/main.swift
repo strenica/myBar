@@ -23,7 +23,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let model = BarModel()
     private var panel: TaskPanel?
     private var isShown = false
+    /// Parked off screen because an application is filling the display, so the bar must not
+    /// cover it. Separate from `isShown`, which records whether the bar is meant to be visible.
+    private var isFullscreenHidden = false
     private var pendingHide: DispatchWorkItem?
+    private var fullscreenTimer: Timer?
     private var cancellables = Set<AnyCancellable>()
     private let settings = Settings.shared
     private let dockSpace = DockSpace.shared
@@ -42,6 +46,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         show()
         applyBottomReservation()
+        startFullscreenWatch()
         // The subscription below skips its first value, so the launch-time hide has to be
         // requested here or an auto-hiding bar would stay visible until the pointer left it.
         if settings.autoHide { scheduleHide(after: 2.5) }
@@ -74,6 +79,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .sink { [weak self] _ in self?.applyBottomReservation() }
             .store(in: &cancellables)
 
+        settings.$hideInFullscreen
+            .dropFirst()
+            .removeDuplicates()
+            .sink { [weak self] _ in self?.updateFullscreen() }
+            .store(in: &cancellables)
+
         // Ordering lives in the model, so flipping it needs a refresh rather than a redraw.
         settings.$keepOrder
             .dropFirst()
@@ -102,9 +113,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func show() {
-        guard let panel, let screen = panel.screen ?? NSScreen.main else { return }
         pendingHide?.cancel()
         isShown = true
+        // A fullscreen window owns the screen; `updateFullscreen` brings the bar back when it
+        // is gone.
+        guard !isFullscreenHidden, let panel, let screen = panel.screen ?? NSScreen.main else { return }
         panel.setFrame(Geometry.shownFrame(on: screen), display: true)
         panel.orderFrontRegardless()
         model.isPaused = false
@@ -112,7 +125,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func hide() {
-        guard settings.autoHide, let panel, let screen = panel.screen ?? NSScreen.main else { return }
+        guard settings.autoHide, !isFullscreenHidden,
+              let panel, let screen = panel.screen ?? NSScreen.main else { return }
         isShown = false
         model.isPaused = true
         panel.setFrame(Geometry.hiddenFrame(on: screen), display: false)
@@ -124,7 +138,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard settings.autoHide else { return }
         pendingHide?.cancel()
         let work = DispatchWorkItem { [weak self] in
-            guard let self, let panel = self.panel else { return }
+            guard let self, !self.isFullscreenHidden, let panel = self.panel else { return }
             if !panel.frame.contains(NSEvent.mouseLocation) { self.hide() }
         }
         pendingHide = work
@@ -155,9 +169,61 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         dockSpace.restoreSynchronously()
     }
 
+    // MARK: fullscreen
+
+    /// Watches for a window filling the display. Native fullscreen changes Space and posts a
+    /// notification, but a browser's video fullscreen is only a window resize, so the window
+    /// server has to be asked. That round trip measures 1.4-2.3 ms, and every tick pays it:
+    /// 0.4 s cost 0.6% of a core, 1 s is inside the noise of the existing poll. One second is the
+    /// compromise — the bar can sit over the first second of a film, and the Space and
+    /// app-activation notifications below cover the native case instantly.
+    private func startFullscreenWatch() {
+        let timer = Timer(timeInterval: 1.0, repeats: true) { [weak self] _ in self?.updateFullscreen() }
+        RunLoop.main.add(timer, forMode: .common)
+        fullscreenTimer = timer
+
+        // Latency only: a native fullscreen Space and an app switch both change what covers the
+        // screen, and waiting up to a second for that looks like the bar lagging.
+        let center = NSWorkspace.shared.notificationCenter
+        for name in [NSWorkspace.activeSpaceDidChangeNotification,
+                     NSWorkspace.didActivateApplicationNotification] {
+            center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                self?.updateFullscreen()
+            }
+        }
+        // Launching while something is already full screen must not flash the bar on top of it.
+        updateFullscreen()
+    }
+
+    private func updateFullscreen() {
+        guard let panel else { return }
+        // Nothing to do while the feature is off, and no scan either: it is a few milliseconds
+        // of window-server traffic per second that a user who turned it off should not pay.
+        guard settings.hideInFullscreen || isFullscreenHidden else { return }
+
+        let screen = panel.screen ?? NSScreen.main
+        let covered = settings.hideInFullscreen && screen.map(Fullscreen.isCovered) == true
+        guard covered != isFullscreenHidden else { return }
+        isFullscreenHidden = covered
+
+        if covered {
+            pendingHide?.cancel()
+            // Out of the way entirely: an auto-hidden bar would otherwise leave its hot edge on
+            // the film's bottom edge, where the pointer summons it.
+            model.isPaused = true
+            panel.orderOut(nil)
+        } else if isShown {
+            show()
+        } else if let screen {
+            // Still auto-hidden: put the hot edge back where the pointer can find it.
+            panel.setFrame(Geometry.hiddenFrame(on: screen), display: false)
+            panel.orderFrontRegardless()
+        }
+    }
+
     /// Re-applies the current frame, for a height change or a display change.
     private func relayout() {
-        guard let panel, let screen = panel.screen ?? NSScreen.main else { return }
+        guard !isFullscreenHidden, let panel, let screen = panel.screen ?? NSScreen.main else { return }
         panel.setFrame(isShown ? Geometry.shownFrame(on: screen) : Geometry.hiddenFrame(on: screen), display: true)
     }
 

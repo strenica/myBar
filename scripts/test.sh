@@ -7,5 +7,5 @@ cd "$(dirname "$0")/.."
 BIN="$(mktemp -t myBarTests)"
 trap 'rm -f "$BIN"' EXIT
 
-swiftc -O -swift-version 5 -o "$BIN" Tests/main.swift src/Ordering.swift src/AX.swift
+swiftc -O -swift-version 5 -o "$BIN" Tests/main.swift src/Ordering.swift src/AX.swift src/Fullscreen.swift
 "$BIN"
