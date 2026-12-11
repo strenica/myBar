@@ -32,6 +32,10 @@ final class DockSpace {
     private let defaults = UserDefaults.standard
     private(set) var isSquatting = false
 
+    /// Whether the user's own Dock hides itself. If it does not, handing the strip back would put
+    /// a row of Dock icons along the bottom of whatever is fullscreen, so it is not handed back.
+    var savedAutohide: Bool { defaults.bool(forKey: Key.autohide) }
+
     /// Points macOS currently leaves free at the bottom of `screen`.
     static func reservedStrip(on screen: NSScreen?) -> CGFloat {
         guard let screen else { return 0 }
@@ -67,13 +71,20 @@ final class DockSpace {
         let tilesize = max(Self.minimumTilesize, Int((barHeight - Self.chromeHeight).rounded()))
         isSquatting = true
         let expected = CGFloat(tilesize) + Self.chromeHeight
-        setDockPreferences(autohide: false, tilesize: tilesize, expectedStrip: expected) { [weak self] in
+        setDockPreferences(autohide: false, tilesize: tilesize, expectedStrip: expected,
+                           cycles: 2) { [weak self] in
             guard let self else { return }
-            self.waitForStrip(expected: expected) { strip in completion(strip) }
+            // Report what macOS actually granted: the Dock's own rounding wins over the request.
+            self.waitForStrip(expected: expected, attempts: 12) { _ in completion(Self.reservedStrip) }
         }
     }
 
     /// Puts the user's Dock settings back, exactly as they were before the first apply().
+    ///
+    /// Reports as soon as a Dock with those settings is up, because the caller is waiting to stop
+    /// covering the bottom of the screen. A strip macOS still holds at that moment is chased down
+    /// in the background: that is the documented wedge, one more cycle clears it, and by then
+    /// nothing on screen is going to flash.
     func restore(completion: (() -> Void)? = nil) {
         guard defaults.bool(forKey: Key.saved) else {
             completion?()
@@ -81,12 +92,16 @@ final class DockSpace {
         }
         let autohide = defaults.bool(forKey: Key.autohide)
         let tilesize = defaults.integer(forKey: Key.tilesize)
-        setDockPreferences(autohide: autohide,
-                           tilesize: tilesize,
-                           expectedStrip: autohide ? 0 : CGFloat(tilesize) + Self.chromeHeight) { [weak self] in
-            self?.defaults.removeObject(forKey: Key.saved)
-            self?.isSquatting = false
+        let expectedStrip: CGFloat = autohide ? 0 : CGFloat(tilesize) + Self.chromeHeight
+        defaults.removeObject(forKey: Key.saved)
+        isSquatting = false
+
+        setDockPreferences(autohide: autohide, tilesize: tilesize,
+                           expectedStrip: expectedStrip, cycles: 1) { [weak self] in
             completion?()
+            guard let self, abs(Self.reservedStrip - expectedStrip) >= 0.5 else { return }
+            self.setDockPreferences(autohide: autohide, tilesize: tilesize,
+                                    expectedStrip: expectedStrip, cycles: 1, completion: {})
         }
     }
 
@@ -124,6 +139,7 @@ final class DockSpace {
     private func setDockPreferences(autohide: Bool,
                                     tilesize: Int,
                                     expectedStrip: CGFloat,
+                                    cycles: Int,
                                     cycle: Int = 0,
                                     completion: @escaping () -> Void) {
         killDock()
@@ -132,14 +148,17 @@ final class DockSpace {
             self.writeDockPreference("tilesize", int: tilesize)
             self.after(0.2) {
                 self.killDock()
-                self.after(1.4) {
-                    let settled = abs(Self.reservedStrip - expectedStrip) < 0.5
-                    if settled || cycle >= 1 {
+                // The fresh Dock needs a moment to lay out, and how long varies. Polling instead
+                // of checking once at a fixed delay keeps a slow start from looking like a
+                // failure and buying a second kill cycle for nothing.
+                self.waitForStrip(expected: expectedStrip, attempts: 10) { settled in
+                    if settled || cycle + 1 >= cycles {
                         completion()
                     } else {
                         self.setDockPreferences(autohide: autohide,
                                                 tilesize: tilesize,
                                                 expectedStrip: expectedStrip,
+                                                cycles: cycles,
                                                 cycle: cycle + 1,
                                                 completion: completion)
                     }
@@ -155,17 +174,22 @@ final class DockSpace {
         defaults.set(true, forKey: Key.saved)
     }
 
-    /// The Dock restarts asynchronously, so the granted strip is polled, not computed.
+    /// The Dock restarts asynchronously, so the granted strip is polled, not computed. Reports
+    /// whether the strip it was asked for is the one macOS is now leaving.
     private func waitForStrip(expected: CGFloat,
+                              attempts: Int,
                               attempt: Int = 0,
-                              completion: @escaping (CGFloat) -> Void) {
-        let strip = Self.reservedStrip
-        if (strip > 0 && abs(strip - expected) < 0.5) || attempt >= 12 {
-            completion(strip)
+                              completion: @escaping (Bool) -> Void) {
+        let settled = abs(Self.reservedStrip - expected) < 0.5
+        if settled || attempt >= attempts {
+            completion(settled)
             return
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
-            self?.waitForStrip(expected: expected, attempt: attempt + 1, completion: completion)
+        after(0.25) { [weak self] in
+            self?.waitForStrip(expected: expected,
+                               attempts: attempts,
+                               attempt: attempt + 1,
+                               completion: completion)
         }
     }
 

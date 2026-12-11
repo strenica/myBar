@@ -26,6 +26,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Parked off screen because an application is filling the display, so the bar must not
     /// cover it. Separate from `isShown`, which records whether the bar is meant to be visible.
     private var isFullscreenHidden = false
+    /// The Dock has its strip back while an application fills the display, so the bottom of the
+    /// film is free: with its own settings the Dock hides itself and reserves nothing.
+    private var isStripLoaned = false
+    /// One Dock reboot at a time; the transition takes seconds and the poll keeps ticking.
+    private var isStripBusy = false
     private var pendingHide: DispatchWorkItem?
     private var fullscreenTimer: Timer?
     private var cancellables = Set<AnyCancellable>()
@@ -148,11 +153,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Takes the Dock's reserved strip when the user asked for it, and gives the Dock back its
     /// own settings otherwise. The granted strip, not the requested height, decides how tall the
     /// bar is: it is what macOS actually took away from every other window.
-    private func applyBottomReservation() {
+    private func applyBottomReservation(completion: (() -> Void)? = nil) {
         guard settings.reserveSpace else {
             dockSpace.restore { [weak self] in
                 Geometry.heightOverride = nil
                 self?.relayout()
+                // Owning the strip or not decides what a fullscreen app leaves behind.
+                self?.updateFullscreen()
+                completion?()
             }
             return
         }
@@ -161,6 +169,36 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             guard let self else { return }
             Geometry.heightOverride = strip > 0 ? strip : nil
             self.relayout()
+            // The strip can arrive while a film is already fullscreen; the bar has to cover it.
+            self.updateFullscreen()
+            completion?()
+        }
+    }
+
+    /// Hands the Dock its strip back while an application fills the display, and takes it again
+    /// afterwards.
+    ///
+    /// Covering the strip was the first answer and it is the wrong one: the film's window already
+    /// reaches the bottom of the display, so anything drawn there sits on the picture. With its
+    /// own settings back the Dock hides itself and reserves nothing, which leaves the bottom of a
+    /// fullscreen film empty. The strip only exists because the bar borrowed it, so it goes away
+    /// exactly while it is not wanted.
+    private func lendStripIfNeeded(covered: Bool) {
+        guard settings.reserveSpace, !isStripBusy else { return }
+        if covered, !isStripLoaned, dockSpace.isSquatting, dockSpace.savedAutohide {
+            isStripBusy = true
+            dockSpace.restore { [weak self] in
+                guard let self else { return }
+                Geometry.heightOverride = nil
+                self.isStripLoaned = true
+                self.isStripBusy = false
+                self.relayout()
+                self.updateFullscreen()
+            }
+        } else if !covered, isStripLoaned {
+            isStripBusy = true
+            isStripLoaned = false
+            applyBottomReservation { [weak self] in self?.isStripBusy = false }
         }
     }
 
@@ -203,13 +241,34 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         let screen = panel.screen ?? NSScreen.main
         let covered = settings.hideInFullscreen && screen.map(Fullscreen.isFullscreen) == true
-        guard covered != isFullscreenHidden else { return }
+        // The strip is only there because the bar borrowed it, and it is in the way of a film: the
+        // window reaches the bottom of the display, so whatever is drawn there sits on the picture.
+        // It is handed back below, but the Dock takes a few seconds to come up with its own
+        // settings, so the strip stays covered until it is really gone.
+        let band = covered && Geometry.heightOverride != nil
+        let changed = covered != isFullscreenHidden || band != model.isFullscreen
         isFullscreenHidden = covered
+        if model.isFullscreen != band { model.isFullscreen = band }
+        lendStripIfNeeded(covered: covered)
 
-        if covered {
+        // Runs on every tick, not just on a change: the strip can arrive after the film started,
+        // and then the bar has to take it back.
+        if band, let screen {
             pendingHide?.cancel()
+            model.isPaused = true
+            panel.ignoresMouseEvents = true
+            let frame = Geometry.shownFrame(on: screen)
+            if panel.frame != frame { panel.setFrame(frame, display: false) }
+            if !panel.isVisible { panel.orderFrontRegardless() }
+            return
+        }
+
+        guard changed else { return }
+        panel.ignoresMouseEvents = false
+        if covered {
             // Out of the way entirely: an auto-hidden bar would otherwise leave its hot edge on
-            // the film's bottom edge, where the pointer summons it.
+            // the film's bottom edge.
+            pendingHide?.cancel()
             model.isPaused = true
             panel.orderOut(nil)
         } else if isShown {
