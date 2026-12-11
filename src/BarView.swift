@@ -51,7 +51,15 @@ struct BarView: View {
                     Button("Quit myBar") { NSApp.terminate(nil) }
                 }
         }
-        .background(.ultraThinMaterial)
+        .background {
+            if Geometry.heightOverride == nil {
+                Rectangle().fill(.ultraThinMaterial)
+            } else {
+                // Squatting in the Dock's strip puts the Dock one window level below the bar; a
+                // translucent bar would show its icons through the blur.
+                Rectangle().fill(Color(nsColor: .windowBackgroundColor))
+            }
+        }
         .overlay(alignment: .top) {
             Rectangle().fill(.separator).frame(height: 1)
         }
