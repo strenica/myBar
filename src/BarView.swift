@@ -21,6 +21,7 @@ struct BarView: View {
                 PermissionPrompt()
             }
             Spacer(minLength: 0)
+            CaffeineControl()
             Button {
                 SettingsWindowController.shared.present()
             } label: {
@@ -148,5 +149,50 @@ private struct PermissionPrompt: View {
             .controlSize(.small)
         }
         .padding(.horizontal, 8)
+    }
+}
+
+
+/// The cup: click toggles "stay awake", right-click picks a duration. Always visible — a control
+/// that only appears while it is on cannot be found in order to turn it on.
+private struct CaffeineControl: View {
+    @ObservedObject private var caffeine = Caffeine.shared
+    @ObservedObject private var settings = Settings.shared
+
+    private static let durations = [5, 10, 15, 20, 30, 60]
+
+    var body: some View {
+        HStack(spacing: 4) {
+            if let label = caffeine.remainingLabel {
+                Text(label)
+                    .font(.system(size: 10, weight: .medium))
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+            }
+            Image(systemName: caffeine.isActive ? "cup.and.saucer.fill" : "cup.and.saucer")
+                .font(.system(size: 12))
+                .foregroundStyle(caffeine.isActive ? Color.accentColor : Color.secondary)
+        }
+        .padding(.horizontal, 6)
+        .frame(height: CGFloat(settings.barHeight))
+        .contentShape(Rectangle())
+        .onTapGesture { caffeine.toggle() }
+        .contextMenu {
+            if caffeine.isActive {
+                Button("Turn off") { caffeine.stop() }
+                Divider()
+            }
+            ForEach(Self.durations, id: \.self) { minutes in
+                Button("\(minutes) minutes") { caffeine.start(minutes: minutes) }
+            }
+            Button("Until I turn it off") { caffeine.start(seconds: nil) }
+        }
+        .help(helpText)
+    }
+
+    private var helpText: String {
+        guard caffeine.isActive else { return "Keep the Mac awake" }
+        guard let endsAt = caffeine.endsAt else { return "Awake until you turn it off — click to stop" }
+        return "Awake until \(endsAt.formatted(date: .omitted, time: .shortened)) — click to stop"
     }
 }

@@ -32,6 +32,11 @@ struct SettingsView: View {
                 }
             }
 
+            Section("Sleep") {
+                Toggle("Keep the display awake too", isOn: $settings.keepDisplayAwake)
+                caption("Off, the cup only stops the Mac sleeping; the screen may still turn off.")
+            }
+
             Section("About") {
                 caption("myBar lists one button per window. Changes apply as you make them.")
             }

@@ -14,6 +14,8 @@ highlighted and minimized ones dimmed.
 - Click a button to focus that window — unminimizing it first if needed.
 - Middle-click a button to close the window. Right-click for Minimize / Close.
 - Buttons stay where they are: focusing a window does not move it to the start of the bar.
+- A cup at the right end keeps the Mac awake: click it to toggle, right-click for 5, 10, 15,
+  20, 30 or 60 minutes, or until you turn it off. The minutes left show beside it.
 - Visible all the time by default; auto-hide is optional.
 - No Dock icon, no menu bar. Right-click the empty part of the bar for settings and Quit.
 
@@ -46,6 +48,7 @@ Changes apply as you make them.
 | Keep window order fixed | on | Off, buttons follow window stacking, so the window you click jumps to the start. |
 | Show window titles | on | Off, buttons are icon-only. |
 | Maximum width | 190 pt | Upper bound for a button; longer titles truncate in the middle. |
+| Keep the display awake too | off | While the cup is on, also stop the screen from sleeping. |
 
 Settings persist in the app's defaults domain:
 

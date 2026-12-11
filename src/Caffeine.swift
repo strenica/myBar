@@ -1,0 +1,88 @@
+import AppKit
+import Combine
+import IOKit.pwr_mgt
+
+/// Keeps the Mac awake using power assertions — what `caffeinate -i` does under the hood —
+/// rather than spawning `/usr/bin/caffeinate`. The assertion belongs to this process, so it is
+/// released when myBar quits or crashes and there is no child to reap.
+final class Caffeine: ObservableObject {
+    static let shared = Caffeine()
+
+    @Published private(set) var isActive = false
+    @Published private(set) var endsAt: Date?
+
+    private var assertions: [IOPMAssertionID] = []
+    private var expiry: Timer?
+    private var ticker: Timer?
+
+    private init() {}
+
+    /// "9m", or nil when the wake state has no end.
+    var remainingLabel: String? {
+        guard let endsAt else { return nil }
+        let seconds = max(0, Int(endsAt.timeIntervalSinceNow.rounded()))
+        return seconds >= 60 ? "\(Int((Double(seconds) / 60).rounded(.up)))m" : "\(seconds)s"
+    }
+
+    func start(minutes: Int) {
+        start(seconds: TimeInterval(minutes) * 60)
+    }
+
+    /// Pass nil for "until I turn it off".
+    func start(seconds: TimeInterval?) {
+        stop()
+
+        var types = [kIOPMAssertionTypePreventUserIdleSystemSleep as String]
+        if Settings.shared.keepDisplayAwake {
+            types.append(kIOPMAssertionTypePreventUserIdleDisplaySleep as String)
+        }
+        let reason = "myBar keeps the Mac awake" as CFString
+        for type in types {
+            var id: IOPMAssertionID = 0
+            let status = IOPMAssertionCreateWithName(
+                type as CFString,
+                IOPMAssertionLevel(kIOPMAssertionLevelOn),
+                reason,
+                &id
+            )
+            if status == kIOReturnSuccess { assertions.append(id) }
+        }
+        guard !assertions.isEmpty else { return }
+
+        isActive = true
+        endsAt = seconds.map { Date().addingTimeInterval($0) }
+
+        if let seconds {
+            let timer = Timer(timeInterval: seconds, repeats: false) { [weak self] _ in self?.stop() }
+            RunLoop.main.add(timer, forMode: .common)
+            expiry = timer
+        }
+
+        // The label is minute-granular, so redraw four times a minute rather than every second.
+        let ticker = Timer(timeInterval: 15, repeats: true) { [weak self] _ in
+            guard let self else { return }
+            if let endsAt = self.endsAt, endsAt <= Date() {
+                self.stop()
+            } else {
+                self.objectWillChange.send()
+            }
+        }
+        RunLoop.main.add(ticker, forMode: .common)
+        self.ticker = ticker
+    }
+
+    func stop() {
+        expiry?.invalidate()
+        expiry = nil
+        ticker?.invalidate()
+        ticker = nil
+        for id in assertions { IOPMAssertionRelease(id) }
+        assertions = []
+        endsAt = nil
+        if isActive { isActive = false }
+    }
+
+    func toggle() {
+        if isActive { stop() } else { start(seconds: nil) }
+    }
+}

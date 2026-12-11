@@ -12,6 +12,7 @@ final class Settings: ObservableObject {
         static let barHeight = "barHeight"
         static let maxButtonWidth = "maxButtonWidth"
         static let showTitles = "showTitles"
+        static let keepDisplayAwake = "keepDisplayAwake"
     }
 
     private let defaults: UserDefaults
@@ -25,13 +26,15 @@ final class Settings: ObservableObject {
             Key.keepOrder: true,
             Key.barHeight: 40.0,
             Key.maxButtonWidth: 190.0,
-            Key.showTitles: true
+            Key.showTitles: true,
+            Key.keepDisplayAwake: false
         ])
         autoHide = defaults.bool(forKey: Key.autoHide)
         keepOrder = defaults.bool(forKey: Key.keepOrder)
         barHeight = defaults.double(forKey: Key.barHeight)
         maxButtonWidth = defaults.double(forKey: Key.maxButtonWidth)
         showTitles = defaults.bool(forKey: Key.showTitles)
+        keepDisplayAwake = defaults.bool(forKey: Key.keepDisplayAwake)
     }
 
     @Published var autoHide: Bool {
@@ -53,5 +56,10 @@ final class Settings: ObservableObject {
 
     @Published var showTitles: Bool {
         didSet { defaults.set(showTitles, forKey: Key.showTitles) }
+    }
+
+    /// Also hold off display sleep while the wake state is on (`caffeinate -d` as well as `-i`).
+    @Published var keepDisplayAwake: Bool {
+        didSet { defaults.set(keepDisplayAwake, forKey: Key.keepDisplayAwake) }
     }
 }
