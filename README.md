@@ -10,6 +10,7 @@ highlighted and minimized ones dimmed.
 
 - A 40pt bar across the bottom of the screen, above the Dock, on every Space.
 - One button per window: application icon, window title, accent highlight when focused.
+- Buttons fill the bar's height, so the whole strip is clickable, not just the text line.
 - Click a button to focus that window — unminimizing it first if needed.
 - Middle-click a button to close the window. Right-click for Minimize / Close.
 - Buttons stay where they are: focusing a window does not move it to the start of the bar.

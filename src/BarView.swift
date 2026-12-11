@@ -29,6 +29,8 @@ struct BarView: View {
                     .foregroundStyle(.secondary)
             }
             .buttonStyle(.plain)
+            .frame(width: 26, height: CGFloat(settings.barHeight))
+            .contentShape(Rectangle())
             .help("myBar settings")
         }
         .padding(.horizontal, 8)
@@ -77,10 +79,12 @@ private struct TaskButton: View {
             }
         }
         .padding(.horizontal, 8)
-        .padding(.vertical, 4)
         .frame(maxWidth: CGFloat(settings.maxButtonWidth), alignment: settings.showTitles ? .leading : .center)
-        .background(Capsule().fill(background))
-        .contentShape(Capsule())
+        // The pill fills the bar, so what the eye sees is exactly the click target. Leaving it
+        // at text height left dead strips above and below it that did nothing when clicked.
+        .frame(height: CGFloat(settings.barHeight) - 4)
+        .background(RoundedRectangle(cornerRadius: 5).fill(background))
+        .contentShape(RoundedRectangle(cornerRadius: 5))
         .onHover { hovering = $0 }
         .onTapGesture {
             window.focus()
