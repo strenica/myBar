@@ -1,0 +1,88 @@
+# myBar
+
+A bar for macOS that gives every window its own button, along the bottom edge of the screen.
+
+The built-in Dock groups windows by application, so two Terminal windows share one icon. myBar
+does the opposite: every window gets a button showing its title, with the focused window
+highlighted and minimized ones dimmed.
+
+## What it does
+
+- A 40pt bar across the bottom of the screen, above the Dock, on every Space.
+- One button per window: application icon, window title, accent highlight when focused.
+- Click a button to focus that window — unminimizing it first if needed.
+- Middle-click a button to close the window. Right-click for Minimize / Close.
+- Hides itself when the pointer leaves; moving the pointer to the very bottom edge brings it
+  back. One pixel of the bar stays on screen while hidden, which is the hot edge.
+- No Dock icon, no menu bar. Right-click the empty part of the bar → Quit myBar.
+
+## Requirements
+
+- macOS 14 or newer.
+- Command Line Tools (`xcode-select --install`). A full Xcode install is not needed — there is
+  no project file, `build.sh` calls `swiftc` directly.
+- **Accessibility permission**, for reading and controlling other applications' windows.
+
+## Build and run
+
+```bash
+./build.sh          # produces myBar.app in this directory
+open ./myBar.app
+```
+
+On first launch the bar shows a permission row: click **Open Settings**, then switch myBar on
+under Privacy & Security → Accessibility. Without the grant the bar has nothing to list.
+
+To keep the bar permanently visible:
+
+```bash
+open ./myBar.app --args --always-visible
+```
+
+To print the window list the way the app sees it (useful when the bar looks wrong):
+
+```bash
+open -n ./myBar.app --env MYBAR_DUMP=/tmp/mybar.txt --args --dump
+cat /tmp/mybar.txt
+```
+
+## Getting the real Dock out of the way
+
+myBar does not and cannot replace the Dock — it only draws over it, so the two overlap at the
+bottom edge. The system Dock has to be hidden separately:
+
+```bash
+defaults write com.apple.dock autohide -bool true
+killall Dock
+```
+
+`autohide-delay` / `autohide-time-modifier` make it slower to appear if you want to hide it more
+aggressively. Note that Cmd+Tab, Mission Control, Spaces and the minimize target stay with
+Dock.app regardless.
+
+## Signing
+
+`build.sh` signs with a local self-signed certificate, `myBar Self-Signed`, created by
+`scripts/make-signing-identity.sh`. This matters: an ad-hoc signature (`codesign -s -`) makes
+the app's designated requirement a hash of the binary, so the Accessibility grant dies on every
+rebuild. With the certificate the requirement is `identifier "dev.mybar.app" and certificate
+leaf = H"…"`, which survives rebuilds.
+
+Without the certificate `build.sh` falls back to ad-hoc signing and prints a warning; the app
+then needs its permission re-granted after each build.
+
+## Known limits
+
+- Other applications' menu bar items cannot be read or re-hosted, so there is no system tray.
+- The window manager cannot be hooked: no window rules, tiling or snapping.
+- Window thumbnails on hover need Screen Recording permission and are not implemented yet.
+
+## Source map
+
+| File | Purpose |
+| --- | --- |
+| `src/main.swift` | Entry point, `--dump` mode, panel lifetime, show/hide |
+| `src/Panel.swift` | The non-activating `NSPanel`, its tracking area, geometry |
+| `src/AX.swift` | Accessibility window enumeration and the focus/minimize/close actions |
+| `src/BarModel.swift` | Polling and workspace notifications, diffing the window list |
+| `src/BarView.swift` | SwiftUI bar, task buttons, middle-click handling |
