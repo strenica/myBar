@@ -59,6 +59,19 @@ highlighted and minimized ones dimmed.
   no project file, `build.sh` calls `swiftc` directly.
 - **Accessibility permission**, for reading and controlling other applications' windows.
 
+## Install
+
+One command, from a clone to a bar at the bottom of the screen:
+
+```bash
+./scripts/install.sh
+```
+
+It builds when `myBar.app` is missing or older than the sources, installs the login item (which
+starts it), takes the real Dock off the screen, and checks that the bar is running. `--keep-dock`
+leaves the Dock where it is, `--no-launch` sets it up without starting it, `--force-build` rebuilds
+regardless.
+
 ## Build and run
 
 ```bash
@@ -110,6 +123,9 @@ myBar set instead, so macOS applies its own defaults — which are not a constan
 guest put `tilesize` at 128, so writing 64 would have resized the Dock. With no snapshot the script leaves the
 Dock alone and says so — the way back is `./scripts/show-dock.sh`, which then deletes the keys
 myBar set rather than inventing values for them.
+
+Export the settings first if you want them back: **Settings → About → Export…**, or
+`defaults export dev.mybar.app ~/Desktop/myBar-settings.plist`. Import restores them after a reinstall.
 
 One step is always manual, because no supported command line reaches it: **the Accessibility grant**.
 Open System Settings → Privacy & Security → Accessibility, select myBar and press −. The row stays
@@ -196,6 +212,12 @@ screen of settings, so the table below says which page each one is on.
 **Restore the defaults** is on the About page. It asks first, then puts every setting on these pages
 back the way it shipped. Pinned applications, the arrangement of the bar and the window frames the
 double-click remembers are kept — they are content, not settings.
+
+**Export…** and **Import…** sit above it. Export writes the whole settings domain — every switch, the
+pins, the arrangement of the bar, the frames the double-click remembers — to one XML plist, which is
+also what `defaults import dev.mybar.app <file>` reads, so it can be kept as a backup, edited by hand
+or carried to another Mac. Import replaces the settings wholesale and applies them immediately, with
+no relaunch.
 
 Settings persist in the app's defaults domain:
 
@@ -308,8 +330,11 @@ aside. Either way the app keeps no code path that touches `com.apple.dock`.
 | `src/DragControl.swift` | The drag itself: mouse events, the lifted button, the frames it works in |
 | `src/Pins.swift` | Pin rules: pinning and unpinning, the pin colour |
 | `src/Settings.swift` | Persisted preferences |
+| `src/SettingsFile.swift` | Exporting the whole domain to a plist, and reading one back |
 | `src/SettingsView.swift` | The settings form |
 | `src/SettingsWindow.swift` | The settings window |
+| `scripts/install.sh` | One command: build, login item, Dock, start |
+| `scripts/uninstall.sh` | The way back: stop, remove, restore, delete |
 | `src/Tray.swift` | Which running applications have no window, and belong in the tray |
 | `src/LastWindow.swift` | Which of them to quit when the last window closes |
 | `src/Occlusion.swift` | What covers the strip, the cover modes, what counts as fullscreen, and the pids the window server is drawing |

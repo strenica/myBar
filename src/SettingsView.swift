@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// The settings window: a list of pages down the left, one page of settings on the right.
 ///
@@ -317,6 +318,13 @@ struct SettingsView: View {
                 }
                 caption("One button per window, along the bottom edge. Changes apply as you make them.")
             }
+            Section("Settings file") {
+                HStack(spacing: 8) {
+                    Button("Export…") { exportSettings() }
+                    Button("Import…") { importSettings() }
+                }
+                caption("One file holding every setting, the pinned applications and the arrangement of the bar. Export it before a reinstall, import it on another Mac, or keep it as a backup — importing replaces the settings wholesale and applies them straight away.")
+            }
             Section("Reset") {
                 Button("Restore the defaults…") { confirmRestore() }
                 caption("Puts every setting on these pages back the way it shipped. Pinned applications, the arrangement of the bar and the window frames remembered for the double-click are kept.")
@@ -326,6 +334,40 @@ struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
+    }
+
+    /// Write the whole preferences domain to a file the user picks.
+    private func exportSettings() {
+        let panel = NSSavePanel()
+        panel.title = "Export myBar settings"
+        panel.nameFieldStringValue = "myBar-settings.plist"
+        panel.allowedContentTypes = [.propertyList]
+        panel.canCreateDirectories = true
+        NSApp.activate(ignoringOtherApps: true)
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            try SettingsFile.export(to: url)
+        } catch {
+            NSAlert(error: error).runModal()
+        }
+    }
+
+    /// Read a settings file back over the current domain, then reload the live object so the bar
+    /// changes without a relaunch.
+    private func importSettings() {
+        let panel = NSOpenPanel()
+        panel.title = "Import myBar settings"
+        panel.allowedContentTypes = [.propertyList]
+        panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = false
+        NSApp.activate(ignoringOtherApps: true)
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            try SettingsFile.restore(from: url)
+            settings.reload()
+        } catch {
+            NSAlert(error: error).runModal()
+        }
     }
 
     /// Asked before it happens: the button cannot be undone, and a settings window that quietly

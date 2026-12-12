@@ -152,6 +152,46 @@ final class Settings: ObservableObject {
         followSystemAccessibility = defaults.object(forKey: Key.followSystemAccessibility) as? Bool ?? true
     }
 
+    /// Re-read every setting after an imported file.
+    ///
+    /// This repeats the reads in `init` on purpose: a method cannot touch `self` until every stored
+    /// property exists, so the alternative was to give all thirty a placeholder value at declaration
+    /// and let the import run through them — which writes every key back to the domain on launch and
+    /// turns "absent, so use the default" into "explicitly set". Keep the two blocks in step when a
+    /// setting is added; nothing else notices if they drift.
+    func reload() {
+        autoHide = defaults.bool(forKey: Key.autoHide)
+        keepOrder = defaults.bool(forKey: Key.keepOrder)
+        barHeight = defaults.double(forKey: Key.barHeight)
+        maxButtonWidth = defaults.double(forKey: Key.maxButtonWidth)
+        showTitles = defaults.bool(forKey: Key.showTitles)
+        keepDisplayAwake = defaults.bool(forKey: Key.keepDisplayAwake)
+        iconSize = defaults.double(forKey: Key.iconSize)
+        cover = CoverMode(rawValue: defaults.string(forKey: Key.cover) ?? "") ?? .stayOnTop
+        barOpacity = defaults.double(forKey: Key.barOpacity)
+        doubleClickZoom = defaults.bool(forKey: Key.doubleClickZoom)
+        pinnedApps = defaults.stringArray(forKey: Key.pinnedApps) ?? []
+        pinColour = defaults.string(forKey: Key.pinColour) ?? PinColour.fallback
+        barOrder = defaults.stringArray(forKey: Key.barOrder) ?? pinnedApps
+        groupByApp = defaults.object(forKey: Key.groupByApp) as? Bool ?? true
+        cornerRadius = defaults.object(forKey: Key.cornerRadius) as? Double ?? 5
+        buttonSpacing = defaults.object(forKey: Key.buttonSpacing) as? Double ?? 4
+        barColour = defaults.string(forKey: Key.barColour) ?? ""
+        accentColour = defaults.string(forKey: Key.accentColour) ?? ""
+        showCup = defaults.object(forKey: Key.showCup) as? Bool ?? true
+        showGear = defaults.object(forKey: Key.showGear) as? Bool ?? true
+        clickToMinimize = defaults.object(forKey: Key.clickToMinimize) as? Bool ?? true
+        showTray = defaults.object(forKey: Key.showTray) as? Bool ?? true
+        trayIncludesFinder = defaults.object(forKey: Key.trayIncludesFinder) as? Bool ?? false
+        trayCollapsed = defaults.object(forKey: Key.trayCollapsed) as? Bool ?? false
+        quitWhenLastWindowCloses = defaults.object(forKey: Key.quitWhenLastWindowCloses) as? Bool ?? false
+        titleSize = defaults.object(forKey: Key.titleSize) as? Double ?? 11
+        minButtonWidth = defaults.object(forKey: Key.minButtonWidth) as? Double ?? 28
+        highContrast = defaults.object(forKey: Key.highContrast) as? Bool ?? false
+        largeControls = defaults.object(forKey: Key.largeControls) as? Bool ?? false
+        followSystemAccessibility = defaults.object(forKey: Key.followSystemAccessibility) as? Bool ?? true
+    }
+
     @Published var autoHide: Bool {
         didSet { defaults.set(autoHide, forKey: Key.autoHide) }
     }
