@@ -28,13 +28,17 @@ enum Occlusion {
     private static let highestApplicationLayer = 26
 
     /// Dock and the window server keep windows of their own; they are the system talking about
-    /// itself, not an application covering the bar.
+    /// itself, not an application covering the bar. The screenshot interface belongs here too: ⌘⇧4
+    /// puts a full-display overlay on the screen that would otherwise read as a fullscreen app and
+    /// take the bar away for as long as the crosshair is up.
     ///
     /// American spelling: the owners are localised, so "Notification Centre" and "Control Centre" on
     /// this Mac have to match too — see `isSystem`. A full-display Notification Centre panel was
     /// enough to read as fullscreen and take the bar away for good.
     private static let systemOwners: Set<String> = [
-        "Dock", "Window Server", "WindowManager", "Control Center", "Notification Center"
+        "Dock", "Window Server", "WindowManager", "Control Center", "Notification Center",
+        // ⌘⇧4: a full-display overlay at layer 24 that is not an application filling the screen.
+        "Screenshot", "screencapture"
     ]
 
     /// Whether a window belongs to the system rather than to an application covering the bar.

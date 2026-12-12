@@ -116,6 +116,7 @@ check("the system's own windows are not applications covering the bar",
       Occlusion.isSystem("Dock") && Occlusion.isSystem("Window Server")
       && Occlusion.isSystem("Notification Centre") && Occlusion.isSystem("Control Centre")
       && Occlusion.isSystem("Notification Center") && Occlusion.isSystem("Control Center")
+      && Occlusion.isSystem("Screenshot") && Occlusion.isSystem("screencapture")
       && !Occlusion.isSystem("Finder") && !Occlusion.isSystem("myBar"))
 
 print("double-click zoom")
