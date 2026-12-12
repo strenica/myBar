@@ -5,6 +5,10 @@
 # folder, not in /Applications, and an agent holding the absolute path is the smallest thing that
 # works. The catch is the same as with the path: move the folder and the agent points at nothing —
 # run install again afterwards.
+#
+# The agent runs the binary itself, not `open -a`, because launchd can only supervise what it
+# starts: with the binary as the job, a crash brings the bar back (a bar that is gone is a bar you
+# cannot use), while Quit still exits 0 and leaves it quit.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -17,9 +21,7 @@ case "${1:-install}" in
     install)
         [ -d "$APP" ] || { echo "$APP is missing — run ./build.sh first" >&2; exit 1; }
         mkdir -p "$HOME/Library/LaunchAgents"
-        # `open -a` rather than the binary inside the bundle: the app is meant to be started the way
-        # LaunchServices starts it, and `open` exits straight away, which leaves nothing for launchd
-        # to supervise.
+        BIN="$APP/Contents/MacOS/myBar"
         cat > "$PLIST" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -29,21 +31,37 @@ case "${1:-install}" in
     <string>$LABEL</string>
     <key>ProgramArguments</key>
     <array>
-        <string>/usr/bin/open</string>
-        <string>-a</string>
-        <string>$APP</string>
+        <string>$BIN</string>
     </array>
     <key>RunAtLoad</key>
     <true/>
+    <!-- Restart after a crash or a kill, but not after Quit (which exits 0). -->
+    <key>KeepAlive</key>
+    <dict>
+        <key>SuccessfulExit</key>
+        <false/>
+    </dict>
+    <key>ThrottleInterval</key>
+    <integer>10</integer>
     <key>LimitLoadToSessionType</key>
     <string>Aqua</string>
 </dict>
 </plist>
 PLIST
         launchctl bootout "$DOMAIN/$LABEL" 2>/dev/null || true
-        launchctl bootstrap "$DOMAIN" "$PLIST"
+        # launchd refuses a bootstrap that arrives while the old job is still going away, with a
+        # bare "Input/output error", so give it a few tries.
+        loaded=""
+        for _ in 1 2 3 4 5 6; do
+            if launchctl bootstrap "$DOMAIN" "$PLIST" 2>/dev/null; then loaded=yes; break; fi
+            sleep 0.5
+        done
+        if [ -z "$loaded" ]; then
+            echo "could not load the agent; run: launchctl bootstrap $DOMAIN $PLIST" >&2
+            exit 1
+        fi
         echo "installed: $PLIST"
-        echo "runs: /usr/bin/open -a $APP at login"
+        echo "runs: $APP/Contents/MacOS/myBar at login, and again if it crashes"
         ;;
     remove)
         launchctl bootout "$DOMAIN/$LABEL" 2>/dev/null || true

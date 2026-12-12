@@ -17,6 +17,7 @@ final class ZoomTap: NSObject {
     private var port: CFMachPort?
     private var thread: Thread?
     private var running = false
+    private let ownPID = ProcessInfo.processInfo.processIdentifier
 
     /// A frame a window had before myBar maximized it.
     ///
@@ -117,10 +118,14 @@ final class ZoomTap: NSObject {
             state.unlock()
             guard let target, display.contains(event.location) else { return pass }
             guard let probe = AX.hitTest(at: event.location) else { return pass }
-            guard Zoom.claims(probe.hit) else { return pass }
-            let key = UInt(CFHash(probe.window))
             var pid: pid_t = 0
             AXUIElementGetPid(probe.window, &pid)
+            // Never touch a window of our own. An AX write is carried out by the process that owns
+            // the element, so for the settings window it ran AppKit's window code *here*, on the tap
+            // thread, and trapped in the window-server transaction — the bar died mid-double-click.
+            guard pid != ownPID else { return pass }
+            guard Zoom.claims(probe.hit) else { return pass }
+            let key = UInt(CFHash(probe.window))
             // A window id outlives the window it was given to; a different process is a miss.
             if let entry = saved[key], entry.pid != pid { saved.removeValue(forKey: key) }
             let decision = Zoom.decide(current: probe.hit.window, target: target,
