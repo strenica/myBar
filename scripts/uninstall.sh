@@ -123,8 +123,12 @@ fi
 say "deleting the settings domain"
 if [ "$DRY" = 1 ]; then
     printf '  would: defaults delete %s\n' "$LABEL"
+    printf '  would: rm -f %s\n' "$HOME/Library/Preferences/$LABEL.plist"
 else
     defaults delete "$LABEL" 2>/dev/null || true
+    # `defaults delete` empties the domain; cfprefsd then writes the empty domain back out as a
+    # 42-byte plist, so the file outlives the last setting. Measured in a clean macOS 26 guest.
+    rm -f "$HOME/Library/Preferences/$LABEL.plist"
 fi
 
 if [ -d "$SUPPORT" ]; then
@@ -140,16 +144,29 @@ if [ "$REMOVE_ALL" = 1 ]; then
         run rm -rf myBar.app
     fi
 
+    # Both of these ask for authorisation, and over SSH or in a background shell there is nothing to
+    # ask: the call fails and, under `set -e`, used to take the rest of the uninstall with it — the
+    # keypair stayed behind and the "still to do" list never printed. A failure here is reported and
+    # stepped over instead.
     if [ -f "$SIGNING/cert.pem" ]; then
         # No -d: make-signing-identity.sh trusts it in the user domain, not the admin one.
         say "removing the certificate's trust setting"
-        run security remove-trusted-cert "$SIGNING/cert.pem"
+        if [ "$DRY" = 1 ]; then
+            printf '  would: security remove-trusted-cert %s\n' "$SIGNING/cert.pem"
+        elif ! security remove-trusted-cert "$SIGNING/cert.pem"; then
+            say "  could not — that needs an authorisation click. Keychain Access → login → Certificates,"
+            say "  or run this from a Terminal you can click in."
+        fi
     fi
 
     if security find-identity -v -p codesigning 2>/dev/null | grep -q "$IDENTITY"; then
         say "deleting the signing identity from the login keychain"
-        say "  (this one may ask for the keychain password)"
-        run security delete-identity -c "$IDENTITY" "$KEYCHAIN"
+        if [ "$DRY" = 1 ]; then
+            printf '  would: security delete-identity -c %s %s\n' "$IDENTITY" "$KEYCHAIN"
+        elif ! security delete-identity -c "$IDENTITY" "$KEYCHAIN"; then
+            say "  could not — that needs an authorisation click. Keychain Access → login → My Certificates,"
+            say "  select $IDENTITY and delete it."
+        fi
     else
         say "no signing identity to delete"
     fi

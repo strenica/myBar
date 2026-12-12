@@ -106,8 +106,9 @@ should not decide to delete.
 
 By default the Dock goes back to **what it was before myBar first hid it**, from
 `~/Library/Application Support/myBar/dock-backup.sh`. `--stock-dock` ignores that and writes macOS's
-own values instead: visible, 64 pt tiles, no reveal delay. If no snapshot exists, the script leaves
-the Dock alone and says so — the way back is `./scripts/show-dock.sh`.
+own values instead: visible, 64 pt tiles, no reveal delay. With no snapshot the script leaves the
+Dock alone and says so — the way back is `./scripts/show-dock.sh`, which then deletes the keys
+myBar set rather than inventing values for them.
 
 One step is always manual, because no supported command line reaches it: **the Accessibility grant**.
 Open System Settings → Privacy & Security → Accessibility, select myBar and press −. The row stays
@@ -129,9 +130,9 @@ Dock back, then restarts the Dock once. The settings it found are saved to
 ./scripts/show-dock.sh
 ```
 
-puts them back and restarts the Dock again. No saved copy means the macOS defaults: visible, 64 pt
-tiles, no delay. myBar itself never reads or writes `com.apple.dock` — only these scripts do, and only
-when you run them. Cmd+Tab, Mission Control, Spaces and the minimize target stay with Dock.app either
+puts them back and restarts the Dock again. With no saved copy it deletes the keys the scripts set
+instead of writing values of its own, so the macOS defaults apply untouched. myBar itself never reads
+or writes `com.apple.dock` — only these scripts do, and only when you run them. Cmd+Tab, Mission Control, Spaces and the minimize target stay with Dock.app either
 way.
 
 macOS reserves screen space for the Dock and the menu bar and for nothing else, and no third-party app

@@ -22,8 +22,10 @@ BACKUP="$HOME/Library/Application Support/myBar/dock-backup.sh"
 if [ ! -f "$BACKUP" ]; then
     mkdir -p "$(dirname "$BACKUP")"
     {
-        echo "saved_autohide=$(defaults read com.apple.dock autohide 2>/dev/null || echo 0)"
-        echo "saved_tilesize=$(defaults read com.apple.dock tilesize 2>/dev/null || echo 64)"
+        # Empty means the key was not there at all. A fresh Mac has neither autohide nor tilesize
+        # set, and writing 0/64 back would leave the domain looking like someone had configured it.
+        echo "saved_autohide=$(defaults read com.apple.dock autohide 2>/dev/null || true)"
+        echo "saved_tilesize=$(defaults read com.apple.dock tilesize 2>/dev/null || true)"
         echo "saved_delay=$(defaults read com.apple.dock autohide-delay 2>/dev/null || true)"
         echo "saved_time=$(defaults read com.apple.dock autohide-time-modifier 2>/dev/null || true)"
     } >"$BACKUP"
