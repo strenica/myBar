@@ -26,6 +26,11 @@ highlighted and minimized ones dimmed.
   empty part of the bar to put it last. Nothing hangs in the air when you let go — the drag is drawn
   by the bar itself, not by macOS's drag session — and the order is remembered (`barOrder`), so
   buttons stay put when a window is focused, when an application quits and when the bar restarts.
+- **A running application with no window** sits in a tray at the right end, left of the cup, icon
+  only: close a window and its application stays reachable instead of being invisible until you press
+  ⌘Tab. Click it to bring the application forward; right-click for Activate / Pin / Quit. Pinning from
+  here is the way to pin an application that has no button to right-click. Finder is left out unless
+  **Include Finder** is on, because it always runs with no windows.
 - A cup at the right end keeps the Mac awake **and the screen on**: click it to toggle, right-click
   for 5, 10, 15, 20, 30 or 60 minutes, or until you turn it off. The minutes left show beside it.
   It holds `PreventUserIdleSystemSleep` and `PreventUserIdleDisplaySleep` — `caffeinate -i -d` — and
@@ -130,6 +135,8 @@ screen of settings, so the table below says which page each one is on.
 | Bar | Auto-hide | off | Slides the bar off the bottom edge, leaving one pixel as a hot edge to summon it. |
 | Bar | Double-click stops at the bar | on | Takes the title-bar double-click before the window zooms, and gives the window the frame a zoom would have if the screen ended at the bar. Only the double-click: the green button and edge-drag tiling still run to the screen edge, where the bar steps aside. Needs Accessibility, which the bar already needs. |
 | Bar | When a window covers the bar | Stay on top | **Stay on top** draws the bar over whatever slides onto it — a window dragged down, a green-button zoom, an edge-tiled window. **Step aside** takes the bar off the screen instead and brings it back when the strip is clear. Either way something that fills the whole display still takes it away: a full-screen Space, or a browser's video fullscreen. |
+| Bar | Show running apps with no windows | on | The tray left of the cup: one icon per running application that has nothing on the bar. Off, the bar is windows and pins only. |
+| Bar | Include Finder | off | Finder always runs with no windows, so it is left out of the tray unless this is on. |
 | Bar | Show the cup | on | Off, the bar ends at the gear and the Mac can sleep on its own. |
 | Bar | Show the gear | on | Off, the gear is gone too. With both hidden the bar is buttons only — right-click it for Settings… and Quit. |
 | Appearance | Height | 40 pt | Bar height. |
@@ -189,17 +196,19 @@ then needs its permission re-granted after each build.
 ./scripts/test.sh
 ```
 
-106 cases over the rules that are decidable without a window server: the ordering rules (a focused
+113 cases over the rules that are decidable without a window server: the ordering rules (a focused
 window must not move, a new window is appended, a closed one leaves the others in place), the occlusion
 rule (what is drawn over the strip, and what counts as a fullscreen display), the cover mode (which of
 the two takes the bar away), the double-click rule (what counts as a title bar, what is left to the
-application, and the frame a zoom should produce), and the bar's order (which windows an entry
-collects, that pinning does not move an entry, where a drag lands — including past the last button,
-in the gap between two, and on the two buttons of one application — that an entry keeps its place
-while its application is quit, that grouping off really is one place per window and one window per
-drag, that a minimum width can never clip the icon it holds and that the system's transparency
-request makes the bar opaque, that a click minimizes only the window already in front and always brings
-a minimized one back, and that the pin colour survives the round trip through the defaults).
+application, and the frame a zoom should produce), the tray (which applications belong in it: one with
+no window yes, one with a button no, a pinned one no, a background agent no, Finder only when asked),
+and the bar's order (which windows an entry collects, that pinning does not move an entry, where a
+drag lands — including past the last button, in the gap between two, and on the two buttons of one
+application — that an entry keeps its place while its application is quit, that grouping off really
+is one place per window and one window per drag, that a minimum width can never clip the icon it
+holds and that the system's transparency request makes the bar opaque, that a click minimizes only
+the window already in front and always brings a minimized one back, and that the pin colour survives
+the round trip through the defaults).
 
 ## Maximized windows and the bar
 
@@ -238,7 +247,9 @@ aside. Either way the app keeps no code path that touches `com.apple.dock`.
 
 ## Known limits
 
-- Other applications' menu bar items cannot be read or re-hosted, so there is no system tray.
+- Other applications' menu bar items cannot be read or re-hosted, so the top-right corner of the menu
+  bar is not reproduced. The bar's own tray at the right end is a different thing: it lists running
+  applications that have no window, not menu bar items.
 - The window manager cannot be hooked: no window rules, tiling or snapping.
 - Window thumbnails on hover need Screen Recording permission and are not implemented yet.
 - An arrangement made with grouping off lasts for the session: a window's place is keyed on the
