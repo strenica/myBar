@@ -160,12 +160,16 @@ let zoomed = CGRect(x: 0, y: 40, width: 1470, height: 883)
 check("a window in the zoomed frame counts as maximized", Zoom.isMaximized(zoomed, target: target))
 check("a window a few points off still counts", Zoom.isMaximized(zoomed.insetBy(dx: 1, dy: 1), target: target))
 check("an ordinary window is not maximized", !Zoom.isMaximized(windowBox, target: target))
+check("a window snapped to a size grid still counts as maximized",
+      Zoom.isMaximized(CGRect(x: 0, y: 40, width: 1472, height: 889), target: target))
+check("the application's own zoom is larger than the slack allows",
+      !Zoom.isMaximized(CGRect(x: 0, y: 40, width: 1470, height: 919), target: target))
 
 let osZoom = CGRect(x: 0, y: 33, width: 1470, height: 923)
 check("an ordinary window is maximized by myBar", Zoom.decide(current: windowBox, target: target, hasSaved: false) == .maximize)
 check("a window myBar maximized is restored", Zoom.decide(current: zoomed, target: target, hasSaved: true) == .restore)
-check("a window already in the zoomed frame without a saved frame is left alone",
-      Zoom.decide(current: zoomed, target: target, hasSaved: false) == .pass)
+check("a window already in the zoomed frame without a saved frame is held, not passed on",
+      Zoom.decide(current: zoomed, target: target, hasSaved: false) == .hold)
 check("the application's own zoom is left to the application",
       Zoom.decide(current: osZoom, target: target, hasSaved: false) == .pass)
 check("even with a stale saved frame, a window the application zoomed is left alone",

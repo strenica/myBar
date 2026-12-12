@@ -18,9 +18,23 @@ final class ZoomTap: NSObject {
     private var thread: Thread?
     private var running = false
 
+    /// A frame a window had before myBar maximized it.
+    ///
+    /// Persisted, because the tap lives in this process: a rebuild or a login used to lose the way
+    /// back, and the next double-click on a window myBar had maximized was handed to the
+    /// application, which zoomed it over the bar. The pid and the age are stored alongside so a
+    /// recycled window id is not mistaken for the window this frame came from.
+    fileprivate struct SavedFrame {
+        let pid: pid_t
+        let frame: CGRect
+        let at: Date
+    }
+
     /// Frames to go back to on the second double-click, by window identity. `CFHash` of the AX
-    /// window element, the same id the bar diffs on, so it lives as long as the window does.
-    private var saved: [UInt: CGRect] = [:]
+    /// window element, the same id the bar diffs on.
+    private var saved: [UInt: SavedFrame] = [:]
+    private static let savedKey = "doubleClickFrames"
+    private static let savedLifetime: TimeInterval = 7 * 24 * 60 * 60
     /// The click that was swallowed has an up still coming; it goes with it.
     private var swallowingUp = false
 
@@ -38,6 +52,7 @@ final class ZoomTap: NSObject {
 
     func start() {
         guard !running else { return }
+        loadSaved()
         running = true
         let thread = Thread { [weak self] in self?.run() }
         thread.name = "myBar double-click tap"
@@ -104,11 +119,16 @@ final class ZoomTap: NSObject {
             guard let probe = AX.hitTest(at: event.location) else { return pass }
             guard Zoom.claims(probe.hit) else { return pass }
             let key = UInt(CFHash(probe.window))
+            var pid: pid_t = 0
+            AXUIElementGetPid(probe.window, &pid)
+            // A window id outlives the window it was given to; a different process is a miss.
+            if let entry = saved[key], entry.pid != pid { saved.removeValue(forKey: key) }
             let decision = Zoom.decide(current: probe.hit.window, target: target,
                                        hasSaved: saved[key] != nil)
             guard decision != .pass else { return pass }
             swallowingUp = true
-            apply(decision, to: probe.window, current: probe.hit.window, target: target, key: key)
+            apply(decision, to: probe.window, current: probe.hit.window,
+                  target: target, key: key, pid: pid)
             return nil
         default:
             return pass
@@ -117,18 +137,48 @@ final class ZoomTap: NSObject {
 
     /// Maximize to the strip, or put back the frame the window had before myBar maximized it.
     private func apply(_ decision: Zoom.Decision, to window: AXUIElement,
-                       current: CGRect, target: CGRect, key: UInt) {
+                       current: CGRect, target: CGRect, key: UInt, pid: pid_t) {
         switch decision {
         case .maximize:
-            if saved.count > 200 { saved.removeAll() }
-            saved[key] = current
+            if saved.count > 100 { saved.removeAll() }
+            saved[key] = SavedFrame(pid: pid, frame: current, at: Date())
+            storeSaved()
             AX.setFrame(target, of: window)
         case .restore:
             guard let back = saved.removeValue(forKey: key) else { return }
-            AX.setFrame(back, of: window)
-        case .pass:
+            storeSaved()
+            AX.setFrame(back.frame, of: window)
+        case .hold, .pass:
             return
         }
+    }
+
+    // MARK: remembering
+
+    private func loadSaved() {
+        guard let raw = UserDefaults.standard.dictionary(forKey: Self.savedKey) as? [String: [Double]]
+        else { return }
+        let now = Date()
+        for (key, values) in raw {
+            guard values.count == 6, let hash = UInt(key) else { continue }
+            let at = Date(timeIntervalSince1970: values[5])
+            guard now.timeIntervalSince(at) < Self.savedLifetime else { continue }
+            saved[hash] = SavedFrame(
+                pid: pid_t(values[0]),
+                frame: CGRect(x: values[1], y: values[2], width: values[3], height: values[4]),
+                at: at
+            )
+        }
+    }
+
+    private func storeSaved() {
+        var raw: [String: [Double]] = [:]
+        for (key, entry) in saved {
+            raw[String(key)] = [Double(entry.pid), entry.frame.minX, entry.frame.minY,
+                                entry.frame.width, entry.frame.height,
+                                entry.at.timeIntervalSince1970]
+        }
+        UserDefaults.standard.set(raw, forKey: Self.savedKey)
     }
 }
 

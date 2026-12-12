@@ -77,6 +77,11 @@ enum Zoom {
         case maximize
         /// Put back the frame it had before myBar maximized it.
         case restore
+        /// Swallow the click and change nothing: the window already sits in the frame myBar would
+        /// give it, and there is no earlier frame to put back. Handing the click to the application
+        /// here is what made a second double-click zoom the window over the bar — the work area
+        /// reaches past the strip, and the application zooms to all of it.
+        case hold
         /// Leave the click to the application — the window is already larger than the bar allows,
         /// which is the application's own zoom, and only the application can undo it.
         case pass
@@ -86,7 +91,7 @@ enum Zoom {
     /// resized back (measured on Chromium and AppKit): swallowing its double-click would leave it
     /// stuck with no way back, so those clicks are passed through.
     static func decide(current: CGRect, target: CGRect, hasSaved: Bool) -> Decision {
-        if isMaximized(current, target: target) { return hasSaved ? .restore : .pass }
+        if isMaximized(current, target: target) { return hasSaved ? .restore : .hold }
         // Accessibility frames grow downwards, so a larger maxY means the window reaches further
         // into the strip — the application zoomed it, or it was dragged there.
         if current.maxY > target.maxY + 2 { return .pass }
@@ -95,7 +100,13 @@ enum Zoom {
 
     /// Whether a window already sits in the zoomed frame — either because the system zoomed it or
     /// because this rule did — so the next double-click has to restore rather than maximize.
-    static func isMaximized(_ window: CGRect, target: CGRect, tolerance: CGFloat = 2) -> Bool {
+    ///
+    /// The slack is 12 pt, not 2, because an application with a size grid does not take the frame
+    /// exactly: a terminal snapping to whole rows came back 6 pt taller than the frame it was given,
+    /// which read as "not maximized", was passed to the application, and the application zoomed it
+    /// to the whole work area — over the bar. A window that overshoots by a character row is still
+    /// one myBar maximized; the application's own zoom overshoots by the height of the work area.
+    static func isMaximized(_ window: CGRect, target: CGRect, tolerance: CGFloat = 12) -> Bool {
         abs(window.minX - target.minX) <= tolerance
             && abs(window.minY - target.minY) <= tolerance
             && abs(window.width - target.width) <= tolerance
