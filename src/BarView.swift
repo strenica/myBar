@@ -11,9 +11,10 @@ struct BarView: View {
     /// one of them.
     @ObservedObject var drag: DragControl
     @ObservedObject private var settings = Settings.shared
+    @ObservedObject private var access = SystemAccess.shared
 
     var body: some View {
-        HStack(spacing: 4) {
+        HStack(spacing: CGFloat(settings.buttonSpacing)) {
             if model.trusted {
                 ForEach(model.items) { item in
                     if item.windows.isEmpty {
@@ -46,23 +47,27 @@ struct BarView: View {
                 PermissionPrompt()
             }
             Spacer(minLength: 0)
-            CaffeineControl()
+            if settings.showCup {
+                CaffeineControl()
+            }
             Button {
                 SettingsWindowController.shared.present()
             } label: {
                 Image(systemName: "gearshape")
-                    .font(.system(size: 12))
+                    .font(.system(size: controlSymbol))
                     .foregroundStyle(.secondary)
             }
             .buttonStyle(.plain)
-            .frame(width: 26, height: CGFloat(settings.barHeight))
+            .frame(width: controlWidth, height: CGFloat(settings.barHeight))
             .contentShape(Rectangle())
             .help("myBar settings")
+            .accessibilityLabel("myBar Settings")
         }
         // The buttons slide to their new places instead of jumping — except while a drag is on: the
         // drag works from the frames the layout reports, and frames caught mid-slide make it land a
         // slot off.
-        .animation(drag.key == nil ? .easeOut(duration: 0.14) : nil, value: model.items.map(\.id))
+        .animation(drag.key != nil || reducedMotion ? nil : .easeOut(duration: 0.14),
+                   value: model.items.map(\.id))
         .padding(.horizontal, 8)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .coordinateSpace(name: BarView.space)
@@ -89,8 +94,9 @@ struct BarView: View {
         }
         .background {
             // Solid by default: a window slid under the bar must not read through it. The opacity
-            // is a setting for anyone who wants that anyway.
-            Rectangle().fill(Color(nsColor: .windowBackgroundColor).opacity(settings.barOpacity))
+            // is a setting for anyone who wants that anyway — unless the system is asking for less
+            // transparency, in which case the bar is opaque.
+            Rectangle().fill(barBackground)
         }
         .overlay(alignment: .top) {
             Rectangle().fill(.separator).frame(height: 1)
@@ -101,6 +107,21 @@ struct BarView: View {
     private var pinColour: Color {
         Color(nsColor: PinColour.nsColour(settings.pinColour))
     }
+
+    /// The bar's own colour and opacity, after the system's transparency preference has had its say.
+    private var barBackground: Color {
+        let base = settings.barColour.isEmpty
+            ? Color(nsColor: .windowBackgroundColor)
+            : Color(nsColor: PinColour.nsColour(settings.barColour))
+        return base.opacity(Access.opacity(user: settings.barOpacity, reduceTransparency: followsSystem && access.reduceTransparency))
+    }
+
+    private var followsSystem: Bool { settings.followSystemAccessibility }
+    private var reducedMotion: Bool { followsSystem && access.reduceMotion }
+
+    /// The gear and the cup, at the size asked for.
+    private var controlSymbol: CGFloat { settings.largeControls ? 15 : 12 }
+    private var controlWidth: CGFloat { settings.largeControls ? 34 : 26 }
 }
 
 /// A pinned application with no windows: the icon alone, and a click starts it.
@@ -109,6 +130,7 @@ private struct LaunchButton: View {
     @ObservedObject var model: BarModel
     @ObservedObject var drag: DragControl
     @ObservedObject private var settings = Settings.shared
+    @ObservedObject private var access = SystemAccess.shared
     @StateObject private var hover = HoverState()
 
     var body: some View {
@@ -125,10 +147,15 @@ private struct LaunchButton: View {
             }
         }
         .padding(.horizontal, 6)
-        .frame(width: iconSide + 12)
+        .frame(width: Access.iconButtonWidth(minimum: settings.minButtonWidth, iconSide: iconSide))
         .frame(height: CGFloat(settings.barHeight) - 4)
-        .background(RoundedRectangle(cornerRadius: 5).fill(tint))
-        .contentShape(RoundedRectangle(cornerRadius: 5))
+        .background(RoundedRectangle(cornerRadius: corner).fill(tint))
+        .overlay {
+            if contrast {
+                RoundedRectangle(cornerRadius: corner).stroke(Color.primary.opacity(0.45), lineWidth: 1)
+            }
+        }
+        .contentShape(RoundedRectangle(cornerRadius: corner))
         .onHover { hover.isOver = $0 }
         .contextMenu {
             Button("Open \(item.name)") { model.open(item) }
@@ -136,6 +163,8 @@ private struct LaunchButton: View {
             Button("Unpin") { model.unpin(item) }
         }
         .help("\(item.name) — pinned")
+        .accessibilityLabel("\(item.name), pinned, not running")
+        .accessibilityHint("Starts the application")
     }
 
     private var iconSide: CGFloat {
@@ -144,7 +173,15 @@ private struct LaunchButton: View {
 
     private var tint: Color {
         let colour = Color(nsColor: PinColour.nsColour(settings.pinColour))
+        if contrast { return colour.opacity(hover.isOver ? 0.8 : 0.6) }
         return colour.opacity(hover.isOver ? 0.5 : 0.35)
+    }
+
+    private var corner: CGFloat { CGFloat(settings.cornerRadius) }
+
+    private var contrast: Bool {
+        Access.highContrast(user: settings.highContrast,
+                            system: settings.followSystemAccessibility && access.increaseContrast)
     }
 }
 
@@ -157,6 +194,7 @@ private struct TaskButton: View {
     let tint: Color?
     @ObservedObject var drag: DragControl
     @ObservedObject private var settings = Settings.shared
+    @ObservedObject private var access = SystemAccess.shared
     // `@StateObject` rather than `@State`: the Command Line Tools on this machine ship without the
     // SwiftUI macro plugin, so `@State` fails to expand and nothing that imports SwiftUI compiles.
     // A property wrapper does the same job here.
@@ -169,26 +207,35 @@ private struct TaskButton: View {
                     .resizable()
                     .interpolation(.high)
                     .frame(width: iconSide, height: iconSide)
-                    .opacity(window.isMinimized ? 0.55 : 1)
+                    .opacity(window.isMinimized ? (contrast ? 0.8 : 0.55) : 1)
             }
             if settings.showTitles {
                 Text(window.title)
-                    .font(.system(size: 11, weight: window.isFrontmost ? .semibold : .regular))
+                    .font(.system(size: CGFloat(settings.titleSize),
+                                  weight: window.isFrontmost ? .semibold : .regular))
                     .lineLimit(1)
                     .truncationMode(.middle)
                     .foregroundStyle(window.isMinimized ? .secondary : .primary)
             }
         }
         .padding(.horizontal, settings.showTitles ? 8 : 6)
-        // Icon-only buttons are sized to the icon. A max width would let the stack spread them
-        // out into wide empty pills, which is not what "just the icons" means.
-        .frame(maxWidth: settings.showTitles ? CGFloat(settings.maxButtonWidth) : iconSide + 12,
+        // Icon-only buttons are sized to the icon, or wider if the user asked for a bigger target.
+        // A max width would let the stack spread them out into wide empty pills, which is not what
+        // "just the icons" means.
+        .frame(maxWidth: settings.showTitles
+               ? CGFloat(settings.maxButtonWidth)
+               : Access.iconButtonWidth(minimum: settings.minButtonWidth, iconSide: iconSide),
                alignment: settings.showTitles ? .leading : .center)
         // The pill fills the bar, so what the eye sees is exactly the click target. Leaving it
         // at text height left dead strips above and below it that did nothing when clicked.
         .frame(height: CGFloat(settings.barHeight) - 4)
-        .background(RoundedRectangle(cornerRadius: 5).fill(background))
-        .contentShape(RoundedRectangle(cornerRadius: 5))
+        .background(RoundedRectangle(cornerRadius: corner).fill(background))
+        .overlay {
+            if contrast {
+                RoundedRectangle(cornerRadius: corner).stroke(Color.primary.opacity(0.45), lineWidth: 1)
+            }
+        }
+        .contentShape(RoundedRectangle(cornerRadius: corner))
         .onHover { hover.isOver = $0 }
         .overlay(MiddleClickView { window.close(); model.refresh() })
         .contextMenu {
@@ -204,6 +251,8 @@ private struct TaskButton: View {
             }
         }
         .help("\(window.appName) — \(window.title)")
+        .accessibilityLabel("\(window.appName), \(window.title)")
+        .accessibilityHint(window.isMinimized ? "Minimized. Activates the window and unminimizes it." : "Activates the window")
     }
 
     /// An icon must never outgrow the bar it sits in.
@@ -211,10 +260,26 @@ private struct TaskButton: View {
         min(CGFloat(settings.iconSize), CGFloat(settings.barHeight) - 12)
     }
 
+    private var corner: CGFloat { CGFloat(settings.cornerRadius) }
+
+    private var contrast: Bool {
+        Access.highContrast(user: settings.highContrast,
+                            system: settings.followSystemAccessibility && access.increaseContrast)
+    }
+
+    /// The focused button's colour: the system's accent unless the user picked one.
+    private var accent: Color {
+        settings.accentColour.isEmpty
+            ? Color.accentColor
+            : Color(nsColor: PinColour.nsColour(settings.accentColour))
+    }
+
     private var background: Color {
-        if let tint { return tint.opacity(window.isFrontmost ? 0.55 : 0.35) }
-        if window.isFrontmost { return Color.accentColor.opacity(0.35) }
-        return Color.primary.opacity(hover.isOver ? 0.16 : 0.07)
+        if let tint {
+            return tint.opacity(window.isFrontmost ? (contrast ? 0.75 : 0.55) : (contrast ? 0.55 : 0.35))
+        }
+        if window.isFrontmost { return accent.opacity(contrast ? 0.6 : 0.35) }
+        return Color.primary.opacity(hover.isOver ? (contrast ? 0.3 : 0.16) : (contrast ? 0.18 : 0.07))
     }
 }
 
@@ -329,10 +394,10 @@ private struct CaffeineControl: View {
                     .foregroundStyle(.secondary)
             }
             Image(systemName: caffeine.isActive ? "cup.and.saucer.fill" : "cup.and.saucer")
-                .font(.system(size: 12))
+                .font(.system(size: settings.largeControls ? 15 : 12))
                 .foregroundStyle(caffeine.isActive ? Color.accentColor : Color.secondary)
         }
-        .padding(.horizontal, 6)
+        .padding(.horizontal, settings.largeControls ? 10 : 6)
         .frame(height: CGFloat(settings.barHeight))
         .contentShape(Rectangle())
         .onTapGesture { caffeine.toggle() }
@@ -347,6 +412,8 @@ private struct CaffeineControl: View {
             Button("Until I turn it off") { caffeine.start(seconds: nil) }
         }
         .help(helpText)
+        .accessibilityLabel(caffeine.isActive ? "Keep the Mac awake, on" : "Keep the Mac awake, off")
+        .accessibilityHint("Click to toggle; right-click for a set number of minutes")
     }
 
     private var helpText: String {

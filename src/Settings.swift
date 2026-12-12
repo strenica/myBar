@@ -24,6 +24,16 @@ final class Settings: ObservableObject {
         static let pinColour = "pinColour"
         static let barOrder = "barOrder"
         static let groupByApp = "groupByApp"
+        static let cornerRadius = "cornerRadius"
+        static let buttonSpacing = "buttonSpacing"
+        static let barColour = "barColour"
+        static let accentColour = "accentColour"
+        static let showCup = "showCup"
+        static let titleSize = "titleSize"
+        static let minButtonWidth = "minButtonWidth"
+        static let highContrast = "highContrast"
+        static let largeControls = "largeControls"
+        static let followSystemAccessibility = "followSystemAccessibility"
     }
 
     private let defaults: UserDefaults
@@ -62,6 +72,18 @@ final class Settings: ObservableObject {
             // One button per window is the whole point of the bar, so the windows of one
             // application stay together unless the user asks for them to be separate.
             Key.groupByApp: true,
+            Key.cornerRadius: 5.0,
+            Key.buttonSpacing: 4.0,
+            // Empty means "the system's own": the bar colour follows the window background and the
+            // focused button follows the accent, until the user picks something.
+            Key.barColour: "",
+            Key.accentColour: "",
+            Key.showCup: true,
+            Key.titleSize: 11.0,
+            Key.minButtonWidth: 28.0,
+            Key.highContrast: false,
+            Key.largeControls: false,
+            Key.followSystemAccessibility: true,
             Key.iconSize: 16.0,
             // Draw over a window that slides onto the bar, rather than disappearing under it.
             // A fullscreen Space and a video fullscreen still take the bar away.
@@ -88,6 +110,20 @@ final class Settings: ObservableObject {
         // where they already were, and from the first drag on, `barOrder` is the whole answer.
         barOrder = defaults.stringArray(forKey: Key.barOrder) ?? storedPins
         groupByApp = defaults.object(forKey: Key.groupByApp) as? Bool ?? true
+        let radius = defaults.object(forKey: Key.cornerRadius) as? Double
+        cornerRadius = radius ?? 5
+        let spacing = defaults.object(forKey: Key.buttonSpacing) as? Double
+        buttonSpacing = spacing ?? 4
+        barColour = defaults.string(forKey: Key.barColour) ?? ""
+        accentColour = defaults.string(forKey: Key.accentColour) ?? ""
+        showCup = defaults.object(forKey: Key.showCup) as? Bool ?? true
+        let title = defaults.object(forKey: Key.titleSize) as? Double
+        titleSize = title ?? 11
+        let minimum = defaults.object(forKey: Key.minButtonWidth) as? Double
+        minButtonWidth = minimum ?? 28
+        highContrast = defaults.object(forKey: Key.highContrast) as? Bool ?? false
+        largeControls = defaults.object(forKey: Key.largeControls) as? Bool ?? false
+        followSystemAccessibility = defaults.object(forKey: Key.followSystemAccessibility) as? Bool ?? true
     }
 
     @Published var autoHide: Bool {
@@ -153,6 +189,54 @@ final class Settings: ObservableObject {
     /// Whether the windows of one application share a place in the bar, or each gets its own.
     @Published var groupByApp: Bool {
         didSet { defaults.set(groupByApp, forKey: Key.groupByApp) }
+    }
+
+    /// How round a task button's corners are, and how far apart the buttons sit.
+    @Published var cornerRadius: Double {
+        didSet { defaults.set(cornerRadius, forKey: Key.cornerRadius) }
+    }
+
+    @Published var buttonSpacing: Double {
+        didSet { defaults.set(buttonSpacing, forKey: Key.buttonSpacing) }
+    }
+
+    /// The bar's own colour and the colour of a focused button, as `#RRGGBB`; empty means the
+    /// system's — the window background and the accent colour.
+    @Published var barColour: String {
+        didSet { defaults.set(barColour, forKey: Key.barColour) }
+    }
+
+    @Published var accentColour: String {
+        didSet { defaults.set(accentColour, forKey: Key.accentColour) }
+    }
+
+    /// Whether the cup that keeps the Mac awake is on the bar at all.
+    @Published var showCup: Bool {
+        didSet { defaults.set(showCup, forKey: Key.showCup) }
+    }
+
+    /// How large window titles are drawn, and how wide an icon-only button is allowed to get.
+    @Published var titleSize: Double {
+        didSet { defaults.set(titleSize, forKey: Key.titleSize) }
+    }
+
+    @Published var minButtonWidth: Double {
+        didSet { defaults.set(minButtonWidth, forKey: Key.minButtonWidth) }
+    }
+
+    /// Stronger fills and a border, for anyone who finds the default shading too quiet.
+    @Published var highContrast: Bool {
+        didSet { defaults.set(highContrast, forKey: Key.highContrast) }
+    }
+
+    /// Bigger cup and gear, for a pointer that lands less precisely.
+    @Published var largeControls: Bool {
+        didSet { defaults.set(largeControls, forKey: Key.largeControls) }
+    }
+
+    /// Follow the system's Reduce Motion, Increase Contrast and Reduce Transparency switches.
+    @Published var followSystemAccessibility: Bool {
+        didSet { defaults.set(followSystemAccessibility, forKey: Key.followSystemAccessibility) }
     }
 
     /// Also hold off display sleep while the wake state is on (`caffeinate -d` as well as `-i`).

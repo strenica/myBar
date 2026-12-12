@@ -305,6 +305,20 @@ check("and that holds for a pointer past both of the dragged entry's own buttons
 check("short of the only other button's middle it goes in front of that button",
       BarOrder.drop(forX: 10, places: twoWindows, dragging: "b") == .before("a"))
 
+print("access")
+check("either switch turns contrast on",
+      Access.highContrast(user: true, system: false)
+      && Access.highContrast(user: false, system: true)
+      && !Access.highContrast(user: false, system: false))
+check("the bar is opaque when the system asks for less transparency",
+      Access.opacity(user: 0.6, reduceTransparency: true) == 1)
+check("and the slider is left alone when it does not",
+      Access.opacity(user: 0.6, reduceTransparency: false) == 0.6)
+check("a button is never narrower than the icon it holds",
+      Access.iconButtonWidth(minimum: 20, iconSide: 24) == 36)
+check("a wide minimum wins over the icon",
+      Access.iconButtonWidth(minimum: 60, iconSide: 24) == 60)
+
 check("the colour the wheel picked comes back exactly as it was",
       PinColour.hex(PinColour.nsColour("#4C8DFF")) == "#4C8DFF"
       && PinColour.hex(NSColor(srgbRed: 1, green: 0, blue: 0, alpha: 1)) == "#FF0000")

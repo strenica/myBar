@@ -10,6 +10,7 @@ struct SettingsView: View {
     // `@StateObject` rather than `@State`: the Command Line Tools on this machine ship without the
     // SwiftUI macro plugin, so `@State` fails to expand and nothing that imports SwiftUI compiles.
     @StateObject private var nav = Navigation()
+    @ObservedObject private var access = SystemAccess.shared
 
     private static let heights: [Double] = [32, 36, 40, 44, 48, 56]
 
@@ -20,7 +21,7 @@ struct SettingsView: View {
             detail
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .frame(width: 660, height: 470)
+        .frame(width: 660, height: 540)
     }
 
     // MARK: sidebar
@@ -69,7 +70,9 @@ struct SettingsView: View {
     private var detail: some View {
         switch nav.page {
         case .bar: barPage
+        case .appearance: appearancePage
         case .buttons: buttonsPage
+        case .access: accessPage
         case .pins: pinsPage
         case .sleep: sleepPage
         case .about: aboutPage
@@ -90,12 +93,24 @@ struct SettingsView: View {
                 caption("Takes the title-bar double-click before the window zooms, and gives the window the frame a zoom would have if the screen ended at the bar. Only the double-click: the green button and edge-drag tiling still run to the screen edge.")
             }
 
-            Section("Appearance") {
+            Section("Contents") {
+                Toggle("Show the cup", isOn: $settings.showCup)
+                caption("The cup keeps the Mac awake. Off, the bar ends at the gear.")
+            }
+        }
+        .formStyle(.grouped)
+    }
+
+    private var appearancePage: some View {
+        Form {
+            Section("The bar") {
                 Picker("Height", selection: $settings.barHeight) {
                     ForEach(Self.heights, id: \.self) { height in
                         Text("\(Int(height)) pt").tag(height)
                     }
                 }
+                colourWell("Colour", hex: $settings.barColour, fallback: .windowBackgroundColor)
+                caption("Empty means the system's window colour, which follows light and dark mode.")
                 HStack(spacing: 8) {
                     Text("Background opacity")
                     Slider(value: $settings.barOpacity, in: 0.5...1, step: 0.05)
@@ -106,8 +121,94 @@ struct SettingsView: View {
                 }
                 caption("Below 100 % the windows behind the bar show through it, window titles included.")
             }
+
+            Section("The buttons") {
+                HStack(spacing: 8) {
+                    Text("Corner radius")
+                    Slider(value: $settings.cornerRadius, in: 0...14, step: 1)
+                    Text("\(Int(settings.cornerRadius)) pt")
+                        .monospacedDigit()
+                        .foregroundStyle(.secondary)
+                        .frame(width: 44, alignment: .trailing)
+                }
+                HStack(spacing: 8) {
+                    Text("Spacing")
+                    Slider(value: $settings.buttonSpacing, in: 0...14, step: 1)
+                    Text("\(Int(settings.buttonSpacing)) pt")
+                        .monospacedDigit()
+                        .foregroundStyle(.secondary)
+                        .frame(width: 44, alignment: .trailing)
+                }
+                colourWell("Focused button", hex: $settings.accentColour, fallback: .controlAccentColor)
+                caption("Empty means the system's accent colour. A pinned application keeps its own colour, set on the Pins page.")
+            }
         }
         .formStyle(.grouped)
+    }
+
+    private var accessPage: some View {
+        Form {
+            Section("Reading the bar") {
+                HStack(spacing: 8) {
+                    Text("Title size")
+                    Slider(value: $settings.titleSize, in: Access.titleSize, step: 1)
+                    Text("\(Int(settings.titleSize)) pt")
+                        .monospacedDigit()
+                        .foregroundStyle(.secondary)
+                        .frame(width: 44, alignment: .trailing)
+                }
+                caption("How large window titles are drawn. The bar's height and the maximum button width still hold them in.")
+                Toggle("Higher contrast", isOn: $settings.highContrast)
+                caption("Stronger fills, a border around every button, minimized windows less faded.")
+                Toggle("Larger cup and gear", isOn: $settings.largeControls)
+                caption("Bigger targets at the right end of the bar.")
+            }
+
+            Section("Reaching the bar") {
+                HStack(spacing: 8) {
+                    Text("Minimum button width")
+                    Slider(value: $settings.minButtonWidth, in: Access.buttonWidth, step: 2)
+                    Text("\(Int(settings.minButtonWidth)) pt")
+                        .monospacedDigit()
+                        .foregroundStyle(.secondary)
+                        .frame(width: 44, alignment: .trailing)
+                }
+                caption("Icon-only buttons are at least this wide, for a pointer that lands less precisely. Never narrower than the icon.")
+            }
+
+            Section("Follow the Mac") {
+                Toggle("Use the system's accessibility settings", isOn: $settings.followSystemAccessibility)
+                caption("Reduce Motion turns off the slide when buttons change places; Reduce Transparency makes the bar opaque; Increase Contrast does what the switch above does. " + systemSummary)
+            }
+        }
+        .formStyle(.grouped)
+    }
+
+    /// What the system currently asks for, so the switch above is not a leap of faith.
+    private var systemSummary: String {
+        var on: [String] = []
+        if access.reduceMotion { on.append("Reduce Motion") }
+        if access.increaseContrast { on.append("Increase Contrast") }
+        if access.reduceTransparency { on.append("Reduce Transparency") }
+        return on.isEmpty ? "Nothing is turned on right now." : "Right now: \(on.joined(separator: ", "))."
+    }
+
+    /// A colour well that can also be emptied, meaning "whatever the system uses".
+    private func colourWell(_ title: String, hex: Binding<String>, fallback: NSColor) -> some View {
+        HStack {
+            ColorPicker(title, selection: Binding(
+                get: {
+                    hex.wrappedValue.isEmpty
+                        ? Color(nsColor: fallback)
+                        : Color(nsColor: PinColour.nsColour(hex.wrappedValue))
+                },
+                set: { hex.wrappedValue = PinColour.hex(NSColor($0)) }
+            ))
+            if !hex.wrappedValue.isEmpty {
+                Button("System colour") { hex.wrappedValue = "" }
+                    .controlSize(.small)
+            }
+        }
     }
 
     private var buttonsPage: some View {
@@ -224,7 +325,9 @@ final class Navigation: ObservableObject {
 
 enum Page: String, CaseIterable {
     case bar
+    case appearance
     case buttons
+    case access
     case pins
     case sleep
     case about
@@ -232,7 +335,9 @@ enum Page: String, CaseIterable {
     var title: String {
         switch self {
         case .bar: return "Bar"
+        case .appearance: return "Appearance"
         case .buttons: return "Buttons"
+        case .access: return "Access"
         case .pins: return "Pins"
         case .sleep: return "Sleep"
         case .about: return "About"
@@ -243,7 +348,9 @@ enum Page: String, CaseIterable {
     var symbol: String {
         switch self {
         case .bar: return "menubar.rectangle"
+        case .appearance: return "paintpalette"
         case .buttons: return "rectangle.split.3x1"
+        case .access: return "figure.stand"
         case .pins: return "pin"
         case .sleep: return "moon"
         case .about: return "info.circle"
