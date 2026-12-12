@@ -38,18 +38,22 @@ enum Zoom {
         "AXSegmentedControl", "AXTabGroup", "AXColorWell", "AXStepper"
     ]
 
+    /// Links are in `owners` too — a double-click on a link should open it twice, not maximize the
+    /// window that contains it.
+
     /// Content, where a double-click is a word selection or a page action rather than a zoom.
-    /// Static text is not in here: an AppKit window's own title is static text in the title bar,
-    /// and a page's text is caught by its `AXWebArea` ancestor instead.
+    /// Static text is not in here: an AppKit window's own title is static text in the title bar.
     ///
-    /// `AXScrollArea` is deliberately *not* in here. An application that draws its own title bar —
-    /// a frameless window whose chrome is a web page — reports its whole window as one scroll area,
-    /// so refusing it meant a double-click on such a window never reached this rule at all, and the
-    /// application did nothing with it. A real page is still refused through its `AXWebArea`
-    /// ancestor, and a text area through its own role.
+    /// Neither `AXScrollArea` nor `AXWebArea` is in here, and that is deliberate. An application
+    /// that draws its own title bar — a frameless window whose chrome is a web page — reports its
+    /// whole window as a scroll area *or* as a web area, depending on what the page has loaded, so
+    /// refusing either one made the rule depend on the AX tree of the moment: the same window
+    /// worked, then stopped working, then worked again. What is left refuses the cases that really
+    /// are content: a text area (word selection), a table or a list, an image, a canvas or a movie.
+    /// A page keeps its double-clicks *below* the band; inside the top 40 pt it is chrome, which is
+    /// where a window with no title bar keeps its draggable strip.
     private static let content: Set<String> = [
-        "AXTextArea", "AXWebArea", "AXTable", "AXOutline", "AXList",
-        "AXImage", "AXCanvas", "AXGraphics"
+        "AXTextArea", "AXTable", "AXOutline", "AXList", "AXImage", "AXCanvas", "AXGraphics"
     ]
 
     /// Whether the double-click at `hit` should be handled by the bar instead of the application.

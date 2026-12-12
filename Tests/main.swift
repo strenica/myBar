@@ -144,13 +144,15 @@ check("a tab keeps its own clicks", !Zoom.claims(hit("AXRadioButton", ["AXTabGro
 check("a control anywhere between the point and the window is enough to stand back",
       !Zoom.claims(hit("AXGroup", ["AXGroup", "AXButton"])))
 check("text content is selected, not zoomed", !Zoom.claims(hit("AXTextArea", ["AXScrollArea"])))
-check("a web page is not the title bar", !Zoom.claims(hit("AXGroup", ["AXGroup", "AXWebArea"])))
+check("a web page inside the top band is chrome, because a frameless window keeps its drag strip there",
+      Zoom.claims(hit("AXGroup", ["AXGroup", "AXWebArea"])))
 check("a window that draws its own title bar as content is taken",
       Zoom.claims(hit("AXScrollArea", ["AXScrollArea", "AXGroup", "AXGroup"])))
 check("the window's own title text is part of the title bar",
       Zoom.claims(hit("AXStaticText", ["AXStaticText"])))
-check("text inside a web page is still not the title bar",
-      !Zoom.claims(hit("AXStaticText", ["AXStaticText", "AXWebArea"])))
+check("text inside a web page's top band is chrome too — a frameless window puts its title there",
+      Zoom.claims(hit("AXStaticText", ["AXStaticText", "AXWebArea"])))
+check("a link keeps its clicks even in the top band", !Zoom.claims(hit("AXLink")))
 check("a click outside the window's width is never taken",
       !Zoom.claims(ZoomHit(role: "AXGroup", ancestors: [], point: CGPoint(x: 5000, y: 110), window: windowBox)))
 

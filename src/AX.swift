@@ -79,17 +79,41 @@ enum AX {
 
         let hitRole = string(element, kAXRoleAttribute) ?? ""
         var ancestors: [String] = []
-        for _ in 0..<12 {
+        var seen: Set<UInt> = []
+        // Web content nests appallingly deep — a window whose chrome is a page reports a stack of
+        // groups dozens of levels high — so the walk is bounded by cycles rather than by a count.
+        // The old 12-level limit made the same double-click work or do nothing depending on which
+        // element the page happened to expose under the pointer.
+        for _ in 0..<128 {
             let role = string(element, kAXRoleAttribute) ?? ""
             if role == kAXWindowRole as String {
                 guard let frame = frame(of: element) else { return nil }
-                let hit = ZoomHit(role: hitRole, ancestors: ancestors, point: point, window: frame)
-                return (hit, element)
+                return (ZoomHit(role: hitRole, ancestors: ancestors, point: point, window: frame), element)
             }
             ancestors.append(role)
-            guard let raw = attr(element, kAXParentAttribute) else { return nil }
+            guard seen.insert(CFHash(element)).inserted else { break }
+            guard let raw = attr(element, kAXParentAttribute) else { break }
             element = unsafeBitCast(raw, to: AXUIElement.self)
         }
+
+        // No window up the tree: find it by geometry instead. The element tells us the process, and
+        // the first of that application's windows (front to back) holding the point is the one.
+        guard let window = windowUnder(point), let frame = frame(of: window) else { return nil }
+        return (ZoomHit(role: hitRole, ancestors: ancestors, point: point, window: frame), window)
+    }
+
+    /// The window an application has under a point, asked of the application rather than walked to.
+    private static func windowUnder(_ point: CGPoint) -> AXUIElement? {
+        let system = AXUIElementCreateSystemWide()
+        AXUIElementSetMessagingTimeout(system, 0.2)
+        var under: AXUIElement?
+        guard AXUIElementCopyElementAtPosition(system, Float(point.x), Float(point.y), &under) == .success,
+              let element = under else { return nil }
+        var pid: pid_t = 0
+        guard AXUIElementGetPid(element, &pid) == .success else { return nil }
+        guard let windows = attr(AXUIElementCreateApplication(pid), kAXWindowsAttribute) as? [AXUIElement]
+        else { return nil }
+        for window in windows where frame(of: window)?.contains(point) == true { return window }
         return nil
     }
 }
