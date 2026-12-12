@@ -170,9 +170,16 @@ and the window gets the frame a zoom would have if the screen ended at the bar. 
 a Finder window at `275,155 920x436` went to `0,33 1470x883` — bottom edge exactly on the bar's top
 edge — and the second double-click put it back at `275,155 920x436`.
 
+The frame to put back is remembered on disk, so the second double-click still restores after myBar
+restarts or you log in again. An application with a size grid — a terminal, say — may not take the
+frame exactly; a few points of overshoot still counts as "maximized", so the next double-click
+restores instead of being handed back to the application.
+
 Two deliberate limits. Only the double-click is taken: the green button and edge-drag tiling still run
 to the screen edge, and a window the application zoomed itself is left alone — its own double-click
-toggles it back, and a window that has zoomed refuses to be resized anyway. Those windows cover the
+toggles it back, and a window that has zoomed refuses to be resized anyway. A window that already sits
+in the bar's frame with no earlier frame to put back is likewise left exactly where it is, rather than
+being handed to the application, which would zoom it over the bar. Those windows cover the
 strip until they are toggled back. With **When a window covers the bar** left on *Stay on top* the bar
 stays drawn over such a window; on *Step aside* it leaves the screen. A full-screen Space and a
 browser's video fullscreen take the bar away in both modes, since they fill the display.
