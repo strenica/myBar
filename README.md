@@ -46,14 +46,13 @@ Changes apply as you make them.
 | Setting | Default | Effect |
 | --- | --- | --- |
 | Auto-hide | off | Slides the bar off the bottom edge, leaving one pixel as a hot edge to summon it. |
-| Hide in fullscreen | on | Steps aside while a window fills the screen and returns when you leave. With "Reserve space for the bar" on, the Dock is told to hide itself for the length of the film, so its icons do not end up along the bottom of the picture. Browsers resize their window instead of switching Space, so this is read from the window server three times a second. |
+| Hide in fullscreen | on | Steps aside while a window fills the screen and returns when you leave. Nothing else is touched: the Dock keeps its own settings. Browsers resize their window instead of switching Space, so this is read from the window server three times a second. |
 | Height | 40 pt | Bar height. |
 | Keep window order fixed | on | Off, buttons follow window stacking, so the window you click jumps to the start. |
 | Show window titles | on | Off, buttons are icon-only and shrink to the icon. |
 | Icon size | 16 pt | Window icons, 12–24 pt. Buttons widen with them; they never outgrow the bar. |
 | Maximum width | 190 pt | Upper bound for a button; longer titles truncate in the middle. |
 | Keep the display awake too | off | While the cup is on, also stop the screen from sleeping. |
-| Reserve space for the bar | off | Borrows the strip macOS reserves for the Dock, so a window maximized with a title-bar double-click stops at the top of the bar instead of running under it. Only the display that holds the Dock can lend its strip; on any other display this does nothing. Restarts the Dock to claim the space; your own Dock settings are restored when it is turned off or myBar quits. |
 
 Settings persist in the app's defaults domain:
 
@@ -107,27 +106,19 @@ one leaves the others in place.
 
 ## Maximized windows and the bar
 
-The bar floats over other windows, so a window zoomed with a title-bar double-click uses the
-whole screen and its bottom edge ends up behind the bar. macOS gives no way for a third-party
-app to reserve screen space — `NSScreen.visibleFrame` belongs to the Dock and the menu bar, and
-nothing else — so the only fix that makes every application stop at the bar is **Reserve space
-for the bar** (off by default): the Dock is asked to take a strip exactly the bar's height, and
-the bar is drawn over it. Turning it on restarts the Dock; if the Dock ever looks wrong
-afterwards, toggle "Automatically hide and show the Dock" once in System Settings.
+The bar floats over other windows, so a window zoomed with a title-bar double-click uses the whole
+screen and its bottom edge ends up behind the bar. macOS gives no way for a third-party app to
+reserve screen space: `NSScreen.visibleFrame` belongs to the Dock and the menu bar, and nothing else.
 
-The strip can only be borrowed from the display that holds the Dock — the one with the menu
-bar. On any other display macOS reserves nothing, so a zoomed window still runs under the bar
-there. Two other routes were measured and do not work: resizing the window after it zooms
-(Chromium reports success and ignores the call, and other apps re-apply their own zoom state)
-and asking the Dock to move displays.
-
-What a fullscreen app leaves behind is settled the same way. A fullscreen window reaches the bottom
-of the display, so anything drawn there — the bar, or the Dock's icons one window level above the
-window — lands on the picture. While something fills the display myBar tells the Dock to hide
-itself, which it does with one restart; the bar fades out over the strip rather than blinking off,
-and the bottom of the film is left alone. When the window stops filling the display the Dock is put
-back and the bar reappears. A Dock of the user's own that never hides itself is left alone and keeps
-its strip covered, because a row of Dock icons on the film would be worse.
+myBar used to borrow the Dock's strip for that — set the Dock to stay visible at the bar's height
+and draw over it — and it is not survivable on macOS 26. Once the strip is taken, macOS keeps
+reserving it long after the Dock has been told to hide: measured with the Dock running and
+`autohide = 1`, the reservation stayed at 42 pt through repeated restarts, and it only clears by
+toggling "Automatically hide and show the Dock" in System Settings. Twice that turned into a stuck
+desktop — a dead strip no window could use, the bar parked at `x = -1319` with a fragment of it on
+screen, and the Dock's own placement out of step with the screen. So myBar does not touch the Dock at
+all any more: no borrowing, no restarts, no writes to `com.apple.dock`. A zoom still runs under the
+bar, and the bar steps aside for anything that fills the screen.
 
 ## Known limits
 

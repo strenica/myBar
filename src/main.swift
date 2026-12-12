@@ -26,17 +26,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Parked off screen because an application is filling the display, so the bar must not
     /// cover it. Separate from `isShown`, which records whether the bar is meant to be visible.
     private var isFullscreenHidden = false
-    /// The Dock is hiding itself for the length of a film: it keeps the strip but stops drawing,
-    /// so the bottom of the screen belongs to the video.
-    private var isDockHidden = false
     /// Counts fullscreen changes so the delayed work that takes the bar off the screen cannot fire
     /// after the bar is wanted again — a quick in-and-out used to leave the bar invisible.
     private var fullscreenGeneration = 0
+    /// The display the bar lives on, by display id, resolved once at launch.
+    ///
+    /// The "main" screen is the display of the key window, and while an application sits in a
+    /// fullscreen Space that is the Space's own screen — a phantom with a shifted frame. Following
+    /// it put the bar at `x = -1309` after a fullscreen Space closed, with only a fragment of it on
+    /// screen and the Dock showing through. A display id does not have that problem.
+    private var barDisplayID: NSNumber?
     private var pendingHide: DispatchWorkItem?
     private var fullscreenTimer: Timer?
     private var cancellables = Set<AnyCancellable>()
     private let settings = Settings.shared
-    private let dockSpace = DockSpace.shared
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
@@ -51,7 +54,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         )
 
         show()
-        applyBottomReservation()
         startFullscreenWatch()
         // The subscription below skips its first value, so the launch-time hide has to be
         // requested here or an auto-hiding bar would stay visible until the pointer left it.
@@ -72,19 +74,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             .store(in: &cancellables)
 
-        // A height change re-measures the Dock strip it buys.
-        settings.$barHeight
-            .dropFirst()
-            .removeDuplicates()
-            .sink { [weak self] _ in self?.applyBottomReservation() }
-            .store(in: &cancellables)
-
-        settings.$reserveSpace
-            .dropFirst()
-            .removeDuplicates()
-            .sink { [weak self] _ in self?.applyBottomReservation() }
-            .store(in: &cancellables)
-
         settings.$hideInFullscreen
             .dropFirst()
             .removeDuplicates()
@@ -100,8 +89,39 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     // MARK: panel
 
+    /// The display the bar belongs to, by id, never whatever the system calls main this instant.
+    private func barScreen() -> NSScreen? {
+        let key = NSDeviceDescriptionKey("NSScreenNumber")
+        if let barDisplayID,
+           let match = NSScreen.screens.first(where: { $0.deviceDescription[key] as? NSNumber == barDisplayID }) {
+            return match
+        }
+        // The primary display always has its origin at zero; a Space's phantom screen does not.
+        let screen = NSScreen.screens.first(where: { $0.frame.origin == .zero }) ?? NSScreen.screens.first
+        barDisplayID = screen?.deviceDescription[key] as? NSNumber
+        return screen
+    }
+
+    /// Temporary: what this process believes the screens are.
+    private func dumpScreens(_ tag: String) {
+        let key = NSDeviceDescriptionKey("NSScreenNumber")
+        var line = "\(tag): "
+        for (i, s) in NSScreen.screens.enumerated() {
+            let id = (s.deviceDescription[key] as? NSNumber)?.stringValue ?? "?"
+            line += "[#\(i) id=\(id) frame=\(s.frame) visible=\(s.visibleFrame)] "
+        }
+        line += " main=\(String(describing: NSScreen.main?.frame)) chosen=\(String(describing: barScreen()?.frame)) panel=\(String(describing: panel?.frame))\n"
+        let url = URL(fileURLWithPath: "/Users/prep/Library/Caches/mybar-check/screens-from-app.txt")
+        if let handle = try? FileHandle(forWritingTo: url) {
+            handle.seekToEndOfFile(); handle.write(Data(line.utf8)); try? handle.close()
+        } else {
+            try? line.write(to: url, atomically: true, encoding: .utf8)
+        }
+    }
+
     private func buildPanel() {
-        guard let screen = NSScreen.main else { return }
+        guard let screen = barScreen() else { return }
+        dumpScreens("launch")
         let panel = TaskPanel(contentRect: Geometry.shownFrame(on: screen))
 
         let container = BarContainerView()
@@ -123,19 +143,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         isShown = true
         // A fullscreen window owns the screen; `updateFullscreen` brings the bar back when it
         // is gone.
-        guard !isFullscreenHidden, let panel, let screen = panel.screen ?? NSScreen.main else { return }
+        guard !isFullscreenHidden, let panel, let screen = barScreen() else { return }
         panel.setFrame(Geometry.shownFrame(on: screen), display: true)
         // A fade that was cut short by a quick fullscreen toggle would otherwise leave the bar
         // semi-transparent for good.
         panel.alphaValue = 1
         panel.orderFrontRegardless()
+        dumpScreens("show")
         model.isPaused = false
         model.refresh()
     }
 
     private func hide() {
         guard settings.autoHide, !isFullscreenHidden,
-              let panel, let screen = panel.screen ?? NSScreen.main else { return }
+              let panel, let screen = barScreen() else { return }
         isShown = false
         model.isPaused = true
         panel.setFrame(Geometry.hiddenFrame(on: screen), display: false)
@@ -154,36 +175,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
     }
 
-    /// Takes the Dock's reserved strip when the user asked for it, and gives the Dock back its
-    /// own settings otherwise. The granted strip, not the requested height, decides how tall the
-    /// bar is: it is what macOS actually took away from every other window.
-    private func applyBottomReservation(completion: (() -> Void)? = nil) {
-        guard settings.reserveSpace else {
-            dockSpace.restore { [weak self] in
-                Geometry.heightOverride = nil
-                self?.model.stripHeight = nil
-                self?.relayout()
-                // Owning the strip or not decides what a fullscreen app leaves behind.
-                self?.updateFullscreen()
-                completion?()
-            }
-            return
-        }
-        let requested = CGFloat(settings.barHeight)
-        dockSpace.apply(barHeight: requested, on: panel?.screen ?? NSScreen.main) { [weak self] strip in
-            guard let self else { return }
-            Geometry.heightOverride = strip > 0 ? strip : nil
-            self.model.stripHeight = Geometry.heightOverride
-            self.relayout()
-            // A strip that lands after the film started still has to be accounted for.
-            self.updateFullscreen()
-            completion?()
-        }
-    }
-
     func applicationWillTerminate(_ notification: Notification) {
-        // Leave the Dock as we found it, whatever the setting says at this point.
-        dockSpace.restoreSynchronously()
+        // Nothing to put back: myBar does not touch the Dock any more.
     }
 
     // MARK: fullscreen
@@ -216,38 +209,42 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func updateFullscreen() {
         guard let panel else { return }
         // Nothing to do while the feature is off, and no scan either: it is a few milliseconds
-        // of window-server traffic per second that a user who turned it off should not pay.
+        // of window-server traffic per second that a user who turned it off should not pay. A
+        // hidden Dock still has to be handed back, so that keeps the check alive until it is.
         guard settings.hideInFullscreen || isFullscreenHidden else { return }
 
-        let screen = panel.screen ?? NSScreen.main
-        let covered = settings.hideInFullscreen && screen.map(Fullscreen.isFullscreen) == true
-        guard covered != isFullscreenHidden else { return }
-        isFullscreenHidden = covered
-        fullscreenGeneration &+= 1
-        let generation = fullscreenGeneration
-
-        if covered {
-            // Out of the way entirely: an auto-hidden bar would otherwise leave its hot edge on
-            // the film's bottom edge. The Dock goes with it — it draws one window level above the
-            // film and would otherwise leave its icons along the bottom of the picture.
-            pendingHide?.cancel()
-            model.isPaused = true
-            // The Dock restart comes first, and the bar stays opaque over the strip until the
-            // fresh Dock has slid away: for about a tenth of a second it shows itself with all its
-            // icons before the auto-hide takes over, which would otherwise land straight on the
-            // film. Measured: the flash starts ~0.08 s after the kill and lasts ~0.15 s.
-            hideDockForFullscreen()
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.26) { [weak self, weak panel] in
-                guard let self, let panel, self.fullscreenGeneration == generation else { return }
-                self.fade(panel, to: 0) {
-                    guard self.fullscreenGeneration == generation else { return }
-                    panel.orderOut(nil)
-                    panel.alphaValue = 1
-                }
-            }
+        let screen = barScreen()
+        let usable = screen?.visibleFrame
+        let covered: Bool
+        if let screen, let usable, settings.hideInFullscreen {
+            covered = Fullscreen.isFullscreen(screen, usable: usable)
         } else {
-            showDockAfterFullscreen()
-            if isShown {
+            covered = false
+        }
+
+        if covered != isFullscreenHidden {
+            isFullscreenHidden = covered
+            fullscreenGeneration &+= 1
+            let generation = fullscreenGeneration
+
+            if covered {
+                // Out of the way entirely: an auto-hidden bar would otherwise leave its hot edge on
+                // the film's bottom edge.
+                pendingHide?.cancel()
+                model.isPaused = true
+                // The bar stays opaque over the strip until the fresh Dock has slid away: for about
+                // a tenth of a second it shows itself with all its icons before the auto-hide takes
+                // over, which would otherwise land straight on the film. Measured: the flash starts
+                // ~0.08 s after the kill and lasts ~0.15 s.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.26) { [weak self, weak panel] in
+                    guard let self, let panel, self.fullscreenGeneration == generation else { return }
+                    self.fade(panel, to: 0) {
+                        guard self.fullscreenGeneration == generation else { return }
+                        panel.orderOut(nil)
+                        panel.alphaValue = 1
+                    }
+                }
+            } else if isShown {
                 // Snapped back in rather than faded: a window fading up from zero shows its own
                 // backing for a frame, and next to a film that frame is a dark band.
                 panel.alphaValue = 1
@@ -261,25 +258,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    /// The strip the bar borrowed is not the problem — macOS keeps reserving it after the Dock
-    /// stops drawing — the row of Dock icons is. So the Dock is told to hide itself for the length
-    /// of the film, which it does with one restart, and the bar leaves the strip alone.
-    private func hideDockForFullscreen() {
-        guard settings.reserveSpace, dockSpace.isSquatting, dockSpace.savedAutohide,
-              !isDockHidden else { return }
-        isDockHidden = true
-        setDockHidden(true)
-    }
-
-    private func showDockAfterFullscreen() {
-        guard isDockHidden else { return }
-        isDockHidden = false
-        // Turning the reservation off during a film already put the user's own Dock settings
-        // back; writing them again here would overwrite them with the squat's.
-        guard settings.reserveSpace, dockSpace.isSquatting else { return }
-        setDockHidden(false)
-    }
-
     /// A snap in the corner of the eye reads as a glitch; a short fade reads as a transition.
     private func fade(_ panel: NSPanel, to alpha: CGFloat, then work: (() -> Void)? = nil) {
         NSAnimationContext.runAnimationGroup { context in
@@ -291,23 +269,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    /// Restarting the Dock shells out and blocks for tens of milliseconds. On the main thread that
-    /// freezes whatever the bar is drawing at that moment — the first frame after a film used to
-    /// come out as a black rectangle.
-    private func setDockHidden(_ hidden: Bool) {
-        let dockSpace = self.dockSpace
-        DispatchQueue.global(qos: .userInitiated).async {
-            dockSpace.setDockHidden(hidden)
-        }
-    }
-
     /// Re-applies the current frame, for a height change or a display change.
     private func relayout() {
-        guard !isFullscreenHidden, let panel, let screen = panel.screen ?? NSScreen.main else { return }
+        guard !isFullscreenHidden, let panel, let screen = barScreen() else { return }
         panel.setFrame(isShown ? Geometry.shownFrame(on: screen) : Geometry.hiddenFrame(on: screen), display: true)
+        dumpScreens("relayout")
     }
 
     @objc private func screenParametersChanged() {
+        dumpScreens("changed")
         relayout()
+        // The screen list is briefly wrong while a Space opens or closes, and a relayout that
+        // lands in that window is what parked the bar off screen. One more pass costs nothing.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) { [weak self] in self?.relayout() }
     }
 }

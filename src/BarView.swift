@@ -52,13 +52,7 @@ struct BarView: View {
                 }
         }
         .background {
-            if model.stripHeight == nil {
-                Rectangle().fill(.ultraThinMaterial)
-            } else {
-                // Squatting in the Dock's strip puts the Dock one window level below the bar; a
-                // translucent bar would show its icons through the blur.
-                Rectangle().fill(Color(nsColor: .windowBackgroundColor))
-            }
+            Rectangle().fill(.ultraThinMaterial)
         }
         .overlay(alignment: .top) {
             Rectangle().fill(.separator).frame(height: 1)

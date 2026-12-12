@@ -52,14 +52,7 @@ final class BarContainerView: NSView {
 }
 
 enum Geometry {
-    /// Set while myBar holds the Dock's reserved strip: the strip decides the height, because
-    /// that is the space macOS actually took away from every other window.
-    static var heightOverride: CGFloat?
-
-    static var barHeight: CGFloat {
-        if let heightOverride { return heightOverride }
-        return CGFloat(Settings.shared.barHeight)
-    }
+    static var barHeight: CGFloat { CGFloat(Settings.shared.barHeight) }
 
     static func shownFrame(on screen: NSScreen) -> NSRect {
         NSRect(x: screen.frame.minX, y: screen.frame.minY, width: screen.frame.width, height: barHeight)

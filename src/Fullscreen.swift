@@ -49,12 +49,26 @@ enum Fullscreen {
     }
 
     static func isFullscreen(_ screen: NSScreen) -> Bool {
-        // With nothing reserved for the menu bar there is no usable strip to tell a zoom from a
-        // fullscreen window, so the bar stays rather than vanish over a zoom.
-        guard screen.visibleFrame.maxY < screen.frame.maxY - 1 else { return false }
+        isFullscreen(screen, usable: screen.visibleFrame)
+    }
+
+    /// The decision against a usable area supplied by the caller.
+    ///
+    /// `visibleFrame` is not always the right yardstick: myBar itself removes the bottom strip
+    /// while a film is playing, and a fullscreen Space hides the menu bar. Handing the rectangle in
+    /// keeps the caller in charge of what "usable" means, and lets the answer stay put while the
+    /// strip is on loan — the first version read the live frame on every tick, so releasing the
+    /// strip made a fullscreen window stop looking fullscreen, myBar gave the Dock back, the strip
+    /// returned, and the two states took turns restarting the Dock forever.
+    static func isFullscreen(_ screen: NSScreen, usable: CGRect) -> Bool {
         let windows = candidateWindows()
+        // No menu bar either: that is a fullscreen Space, and the window there fills the whole
+        // usable area — measured `1470x923@0,0` against a `1470x923@0,0` usable frame.
+        if usable.maxY >= screen.frame.maxY - 1 {
+            return windows.contains { covers($0, usable) }
+        }
         return windows.contains {
-            isFullscreen(window: $0, screenFrame: screen.frame, usable: screen.visibleFrame)
+            isFullscreen(window: $0, screenFrame: screen.frame, usable: usable)
         }
     }
 
