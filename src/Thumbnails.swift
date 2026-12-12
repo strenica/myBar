@@ -75,8 +75,13 @@ final class Thumbnails {
     private static func capture(_ window: TaskWindow) async -> CGImage? {
         guard let frame = AX.frame(of: window.element) else { return nil }
         do {
+            // `onScreenWindowsOnly: false` on purpose: a minimized window is not on screen, and with
+            // the flag on it was simply missing from the list — the card fell back to the title for
+            // every minimized window. With it off, macOS rasterizes the window anyway, so a minimized
+            // window gets a picture too. Measured on a minimized TextEdit: 320x46 (title only) before,
+            // 320x238 with the picture after.
             let content = try await SCShareableContent.excludingDesktopWindows(true,
-                                                                              onScreenWindowsOnly: true)
+                                                                              onScreenWindowsOnly: false)
             let candidates = content.windows.map {
                 ThumbnailCandidate(id: $0.windowID,
                                    pid: $0.owningApplication?.processID ?? 0,
