@@ -21,6 +21,8 @@ application.run()
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private let model = BarModel()
+    /// The drag of a button along the bar. Its own object so a mouse move re-renders nothing.
+    private let drag = DragControl()
     private let zoom = ZoomTap()
     private var panel: TaskPanel?
     private var isShown = false
@@ -144,7 +146,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let panel = TaskPanel(contentRect: Geometry.shownFrame(on: screen))
 
         let container = BarContainerView()
-        let hosting = NSHostingView(rootView: BarView(model: model))
+        let hosting = NSHostingView(rootView: BarView(model: model, drag: drag))
         hosting.frame = container.bounds
         hosting.autoresizingMask = [.width, .height]
         container.addSubview(hosting)
@@ -152,6 +154,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         container.onExit = { [weak self] in self?.scheduleHide(after: 0.25) }
 
         panel.contentView = container
+        drag.start(panel: panel, hosting: hosting, model: model)
         panel.setFrame(Geometry.hiddenFrame(on: screen), display: false)
         panel.orderFrontRegardless()
         self.panel = panel
@@ -173,6 +176,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func hide() {
         guard settings.autoHide, !isSteppedAside,
               let panel, let screen = barScreen() else { return }
+        // A drag cannot survive the bar leaving: the figure would hang in the air over whatever is
+        // there and the buttons would stay dimmed.
+        drag.cancel()
         isShown = false
         model.isPaused = true
         panel.setFrame(Geometry.hiddenFrame(on: screen), display: false)
@@ -251,6 +257,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 // Out of the way entirely, hot edge included: an auto-hidden bar left in place
                 // would put its one-point sliver on the bottom of the picture.
                 pendingHide?.cancel()
+                drag.cancel()
                 model.isPaused = true
                 // Straight out, no hold: the bar must not sit on a picture for a moment longer
                 // than the poll that noticed it. The fade is short enough to read as a
@@ -310,6 +317,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Re-applies the current frame, for a height change or a display change.
     private func relayout() {
+        // The buttons report their places again after this, and a drag holding the old ones would
+        // drop into the wrong slot.
+        drag.cancel()
         updateZoomTarget()
         guard !isSteppedAside, let panel, let screen = barScreen() else { return }
         panel.setFrame(isShown ? Geometry.shownFrame(on: screen) : Geometry.hiddenFrame(on: screen), display: true)

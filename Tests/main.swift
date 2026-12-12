@@ -241,6 +241,42 @@ check("dropping on the empty part of the bar puts the button last",
 check("a button already last is not written to the defaults again",
       BarOrder.movedToEnd(three, moving: "c") == three)
 
+print("where a drag lands")
+let places = [("a", CGRect(x: 0, y: 0, width: 40, height: 32)),
+              ("b", CGRect(x: 44, y: 0, width: 40, height: 32)),
+              ("c", CGRect(x: 88, y: 0, width: 40, height: 32))]
+check("a pointer left of everything puts the drag in front of the first button",
+      BarOrder.drop(forX: 2, places: places, dragging: "z") == .before("a"))
+check("a pointer short of a button's middle still belongs to the button before it",
+      BarOrder.drop(forX: 30, places: places, dragging: "z") == .before("b"))
+check("crossing a button's middle takes the drag in front of that button",
+      BarOrder.drop(forX: 66, places: places, dragging: "z") == .before("c"))
+check("the gap between two buttons is not dead ground",
+      BarOrder.drop(forX: 42, places: places, dragging: "z") == .before("b"))
+check("past the last button's middle the drag goes to the end of the bar",
+      BarOrder.drop(forX: 120, places: places, dragging: "z") == .last)
+check("with one button left to pass, past its middle is still the end",
+      BarOrder.drop(forX: 50, places: [("a", CGRect(x: 0, y: 0, width: 40, height: 32))],
+                    dragging: "z") == .last)
+check("a bar with nothing else on it has nowhere to put the drag",
+      BarOrder.drop(forX: 10, places: [], dragging: "z") == .nowhere)
+
+// An application with two windows has two buttons and one place: they count together, from the
+// outer edges, and the buttons of the entry being dragged count for nothing.
+let twoWindows = [("a", CGRect(x: 0, y: 0, width: 40, height: 32)),
+                  ("b", CGRect(x: 44, y: 0, width: 40, height: 32)),
+                  ("b", CGRect(x: 88, y: 0, width: 40, height: 32))]
+check("a two-window application is one place, taken from its outer edges",
+      BarOrder.drop(forX: 70, places: twoWindows, dragging: "a") == .before("b"))
+check("past both of its buttons the drag goes to the end",
+      BarOrder.drop(forX: 130, places: twoWindows, dragging: "a") == .last)
+check("the dragged entry's own buttons are not somewhere to land, so past the only other button the drag goes last",
+      BarOrder.drop(forX: 40, places: twoWindows, dragging: "b") == .last)
+check("and that holds for a pointer past both of the dragged entry's own buttons",
+      BarOrder.drop(forX: 130, places: twoWindows, dragging: "b") == .last)
+check("short of the only other button's middle it goes in front of that button",
+      BarOrder.drop(forX: 10, places: twoWindows, dragging: "b") == .before("a"))
+
 check("the colour the wheel picked comes back exactly as it was",
       PinColour.hex(PinColour.nsColour("#4C8DFF")) == "#4C8DFF"
       && PinColour.hex(NSColor(srgbRed: 1, green: 0, blue: 0, alpha: 1)) == "#FF0000")

@@ -2,7 +2,14 @@ import AppKit
 import SwiftUI
 
 struct BarView: View {
+    /// The bar's own coordinate space: the buttons report their places in it, and the drag works in
+    /// the same numbers.
+    static let space = "myBar.bar"
+
     @ObservedObject var model: BarModel
+    /// The drag in progress, if any: the buttons report their places to it and dim while it carries
+    /// one of them.
+    @ObservedObject var drag: DragControl
     @ObservedObject private var settings = Settings.shared
 
     var body: some View {
@@ -11,13 +18,21 @@ struct BarView: View {
                 ForEach(model.items) { item in
                     if item.windows.isEmpty {
                         // A pinned application that is not running: the icon alone, in its place.
-                        LaunchButton(item: item, model: model)
+                        LaunchButton(item: item, model: model, drag: drag)
+                            .place("e-\(item.id)", for: item.id, in: drag) { model.open(item) }
+                            .opacity(drag.key == item.id ? 0.35 : 1)
                     } else {
                         ForEach(item.windows) { window in
                             TaskButton(window: window,
                                        model: model,
                                        key: item.id,
-                                       tint: item.isPinned ? pinColour : nil)
+                                       tint: item.isPinned ? pinColour : nil,
+                                       drag: drag)
+                                .place("w\(window.id)", for: item.id, in: drag) {
+                                    window.focus()
+                                    model.refresh()
+                                }
+                                .opacity(drag.key == item.id ? 0.35 : 1)
                         }
                     }
                 }
@@ -44,19 +59,22 @@ struct BarView: View {
             .contentShape(Rectangle())
             .help("myBar settings")
         }
+        // The buttons slide to their new places instead of jumping — except while a drag is on: the
+        // drag works from the frames the layout reports, and frames caught mid-slide make it land a
+        // slot off.
+        .animation(drag.key == nil ? .easeOut(duration: 0.14) : nil, value: model.items.map(\.id))
         .padding(.horizontal, 8)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        .coordinateSpace(name: BarView.space)
+        .onPreferenceChange(PillPlacesKey.self) { places in
+            drag.places = places.places
+        }
         .background {
             // LSUIElement means no Dock icon and no menu bar, so settings and quitting have to
             // live on the bar itself.
-            //
-            // The empty part of the bar is also the drop target that puts a dragged button last: a
-            // drop on a button always lands *in front of* it, so without this the last place could
-            // never be reached.
             Rectangle()
                 .fill(.clear)
                 .contentShape(Rectangle())
-                .onDrop(of: [.text], delegate: TaskDrop(target: nil, model: model))
                 .contextMenu {
                     Button("Settings…") { SettingsWindowController.shared.present() }
                     Toggle("Auto-hide", isOn: $settings.autoHide)
@@ -89,6 +107,7 @@ struct BarView: View {
 private struct LaunchButton: View {
     let item: BarItem
     @ObservedObject var model: BarModel
+    @ObservedObject var drag: DragControl
     @ObservedObject private var settings = Settings.shared
     @StateObject private var hover = HoverState()
 
@@ -111,12 +130,6 @@ private struct LaunchButton: View {
         .background(RoundedRectangle(cornerRadius: 5).fill(tint))
         .contentShape(RoundedRectangle(cornerRadius: 5))
         .onHover { hover.isOver = $0 }
-        .onTapGesture { model.open(item) }
-        .onDrag {
-            model.dragging = item.id
-            return NSItemProvider(object: item.id as NSString)
-        }
-        .onDrop(of: [.text], delegate: TaskDrop(target: item.id, model: model))
         .contextMenu {
             Button("Open \(item.name)") { model.open(item) }
             Divider()
@@ -135,27 +148,6 @@ private struct LaunchButton: View {
     }
 }
 
-/// Drops one button on another: the dragged entry takes the target's place. A nil target is the
-/// empty part of the bar, which puts it last.
-private struct TaskDrop: DropDelegate {
-    let target: String?
-    let model: BarModel
-
-    func validateDrop(info: DropInfo) -> Bool {
-        model.dragging != nil
-    }
-
-    func dropEntered(info: DropInfo) {
-        guard let dragging = model.dragging else { return }
-        model.move(dragging, before: target)
-    }
-
-    func performDrop(info: DropInfo) -> Bool {
-        model.dragging = nil
-        return true
-    }
-}
-
 private struct TaskButton: View {
     let window: TaskWindow
     @ObservedObject var model: BarModel
@@ -163,6 +155,7 @@ private struct TaskButton: View {
     let key: String
     /// Set when the application is pinned: the button is drawn in the pin colour.
     let tint: Color?
+    @ObservedObject var drag: DragControl
     @ObservedObject private var settings = Settings.shared
     // `@StateObject` rather than `@State`: the Command Line Tools on this machine ship without the
     // SwiftUI macro plugin, so `@State` fails to expand and nothing that imports SwiftUI compiles.
@@ -197,16 +190,7 @@ private struct TaskButton: View {
         .background(RoundedRectangle(cornerRadius: 5).fill(background))
         .contentShape(RoundedRectangle(cornerRadius: 5))
         .onHover { hover.isOver = $0 }
-        .onTapGesture {
-            window.focus()
-            model.refresh()
-        }
         .overlay(MiddleClickView { window.close(); model.refresh() })
-        .onDrag {
-            model.dragging = key
-            return NSItemProvider(object: key as NSString)
-        }
-        .onDrop(of: [.text], delegate: TaskDrop(target: key, model: model))
         .contextMenu {
             Button("Minimize") { window.minimize(); model.refresh() }
             Button("Close") { window.close(); model.refresh() }
@@ -231,6 +215,46 @@ private struct TaskButton: View {
         if let tint { return tint.opacity(window.isFrontmost ? 0.55 : 0.35) }
         if window.isFrontmost { return Color.accentColor.opacity(0.35) }
         return Color.primary.opacity(hover.isOver ? 0.16 : 0.07)
+    }
+}
+
+/// Reports a button's frame to the drag, so a press can tell which button it landed on and a drag can
+/// tell when the pointer has crossed the next one's middle.
+private struct PlaceReporter: ViewModifier {
+    let slot: String
+    let key: String
+    let drag: DragControl
+    let click: () -> Void
+
+    func body(content: Content) -> some View {
+        content
+            // Reported here rather than by the button itself, so the drag learns the *button* the
+            // pointer is on: an application with three windows has three buttons and one entry.
+            .onHover { drag.hover(slot, inside: $0) }
+            .background {
+                GeometryReader { proxy in
+                    Color.clear.preference(
+                        key: PillPlacesKey.self,
+                        value: PillPlaces(places: [
+                            slot: PillPlace(key: key,
+                                            frame: proxy.frame(in: .named(BarView.space)),
+                                            click: click)
+                        ])
+                    )
+                }
+            }
+    }
+}
+
+extension View {
+    /// Report this button's place, and what a click on it does. The drag runs the click itself: a
+    /// SwiftUI tap gesture is cancelled by the first drag event, so a click with a couple of points of
+    /// wobble in it would otherwise do nothing.
+    fileprivate func place(_ slot: String,
+                           for key: String,
+                           in drag: DragControl,
+                           click: @escaping () -> Void) -> some View {
+        modifier(PlaceReporter(slot: slot, key: key, drag: drag, click: click))
     }
 }
 

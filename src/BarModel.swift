@@ -22,9 +22,6 @@ final class BarModel: ObservableObject {
     /// accessibility tree is pure waste.
     var isPaused = false
 
-    /// The entry being dragged, so a drop can tell what to move. Not published: no view draws it.
-    var dragging: String?
-
     private var stableOrder = StableOrder()
     private var timer: Timer?
     private var observers: [NSObjectProtocol] = []
@@ -105,18 +102,7 @@ final class BarModel: ObservableObject {
             next = stableOrder.apply(next)
         }
 
-        let entries = BarOrder.layout(windows: next,
-                                       order: Settings.shared.barOrder,
-                                       pinned: Settings.shared.pinnedApps)
-            .map { group -> BarItem in
-                let facts = Self.facts(for: group.key, running: group.windows.first)
-                return BarItem(id: group.key,
-                               name: facts.name,
-                               icon: facts.icon,
-                               url: facts.url,
-                               windows: group.windows,
-                               isPinned: group.isPinned)
-            }
+        let entries = entries(for: next, order: Settings.shared.barOrder)
         if !Self.sameItems(entries, items) { items = entries }
     }
 
@@ -147,7 +133,8 @@ final class BarModel: ObservableObject {
     /// The order that is written is the one on screen, with anything the list has never held appended
     /// — so an entry can be dragged before it has ever been in `barOrder`, and no entry is lost from
     /// the list by a drag.
-    func move(_ key: String, before target: String?) {
+    @discardableResult
+    func move(_ key: String, before target: String?) -> Bool {
         var order = Settings.shared.barOrder
         let held = Set(order)
         for entry in items where !held.contains(entry.id) { order.append(entry.id) }
@@ -158,9 +145,39 @@ final class BarModel: ObservableObject {
         } else {
             next = BarOrder.movedToEnd(order, moving: key)
         }
-        guard next != Settings.shared.barOrder else { return }
+        guard next != Settings.shared.barOrder else { return false }
+        let before = items.map(\.id)
         Settings.shared.barOrder = next
-        refresh()
+        // Reorder what is already on the bar. Reading the window list again here would put an
+        // Accessibility pass inside the gesture — one round trip per application — which is what
+        // makes a drag stutter at the moment the order changes. The poll that follows picks up
+        // anything that changed underneath.
+        relayout(order: next)
+        scheduleRefresh()
+        // Writing the defaults is not the same as moving anything: the first drag on a bar whose
+        // order has never been written materialises the order it already had. A press that moved no
+        // button is still a click.
+        return items.map(\.id) != before
+    }
+
+    /// Rebuild the entries from the windows already on the bar, in `order`.
+    private func relayout(order: [String]) {
+        let entries = entries(for: items.flatMap(\.windows), order: order)
+        if !Self.sameItems(entries, items) { items = entries }
+    }
+
+    /// The bar's entries for a window list, in `order`.
+    private func entries(for windows: [TaskWindow], order: [String]) -> [BarItem] {
+        BarOrder.layout(windows: windows, order: order, pinned: Settings.shared.pinnedApps)
+            .map { group in
+                let facts = Self.facts(for: group.key, running: group.windows.first)
+                return BarItem(id: group.key,
+                               name: facts.name,
+                               icon: facts.icon,
+                               url: facts.url,
+                               windows: group.windows,
+                               isPinned: group.isPinned)
+            }
     }
 
     /// A pinned application with no windows is a launcher: start it.

@@ -54,6 +54,34 @@ enum BarOrder {
         }
     }
 
+    /// Where a drag that has reached `x` belongs.
+    enum Target: Equatable {
+        /// In front of this entry.
+        case before(String)
+        /// At the end of the bar.
+        case last
+        /// Nothing to move in front of: the dragged entry is all the bar has.
+        case nowhere
+    }
+
+    /// The entry a pointer at `x` is in front of, from the buttons on screen and the entry being
+    /// dragged.
+    ///
+    /// A button is taken when the pointer crosses its **middle**, which is what makes a drag change
+    /// the order once, at the point it looks like it should, instead of flickering in the gaps between
+    /// buttons. Past the last button's middle the pointer has gone to the end of the bar. An
+    /// application with several windows has several buttons and one place: they are taken together,
+    /// from their outer edges.
+    static func drop(forX x: CGFloat, places: [(key: String, frame: CGRect)], dragging: String) -> Target {
+        var union: [String: CGRect] = [:]
+        for place in places where place.key != dragging {
+            union[place.key] = union[place.key].map { $0.union(place.frame) } ?? place.frame
+        }
+        let sorted = union.sorted { $0.value.minX < $1.value.minX }
+        let target = sorted.first { x <= $0.value.midX }
+        return target.map { .before($0.key) } ?? (sorted.isEmpty ? .nowhere : .last)
+    }
+
     /// The order after dragging `moving` onto `target`: it takes the target's place.
     ///
     /// A key already immediately before its target is left alone, because a drag reports the drop on
