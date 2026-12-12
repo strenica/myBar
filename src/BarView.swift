@@ -50,18 +50,20 @@ struct BarView: View {
             if settings.showCup {
                 CaffeineControl()
             }
-            Button {
-                SettingsWindowController.shared.present()
-            } label: {
-                Image(systemName: "gearshape")
-                    .font(.system(size: controlSymbol))
-                    .foregroundStyle(.secondary)
+            if settings.showGear {
+                Button {
+                    SettingsWindowController.shared.present()
+                } label: {
+                    Image(systemName: "gearshape")
+                        .font(.system(size: controlSymbol))
+                        .foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+                .frame(width: controlWidth, height: CGFloat(settings.barHeight))
+                .contentShape(Rectangle())
+                .help("myBar settings")
+                .accessibilityLabel("myBar Settings")
             }
-            .buttonStyle(.plain)
-            .frame(width: controlWidth, height: CGFloat(settings.barHeight))
-            .contentShape(Rectangle())
-            .help("myBar settings")
-            .accessibilityLabel("myBar Settings")
         }
         // The buttons slide to their new places instead of jumping — except while a drag is on: the
         // drag works from the frames the layout reports, and frames caught mid-slide make it land a

@@ -29,6 +29,7 @@ final class Settings: ObservableObject {
         static let barColour = "barColour"
         static let accentColour = "accentColour"
         static let showCup = "showCup"
+        static let showGear = "showGear"
         static let titleSize = "titleSize"
         static let minButtonWidth = "minButtonWidth"
         static let highContrast = "highContrast"
@@ -36,26 +37,9 @@ final class Settings: ObservableObject {
         static let followSystemAccessibility = "followSystemAccessibility"
     }
 
-    private let defaults: UserDefaults
-
-    init(defaults: UserDefaults = .standard) {
-        self.defaults = defaults
-        // Keys left behind by the Dock-strip borrowing that was removed. Nothing reads them any
-        // more, and a stale `reserveSpace = 1` misleads whoever inspects the domain next.
-        for stale in ["reserveSpace", "dockSettingsSaved", "dockSavedAutohide", "dockSavedTilesize"]
-        where defaults.object(forKey: stale) != nil {
-            defaults.removeObject(forKey: stale)
-        }
-        // The old boolean said "step aside while covered". Anything that was covered by a window
-        // stood down; now the default is to draw over it, and the boolean decides the migration.
-        if defaults.object(forKey: Key.cover) == nil {
-            let steppedAside = (defaults.object(forKey: Key.legacyStepAside) as? Bool) ?? false
-            defaults.set(steppedAside ? CoverMode.stepAside.rawValue : CoverMode.stayOnTop.rawValue,
-                         forKey: Key.cover)
-        }
-        defaults.removeObject(forKey: Key.legacyStepAside)
-
-        defaults.register(defaults: [
+    /// Every default in one place: what is registered with the defaults domain, and what "restore the
+    /// defaults" puts back. Two lists would drift apart.
+    private static let registered: [String: Any] = [
             Key.autoHide: false,
             // Accessibility returns windows in front-to-back order, so without this the
             // button for the window you just clicked jumps to the front of the bar.
@@ -79,6 +63,7 @@ final class Settings: ObservableObject {
             Key.barColour: "",
             Key.accentColour: "",
             Key.showCup: true,
+            Key.showGear: true,
             Key.titleSize: 11.0,
             Key.minButtonWidth: 28.0,
             Key.highContrast: false,
@@ -91,7 +76,28 @@ final class Settings: ObservableObject {
             Key.barOpacity: 1.0,
             // Also on by default: without it a title-bar double-click zooms a window over the bar.
             Key.doubleClickZoom: true
-        ])
+]
+
+    private let defaults: UserDefaults
+
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        // Keys left behind by the Dock-strip borrowing that was removed. Nothing reads them any
+        // more, and a stale `reserveSpace = 1` misleads whoever inspects the domain next.
+        for stale in ["reserveSpace", "dockSettingsSaved", "dockSavedAutohide", "dockSavedTilesize"]
+        where defaults.object(forKey: stale) != nil {
+            defaults.removeObject(forKey: stale)
+        }
+        // The old boolean said "step aside while covered". Anything that was covered by a window
+        // stood down; now the default is to draw over it, and the boolean decides the migration.
+        if defaults.object(forKey: Key.cover) == nil {
+            let steppedAside = (defaults.object(forKey: Key.legacyStepAside) as? Bool) ?? false
+            defaults.set(steppedAside ? CoverMode.stepAside.rawValue : CoverMode.stayOnTop.rawValue,
+                         forKey: Key.cover)
+        }
+        defaults.removeObject(forKey: Key.legacyStepAside)
+
+        defaults.register(defaults: Self.registered)
         autoHide = defaults.bool(forKey: Key.autoHide)
         keepOrder = defaults.bool(forKey: Key.keepOrder)
         barHeight = defaults.double(forKey: Key.barHeight)
@@ -117,6 +123,7 @@ final class Settings: ObservableObject {
         barColour = defaults.string(forKey: Key.barColour) ?? ""
         accentColour = defaults.string(forKey: Key.accentColour) ?? ""
         showCup = defaults.object(forKey: Key.showCup) as? Bool ?? true
+        showGear = defaults.object(forKey: Key.showGear) as? Bool ?? true
         let title = defaults.object(forKey: Key.titleSize) as? Double
         titleSize = title ?? 11
         let minimum = defaults.object(forKey: Key.minButtonWidth) as? Double
@@ -210,9 +217,14 @@ final class Settings: ObservableObject {
         didSet { defaults.set(accentColour, forKey: Key.accentColour) }
     }
 
-    /// Whether the cup that keeps the Mac awake is on the bar at all.
+    /// Whether the cup that keeps the Mac awake, and the gear that opens this window, are on the bar
+    /// at all. The bar's own right-click menu holds Settings and Quit either way.
     @Published var showCup: Bool {
         didSet { defaults.set(showCup, forKey: Key.showCup) }
+    }
+
+    @Published var showGear: Bool {
+        didSet { defaults.set(showGear, forKey: Key.showGear) }
     }
 
     /// How large window titles are drawn, and how wide an icon-only button is allowed to get.
@@ -237,6 +249,42 @@ final class Settings: ObservableObject {
     /// Follow the system's Reduce Motion, Increase Contrast and Reduce Transparency switches.
     @Published var followSystemAccessibility: Bool {
         didSet { defaults.set(followSystemAccessibility, forKey: Key.followSystemAccessibility) }
+    }
+
+    /// Put every setting back the way it shipped.
+    ///
+    /// Pinned applications and the arrangement of the bar are the user's own content rather than
+    /// settings, so they are kept — as are the window frames `ZoomTap` remembers, which are not a
+    /// setting at all.
+    func restoreDefaults() {
+        let d = Self.registered
+        func bool(_ key: String, _ fallback: Bool) -> Bool { d[key] as? Bool ?? fallback }
+        func number(_ key: String, _ fallback: Double) -> Double { d[key] as? Double ?? fallback }
+        func text(_ key: String, _ fallback: String) -> String { d[key] as? String ?? fallback }
+
+        autoHide = bool(Key.autoHide, false)
+        keepOrder = bool(Key.keepOrder, true)
+        showTitles = bool(Key.showTitles, true)
+        keepDisplayAwake = bool(Key.keepDisplayAwake, true)
+        doubleClickZoom = bool(Key.doubleClickZoom, true)
+        groupByApp = bool(Key.groupByApp, true)
+        showCup = bool(Key.showCup, true)
+        showGear = bool(Key.showGear, true)
+        highContrast = bool(Key.highContrast, false)
+        largeControls = bool(Key.largeControls, false)
+        followSystemAccessibility = bool(Key.followSystemAccessibility, true)
+        barHeight = number(Key.barHeight, 40)
+        maxButtonWidth = number(Key.maxButtonWidth, 190)
+        iconSize = number(Key.iconSize, 16)
+        barOpacity = number(Key.barOpacity, 1)
+        cornerRadius = number(Key.cornerRadius, 5)
+        buttonSpacing = number(Key.buttonSpacing, 4)
+        titleSize = number(Key.titleSize, 11)
+        minButtonWidth = number(Key.minButtonWidth, 28)
+        cover = CoverMode(rawValue: text(Key.cover, "")) ?? .stayOnTop
+        pinColour = text(Key.pinColour, PinColour.fallback)
+        barColour = text(Key.barColour, "")
+        accentColour = text(Key.accentColour, "")
     }
 
     /// Also hold off display sleep while the wake state is on (`caffeinate -d` as well as `-i`).

@@ -95,7 +95,9 @@ struct SettingsView: View {
 
             Section("Contents") {
                 Toggle("Show the cup", isOn: $settings.showCup)
-                caption("The cup keeps the Mac awake. Off, the bar ends at the gear.")
+                caption("The cup keeps the Mac awake.")
+                Toggle("Show the gear", isOn: $settings.showGear)
+                caption("The gear opens this window. With both hidden the bar is buttons only — right-click it for Settings… and Quit, or hold off hiding the gear until you have the layout you want.")
             }
         }
         .formStyle(.grouped)
@@ -297,11 +299,29 @@ struct SettingsView: View {
                 }
                 caption("One button per window, along the bottom edge. Changes apply as you make them.")
             }
+            Section("Reset") {
+                Button("Restore the defaults…") { confirmRestore() }
+                caption("Puts every setting on these pages back the way it shipped. Pinned applications, the arrangement of the bar and the window frames remembered for the double-click are kept.")
+            }
             Section("The Dock") {
                 caption("The real Dock is configured by scripts, never by this app: scripts/hide-dock.sh takes it off the screen, scripts/show-dock.sh brings it back, scripts/small-dock.sh keeps it as a reserved strip instead.")
             }
         }
         .formStyle(.grouped)
+    }
+
+    /// Asked before it happens: the button cannot be undone, and a settings window that quietly
+    /// throws away a carefully arranged bar is worse than no button.
+    private func confirmRestore() {
+        let alert = NSAlert()
+        alert.messageText = "Restore every setting to its default?"
+        alert.informativeText = "Pinned applications, the arrangement of the bar and the window frames remembered for the double-click are kept."
+        alert.addButton(withTitle: "Restore")
+        alert.addButton(withTitle: "Cancel")
+        alert.alertStyle = .warning
+        if alert.runModal() == .alertFirstButtonReturn {
+            settings.restoreDefaults()
+        }
     }
 
     private func caption(_ text: String) -> some View {
