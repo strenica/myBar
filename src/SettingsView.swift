@@ -174,6 +174,7 @@ struct SettingsView: View {
                         .frame(width: 44, alignment: .trailing)
                 }
                 caption("Icon-only buttons are at least this wide, for a pointer that lands less precisely. Never narrower than the icon.")
+                caption("The bar answers the pointer only: it cannot take keyboard focus, because a window that could would take it from the window you are clicking. Every button, the cup and the gear are labelled for VoiceOver.")
             }
 
             Section("Follow the Mac") {
