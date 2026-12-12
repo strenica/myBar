@@ -120,22 +120,32 @@ them go away.
 ## Settings
 
 Click the gear at the right end of the bar, or right-click the bar and choose **Settings…**.
-Changes apply as you make them. The window is a list of pages down the left — **Bar**, **Buttons**,
-**Pins**, **Sleep**, **About** — and each page holds one screen of settings, so the table below says
-which page each one is on.
+Changes apply as you make them. The window is a list of pages down the left — **Bar**,
+**Appearance**, **Buttons**, **Access**, **Pins**, **Sleep**, **About** — and each page holds one
+screen of settings, so the table below says which page each one is on.
 
 | Page | Setting | Default | Effect |
 | --- | --- | --- | --- |
 | Bar | Auto-hide | off | Slides the bar off the bottom edge, leaving one pixel as a hot edge to summon it. |
 | Bar | Double-click stops at the bar | on | Takes the title-bar double-click before the window zooms, and gives the window the frame a zoom would have if the screen ended at the bar. Only the double-click: the green button and edge-drag tiling still run to the screen edge, where the bar steps aside. Needs Accessibility, which the bar already needs. |
-| Bar | When a window covers the bar | Stay on top | **Stay on top** draws the bar over whatever slides onto it — a window dragged down, a green-button zoom, an edge-tiled window. **Step aside** takes the bar off the screen instead and brings it back when the strip is clear. Either way something that fills the whole display still takes it away: a full-screen Space, or a browser's video fullscreen. Read from the window server three times a second. |
-| Bar | Background opacity | 100 % | Below 100 % the windows behind the bar show through it. |
-| Bar | Height | 40 pt | Bar height. |
+| Bar | When a window covers the bar | Stay on top | **Stay on top** draws the bar over whatever slides onto it — a window dragged down, a green-button zoom, an edge-tiled window. **Step aside** takes the bar off the screen instead and brings it back when the strip is clear. Either way something that fills the whole display still takes it away: a full-screen Space, or a browser's video fullscreen. |
+| Bar | Show the cup | on | Off, the bar ends at the gear and the Mac can sleep on its own. |
+| Appearance | Height | 40 pt | Bar height. |
+| Appearance | Colour | system | The bar's own colour. Empty means the system's window colour, which follows light and dark mode. |
+| Appearance | Background opacity | 100 % | Below 100 % the windows behind the bar show through it. |
+| Appearance | Corner radius | 5 pt | How round a task button's corners are. |
+| Appearance | Spacing | 4 pt | The gap between buttons. |
+| Appearance | Focused button | accent | The colour the focused window's button is drawn in. Empty means the system accent colour; a pinned application keeps its own colour. |
 | Buttons | Keep window order fixed | on | Off, buttons follow window stacking, so the window you click jumps to the start. |
+| Buttons | Group windows by application | on | On, the windows of one application share a place and are dragged as one. Off, each window has its own button and can be dragged anywhere — that arrangement lasts until the windows close. |
 | Buttons | Show window titles | on | Off, buttons are icon-only and shrink to the icon. |
 | Buttons | Icon size | 16 pt | Window icons, 12–24 pt. Buttons widen with them; they never outgrow the bar. |
 | Buttons | Maximum width | 190 pt | Upper bound for a button; longer titles truncate in the middle. |
-| Buttons | Group windows by application | on | On, the windows of one application share a place and are dragged as one. Off, each window has its own button and can be dragged anywhere — that arrangement lasts until the windows close, since a window's identity does not outlive the window. |
+| Access | Title size | 11 pt | How large window titles are drawn, 10–16 pt. |
+| Access | Higher contrast | off | Stronger fills, a border around every button, minimized windows less faded. |
+| Access | Larger cup and gear | off | Bigger targets at the right end of the bar. |
+| Access | Minimum button width | 28 pt | Icon-only buttons are at least this wide, for a pointer that lands less precisely. Never narrower than the icon. |
+| Access | Use the system's accessibility settings | on | Follows Reduce Motion (no slide when buttons change places), Reduce Transparency (the bar is opaque) and Increase Contrast. |
 | Pins | Pinned colour | blue | The colour a pinned application is drawn in, picked with a colour wheel. The list under it shows what is pinned, with a Remove button. |
 | Sleep | Keep the display awake too | on | While the cup is on, the screen stays on. Off, the Mac stays awake but the display still sleeps on its own timer. |
 
@@ -172,7 +182,7 @@ then needs its permission re-granted after each build.
 ./scripts/test.sh
 ```
 
-97 cases over the rules that are decidable without a window server: the ordering rules (a focused
+102 cases over the rules that are decidable without a window server: the ordering rules (a focused
 window must not move, a new window is appended, a closed one leaves the others in place), the occlusion
 rule (what is drawn over the strip, and what counts as a fullscreen display), the cover mode (which of
 the two takes the bar away), the double-click rule (what counts as a title bar, what is left to the
@@ -180,7 +190,8 @@ application, and the frame a zoom should produce), and the bar's order (which wi
 collects, that pinning does not move an entry, where a drag lands — including past the last button,
 in the gap between two, and on the two buttons of one application — that an entry keeps its place
 while its application is quit, that grouping off really is one place per window and one window per
-drag, and that the pin colour survives the round trip through the defaults).
+drag, that a minimum width can never clip the icon it holds and that the system's transparency
+request makes the bar opaque, and that the pin colour survives the round trip through the defaults).
 
 ## Maximized windows and the bar
 
