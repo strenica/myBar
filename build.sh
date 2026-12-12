@@ -10,7 +10,11 @@ IDENTITY="myBar Self-Signed"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS"
 
-swiftc -O -swift-version 5 -o "$BIN" src/*.swift
+# The deployment target is pinned, not inherited: this toolchain's default is newer than the OS
+# it runs on (it defaults to macOS 28.0 on a 27.2 machine), and LaunchServices refuses to launch a
+# binary whose minimum is above the system — `open` fails with -10825 and the bar never starts.
+TARGET="$(uname -m)-apple-macos14.0"
+swiftc -O -swift-version 5 -target "$TARGET" -o "$BIN" src/*.swift
 cp Info.plist "$APP/Contents/Info.plist"
 
 # Signing with the certificate keeps the designated requirement identity-based, so the
