@@ -24,6 +24,8 @@ highlighted and minimized ones dimmed.
 - Steps aside while a window fills the screen — a film, a browser tab gone full screen — and
   comes back when you leave.
 - No Dock icon, no menu bar. Right-click the empty part of the bar for settings and Quit.
+- Starts at login once you install the agent (`./scripts/login-item.sh install`); quitting the bar
+  keeps it quit until the next login.
 
 ## Requirements
 
@@ -41,6 +43,21 @@ open ./myBar.app
 
 On first launch the bar shows a permission row: click **Open Settings**, then switch myBar on
 under Privacy & Security → Accessibility. Without the grant the bar has nothing to list.
+
+### Start at login
+
+```bash
+./scripts/login-item.sh install   # also starts it now
+./scripts/login-item.sh status
+./scripts/login-item.sh remove
+```
+
+It writes `~/Library/LaunchAgents/dev.mybar.app.plist`, which runs
+`/usr/bin/open -a <this folder>/myBar.app` at login. There is no KeepAlive: quitting the bar from
+its own menu leaves it quit. The agent holds the absolute path, so **move or rename this folder and
+run `install` again**. The build pins its deployment target (`-target arm64-apple-macos14.0`)
+because a binary whose minimum macOS is newer than the system is silently unlaunchable — `open`
+fails with error -10825, even though the executable still runs from a terminal.
 
 ## The real Dock
 
