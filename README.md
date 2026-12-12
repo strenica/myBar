@@ -167,10 +167,11 @@ which accepted the write and stayed 923 pt tall through three seconds of polling
 never zoomed takes it.
 
 So myBar takes the double-click before the application sees it. An event tap looks for a double-click
-in the top 40 pt of a window; if it is not on a control, a tab or in a web page, the click is swallowed
-and the window gets the frame a zoom would have if the screen ended at the bar. That includes windows
-that draw their own title bar as web content (they report one scroll area, with no title bar of their
-own) and windows that are already lower than the bar's frame — those are pulled up to it. Measured on macOS 26:
+in the top 40 pt of a window; if it is not on a control, a tab, a link or a text area, the click is
+swallowed and the window gets the frame a zoom would have if the screen ended at the bar. That band is
+chrome even for a window that draws its own title bar as web content — a frameless app reports nothing
+else there — while a page keeps its double-clicks below the band. Windows that are already lower than
+the bar's frame are pulled up to it. Measured on macOS 26:
 a Finder window at `275,155 920x436` went to `0,33 1470x883` — bottom edge exactly on the bar's top
 edge — and the second double-click put it back at `275,155 920x436`.
 
