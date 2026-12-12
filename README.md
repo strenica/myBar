@@ -51,7 +51,8 @@ highlighted and minimized ones dimmed.
 - A window zoomed with a title-bar double-click stops at the bar instead of running under it
   (see [Maximized windows and the bar](#maximized-windows-and-the-bar)).
 - Steps aside while a window fills the screen — a film, a browser tab gone full screen — and
-  comes back when you leave.
+  comes back when you leave. **Stay visible over full-screen video** turns exactly that off, for the
+  case where you want the bar more, not less: the bar stays drawn over the picture.
 - No Dock icon, no menu bar. Right-click the empty part of the bar for settings and Quit.
 - Starts at login once you install the agent (`./scripts/login-item.sh install`); quitting the bar
   keeps it quit until the next login.
@@ -212,6 +213,7 @@ screen of settings, so the table below says which page each one is on.
 | Page | Setting | Default | Effect |
 | --- | --- | --- | --- |
 | Bar | Auto-hide | off | Slides the bar off the bottom edge, leaving one pixel as a hot edge to summon it. |
+| Bar | Stay visible over full-screen video | off | A full-screen Space normally takes the bar off the screen until you leave it. On, the bar stays drawn over the picture; an ordinary window dragged over the strip still takes it away. |
 | Bar | Double-click stops at the bar | on | Takes the title-bar double-click before the window zooms, and gives the window the frame a zoom would have if the screen ended at the bar. Only the double-click: the green button and edge-drag tiling still run to the screen edge, where the bar steps aside. Needs Accessibility, which the bar already needs. |
 | Bar | When a window covers the bar | Stay on top | **Stay on top** draws the bar over whatever slides onto it — a window dragged down, a green-button zoom, an edge-tiled window. **Step aside** takes the bar off the screen instead and brings it back when the strip is clear. Either way something that fills the whole display still takes it away: a full-screen Space, or a browser's video fullscreen. |
 | Bar | Show running apps with no windows | on | The tray left of the cup: one icon per running application that has nothing on the bar. Off, the bar is windows and pins only. |
@@ -285,10 +287,10 @@ then needs its permission re-granted after each build.
 ./scripts/test.sh
 ```
 
-126 cases over the rules that are decidable without a window server: the ordering rules (a focused
+129 cases over the rules that are decidable without a window server: the ordering rules (a focused
 window must not move, a new window is appended, a closed one leaves the others in place), the occlusion
 rule (what is drawn over the strip, and what counts as a fullscreen display), the cover mode (which of
-the two takes the bar away), the double-click rule (what counts as a title bar, what is left to the
+the two takes the bar away, and that a full-screen Space takes it away unless the user asked to stay), the double-click rule (what counts as a title bar, what is left to the
 application, and the frame a zoom should produce), the tray (which applications belong in it: one with
 no window yes, one with a button no, a pinned one no, a background agent no, Finder only when asked),
 the thumbnail matcher (same process and frame wins, another application in the same place does not,

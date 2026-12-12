@@ -138,7 +138,13 @@ enum Occlusion {
     static func takesBarAway(_ strip: CGRect,
                              windows: [CGRect],
                              fullscreen: Bool,
-                             mode: CoverMode) -> Bool {
+                             mode: CoverMode,
+                             stepsAsideForFullScreen: Bool = true) -> Bool {
+        // A full-screen Space is the one thing the bar left the screen for whatever the cover mode:
+        // the user had gone somewhere else. Watching a video full screen is the opposite — you want
+        // the bar more, not less — so that reason can be switched off, and only that one: an ordinary
+        // window dragged over the strip still takes the bar away in step-aside mode.
+        if fullscreen, !stepsAsideForFullScreen { return false }
         switch mode {
         case .stepAside:
             return occludes(strip, windows: windows)

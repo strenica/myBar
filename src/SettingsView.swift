@@ -90,6 +90,8 @@ struct SettingsView: View {
                     Text("Step aside").tag(CoverMode.stepAside)
                 }
                 caption("Stay on top draws the bar over whatever slides onto it. Step aside takes it off the screen instead. Either way something that fills the whole display — a full-screen Space or a film — takes the bar away.")
+                Toggle("Stay visible over full-screen video", isOn: $settings.stayOverFullScreen)
+                caption("A full-screen Space — a film, a video made full screen in the browser — normally takes the bar off the screen until you leave it. On, the bar stays drawn over the picture. It still steps aside for an ordinary window dragged over it.")
                 Toggle("Double-click stops at the bar", isOn: $settings.doubleClickZoom)
                 caption("Takes the title-bar double-click before the window zooms, and gives the window the frame a zoom would have if the screen ended at the bar. Only the double-click: the green button and edge-drag tiling still run to the screen edge.")
             }

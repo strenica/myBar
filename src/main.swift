@@ -248,15 +248,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func updateOcclusion() {
         guard let panel else { return }
         let screen = barScreen()
-        let covered: Bool
+        var covered = false
         if let screen {
             let look = Occlusion.snapshot(display: screen.frame)
             covered = Occlusion.takesBarAway(Geometry.shownFrame(on: screen),
                                              windows: look.windows,
                                              fullscreen: look.fullscreen,
-                                             mode: settings.cover)
-        } else {
-            covered = false
+                                             mode: settings.cover,
+                                             stepsAsideForFullScreen: !settings.stayOverFullScreen)
         }
 
         if covered != isSteppedAside {

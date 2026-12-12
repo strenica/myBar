@@ -305,6 +305,21 @@ check("and that holds for a pointer past both of the dragged entry's own buttons
 check("short of the only other button's middle it goes in front of that button",
       BarOrder.drop(forX: 10, places: twoWindows, dragging: "b") == .before("a"))
 
+print("full-screen Spaces")
+check("a full-screen Space takes the bar away by default",
+      Occlusion.takesBarAway(CGRect(x: 0, y: 0, width: 1470, height: 32), windows: [], fullscreen: true,
+                             mode: .stayOnTop) == true)
+check("and keeps it when the user asked to stay, even over a full-screen window",
+      Occlusion.takesBarAway(CGRect(x: 0, y: 0, width: 1470, height: 32),
+                             windows: [CGRect(x: 0, y: 33, width: 1470, height: 923)],
+                             fullscreen: true, mode: .stayOnTop,
+                             stepsAsideForFullScreen: false) == false)
+check("an ordinary window over the strip still takes it away in step-aside mode",
+      Occlusion.takesBarAway(CGRect(x: 0, y: 0, width: 1470, height: 32),
+                             windows: [CGRect(x: 100, y: 0, width: 800, height: 300)],
+                             fullscreen: false, mode: .stepAside,
+                             stepsAsideForFullScreen: false) == true)
+
 print("the tray")
 let finderApp = Tray.Candidate(pid: 1, bundle: "com.apple.finder", isRegular: true)
 let quickTime = Tray.Candidate(pid: 2, bundle: "com.apple.QuickTimePlayerX", isRegular: true)

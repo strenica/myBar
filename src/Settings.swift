@@ -34,6 +34,7 @@ final class Settings: ObservableObject {
         static let showTray = "showTray"
         static let trayIncludesFinder = "trayIncludesFinder"
         static let trayCollapsed = "trayCollapsed"
+        static let stayOverFullScreen = "stayOverFullScreen"
         static let showThumbnails = "showThumbnails"
         static let thumbnailDelay = "thumbnailDelay"
         static let quitWhenLastWindowCloses = "quitWhenLastWindowCloses"
@@ -82,6 +83,7 @@ final class Settings: ObservableObject {
             Key.quitWhenLastWindowCloses: false,
             // Off until asked for: the picture needs Screen Recording, and a permission prompt on
             // first launch for something the user did not ask to see is a bad trade.
+            Key.stayOverFullScreen: false,
             Key.showThumbnails: false,
             Key.thumbnailDelay: 0.6,
             Key.titleSize: 11.0,
@@ -151,6 +153,7 @@ final class Settings: ObservableObject {
         quitWhenLastWindowCloses = defaults.object(forKey: Key.quitWhenLastWindowCloses) as? Bool ?? false
         showThumbnails = defaults.object(forKey: Key.showThumbnails) as? Bool ?? false
         thumbnailDelay = defaults.object(forKey: Key.thumbnailDelay) as? Double ?? 0.6
+        stayOverFullScreen = defaults.object(forKey: Key.stayOverFullScreen) as? Bool ?? false
         let title = defaults.object(forKey: Key.titleSize) as? Double
         titleSize = title ?? 11
         let minimum = defaults.object(forKey: Key.minButtonWidth) as? Double
@@ -195,6 +198,7 @@ final class Settings: ObservableObject {
         quitWhenLastWindowCloses = defaults.object(forKey: Key.quitWhenLastWindowCloses) as? Bool ?? false
         showThumbnails = defaults.object(forKey: Key.showThumbnails) as? Bool ?? false
         thumbnailDelay = defaults.object(forKey: Key.thumbnailDelay) as? Double ?? 0.6
+        stayOverFullScreen = defaults.object(forKey: Key.stayOverFullScreen) as? Bool ?? false
         titleSize = defaults.object(forKey: Key.titleSize) as? Double ?? 11
         minButtonWidth = defaults.object(forKey: Key.minButtonWidth) as? Double ?? 28
         highContrast = defaults.object(forKey: Key.highContrast) as? Bool ?? false
@@ -321,6 +325,12 @@ final class Settings: ObservableObject {
         didSet { defaults.set(quitWhenLastWindowCloses, forKey: Key.quitWhenLastWindowCloses) }
     }
 
+    /// Whether the bar stays on screen over a full-screen Space — a film, a browser video gone
+    /// full screen — instead of stepping aside for it.
+    @Published var stayOverFullScreen: Bool {
+        didSet { defaults.set(stayOverFullScreen, forKey: Key.stayOverFullScreen) }
+    }
+
     /// Whether resting the pointer on a button shows a preview of its window, and after how long.
     @Published var showThumbnails: Bool {
         didSet { defaults.set(showThumbnails, forKey: Key.showThumbnails) }
@@ -380,6 +390,7 @@ final class Settings: ObservableObject {
         quitWhenLastWindowCloses = bool(Key.quitWhenLastWindowCloses, false)
         showThumbnails = bool(Key.showThumbnails, false)
         thumbnailDelay = number(Key.thumbnailDelay, 0.6)
+        stayOverFullScreen = bool(Key.stayOverFullScreen, false)
         highContrast = bool(Key.highContrast, false)
         largeControls = bool(Key.largeControls, false)
         followSystemAccessibility = bool(Key.followSystemAccessibility, true)
