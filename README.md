@@ -166,7 +166,9 @@ never zoomed takes it.
 
 So myBar takes the double-click before the application sees it. An event tap looks for a double-click
 in the top 40 pt of a window; if it is not on a control, a tab or in a web page, the click is swallowed
-and the window gets the frame a zoom would have if the screen ended at the bar. Measured on macOS 26:
+and the window gets the frame a zoom would have if the screen ended at the bar. That includes windows
+that draw their own title bar as web content (they report one scroll area, with no title bar of their
+own) and windows that are already lower than the bar's frame — those are pulled up to it. Measured on macOS 26:
 a Finder window at `275,155 920x436` went to `0,33 1470x883` — bottom edge exactly on the bar's top
 edge — and the second double-click put it back at `275,155 920x436`.
 
@@ -176,8 +178,9 @@ frame exactly; a few points of overshoot still counts as "maximized", so the nex
 restores instead of being handed back to the application.
 
 Two deliberate limits. Only the double-click is taken: the green button and edge-drag tiling still run
-to the screen edge, and a window the application zoomed itself is left alone — its own double-click
-toggles it back, and a window that has zoomed refuses to be resized anyway. A window that already sits
+to the screen edge. A window that has really zoomed refuses to be resized, so the tap writes the frame
+first and only swallows the click when the window actually moved; otherwise the application gets it,
+which is how its own zoom is undone. A window that already sits
 in the bar's frame with no earlier frame to put back is likewise left exactly where it is, rather than
 being handed to the application, which would zoom it over the bar. Those windows cover the
 strip until they are toggled back. With **When a window covers the bar** left on *Stay on top* the bar
