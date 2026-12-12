@@ -101,9 +101,16 @@ struct SettingsView: View {
                 if settings.showTray {
                     Toggle("Include Finder", isOn: $settings.trayIncludesFinder)
                     caption("Finder always runs with no windows, so it is left out unless you ask for it.")
+                    Toggle("Collapse the tray into a ▴ menu", isOn: $settings.trayCollapsed)
+                    caption("One arrow instead of an icon per application. Clicking it lists the applications with no window; Pin and Quit sit one level down in the same menu.")
                 }
                 Toggle("Show the gear", isOn: $settings.showGear)
                 caption("The gear opens this window. With both hidden the bar is buttons only — right-click it for Settings… and Quit, or hold off hiding the gear until you have the layout you want.")
+            }
+
+            Section("Closing windows") {
+                Toggle("Quit an app when its last window closes", isOn: $settings.quitWhenLastWindowCloses)
+                caption("Closing the last window of an application quits it, so it does not sit in the tray. Only applications the bar watched lose a window: something that keeps a palette or a hidden panel is never touched, and macOS still asks before unsaved work is lost.")
             }
         }
         .formStyle(.grouped)

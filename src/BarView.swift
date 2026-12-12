@@ -49,9 +49,13 @@ struct BarView: View {
                 PermissionPrompt()
             }
             Spacer(minLength: 0)
-            if settings.showTray {
-                ForEach(model.tray) { app in
-                    TrayButton(app: app, model: model)
+            if settings.showTray, !model.tray.isEmpty {
+                if settings.trayCollapsed {
+                    TrayMenuButton(apps: model.tray, model: model)
+                } else {
+                    ForEach(model.tray) { app in
+                        TrayButton(app: app, model: model)
+                    }
                 }
             }
             if settings.showCup {
@@ -180,6 +184,55 @@ private struct TrayButton: View {
 
     private var iconSide: CGFloat {
         min(CGFloat(settings.iconSize), CGFloat(settings.barHeight) - 16)
+    }
+}
+
+/// The tray as one ▴ button instead of an icon per application.
+///
+/// The list opens with the applications themselves, because bringing one back is what the tray is
+/// for; Pin and Quit are one level down, since they are the rarer thing to do and a flat menu of
+/// three verbs per application is unreadable past two applications.
+private struct TrayMenuButton: View {
+    let apps: [TrayApp]
+    @ObservedObject var model: BarModel
+    @ObservedObject private var settings = Settings.shared
+    @StateObject private var hover = HoverState()
+
+    var body: some View {
+        Menu {
+            ForEach(apps) { app in
+                Button { model.activate(app) } label: {
+                    if let icon = app.icon {
+                        Label { Text(app.name) } icon: { Image(nsImage: icon) }
+                    } else {
+                        Text(app.name)
+                    }
+                }
+            }
+            Divider()
+            Menu("Pin") {
+                ForEach(apps.filter { $0.bundleID != nil }) { app in
+                    Button(app.name) { model.pin(app) }
+                }
+            }
+            Menu("Quit") {
+                ForEach(apps) { app in
+                    Button(app.name) { model.quit(app) }
+                }
+            }
+        } label: {
+            Image(systemName: "chevron.up")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(hover.isOver ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
+                .frame(width: 20, height: CGFloat(settings.barHeight) - 8)
+                .contentShape(Rectangle())
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .onHover { hover.isOver = $0 }
+        .help("Running apps with no windows")
+        .accessibilityLabel("Running apps with no windows")
+        .accessibilityHint("Opens a list of them")
     }
 }
 

@@ -102,6 +102,21 @@ enum AX {
         return (ZoomHit(role: hitRole, ancestors: ancestors, point: point, window: frame), window)
     }
 
+    /// Which of these applications have no window at all, by Accessibility's account.
+    ///
+    /// Asked of each application rather than read off the bar's own list: a palette or a preference
+    /// panel the bar leaves out is still a window, and an application that keeps one has not closed
+    /// everything. A process that has gone already answers nothing and is left out.
+    static func withoutWindows(among pids: Set<pid_t>) -> Set<pid_t> {
+        var empty: Set<pid_t> = []
+        for pid in pids {
+            guard let windows = attr(AXUIElementCreateApplication(pid), kAXWindowsAttribute) as? [AXUIElement]
+            else { continue }
+            if windows.isEmpty { empty.insert(pid) }
+        }
+        return empty
+    }
+
     /// The window an application has under a point, asked of the application rather than walked to.
     private static func windowUnder(_ point: CGPoint) -> AXUIElement? {
         let system = AXUIElementCreateSystemWide()

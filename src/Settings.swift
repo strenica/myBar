@@ -33,6 +33,8 @@ final class Settings: ObservableObject {
         static let clickToMinimize = "clickToMinimize"
         static let showTray = "showTray"
         static let trayIncludesFinder = "trayIncludesFinder"
+        static let trayCollapsed = "trayCollapsed"
+        static let quitWhenLastWindowCloses = "quitWhenLastWindowCloses"
         static let titleSize = "titleSize"
         static let minButtonWidth = "minButtonWidth"
         static let highContrast = "highContrast"
@@ -72,6 +74,10 @@ final class Settings: ObservableObject {
             // A running app with no window sits at the right end rather than being invisible.
             Key.showTray: true,
             Key.trayIncludesFinder: false,
+            // The tray as icons until asked for as a menu: one more button is cheaper to understand
+            // than a menu that has to be opened to see whether anything is in it.
+            Key.trayCollapsed: false,
+            Key.quitWhenLastWindowCloses: false,
             Key.titleSize: 11.0,
             Key.minButtonWidth: 28.0,
             Key.highContrast: false,
@@ -135,6 +141,8 @@ final class Settings: ObservableObject {
         clickToMinimize = defaults.object(forKey: Key.clickToMinimize) as? Bool ?? true
         showTray = defaults.object(forKey: Key.showTray) as? Bool ?? true
         trayIncludesFinder = defaults.object(forKey: Key.trayIncludesFinder) as? Bool ?? false
+        trayCollapsed = defaults.object(forKey: Key.trayCollapsed) as? Bool ?? false
+        quitWhenLastWindowCloses = defaults.object(forKey: Key.quitWhenLastWindowCloses) as? Bool ?? false
         let title = defaults.object(forKey: Key.titleSize) as? Double
         titleSize = title ?? 11
         let minimum = defaults.object(forKey: Key.minButtonWidth) as? Double
@@ -253,6 +261,16 @@ final class Settings: ObservableObject {
         didSet { defaults.set(trayIncludesFinder, forKey: Key.trayIncludesFinder) }
     }
 
+    /// Whether the tray is one ▴ button that opens a list instead of an icon per application.
+    @Published var trayCollapsed: Bool {
+        didSet { defaults.set(trayCollapsed, forKey: Key.trayCollapsed) }
+    }
+
+    /// Whether closing an application's last window quits the application.
+    @Published var quitWhenLastWindowCloses: Bool {
+        didSet { defaults.set(quitWhenLastWindowCloses, forKey: Key.quitWhenLastWindowCloses) }
+    }
+
     /// How large window titles are drawn, and how wide an icon-only button is allowed to get.
     @Published var titleSize: Double {
         didSet { defaults.set(titleSize, forKey: Key.titleSize) }
@@ -299,6 +317,8 @@ final class Settings: ObservableObject {
         clickToMinimize = bool(Key.clickToMinimize, true)
         showTray = bool(Key.showTray, true)
         trayIncludesFinder = bool(Key.trayIncludesFinder, false)
+        trayCollapsed = bool(Key.trayCollapsed, false)
+        quitWhenLastWindowCloses = bool(Key.quitWhenLastWindowCloses, false)
         highContrast = bool(Key.highContrast, false)
         largeControls = bool(Key.largeControls, false)
         followSystemAccessibility = bool(Key.followSystemAccessibility, true)

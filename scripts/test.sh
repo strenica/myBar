@@ -8,5 +8,5 @@ BIN="$(mktemp -t myBarTests)"
 trap 'rm -f "$BIN"' EXIT
 
 TARGET="$(uname -m)-apple-macos14.0"
-swiftc -O -swift-version 5 -target "$TARGET" -o "$BIN" Tests/main.swift src/Ordering.swift src/Pins.swift src/BarOrder.swift src/Access.swift src/Tray.swift src/AX.swift src/Occlusion.swift src/Zoom.swift
+swiftc -O -swift-version 5 -target "$TARGET" -o "$BIN" Tests/main.swift src/Ordering.swift src/Pins.swift src/BarOrder.swift src/Access.swift src/Tray.swift src/LastWindow.swift src/AX.swift src/Occlusion.swift src/Zoom.swift
 "$BIN"

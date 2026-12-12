@@ -30,7 +30,13 @@ highlighted and minimized ones dimmed.
   only: close a window and its application stays reachable instead of being invisible until you press
   ⌘Tab. Click it to bring the application forward; right-click for Activate / Pin / Quit. Pinning from
   here is the way to pin an application that has no button to right-click. Finder is left out unless
-  **Include Finder** is on, because it always runs with no windows.
+  **Include Finder** is on, because it always runs with no windows. **Collapse the tray into a ▴
+  menu** turns the icons into one arrow that lists them, with Pin and Quit one level down.
+- **Quit an app when its last window closes** (off by default): closing the last window of an
+  application ends the application, so it does not sit in the tray. Two sources have to agree before
+  anything is ended — Accessibility reports no window and the window server draws none — and only for
+  an application the bar watched lose a window, so something that keeps a palette or a hidden panel is
+  never touched.
 - A cup at the right end keeps the Mac awake **and the screen on**: click it to toggle, right-click
   for 5, 10, 15, 20, 30 or 60 minutes, or until you turn it off. The minutes left show beside it.
   It holds `PreventUserIdleSystemSleep` and `PreventUserIdleDisplaySleep` — `caffeinate -i -d` — and
@@ -137,6 +143,8 @@ screen of settings, so the table below says which page each one is on.
 | Bar | When a window covers the bar | Stay on top | **Stay on top** draws the bar over whatever slides onto it — a window dragged down, a green-button zoom, an edge-tiled window. **Step aside** takes the bar off the screen instead and brings it back when the strip is clear. Either way something that fills the whole display still takes it away: a full-screen Space, or a browser's video fullscreen. |
 | Bar | Show running apps with no windows | on | The tray left of the cup: one icon per running application that has nothing on the bar. Off, the bar is windows and pins only. |
 | Bar | Include Finder | off | Finder always runs with no windows, so it is left out of the tray unless this is on. |
+| Bar | Collapse the tray into a ▴ menu | off | One arrow instead of an icon per application. Clicking it lists the applications with no window; Pin and Quit sit one level down. |
+| Bar | Quit an app when its last window closes | off | Ends the application instead of leaving it windowless in the tray. Only applications the bar watched lose a window are touched, and both Accessibility and the window server have to report nothing open. |
 | Bar | Show the cup | on | Off, the bar ends at the gear and the Mac can sleep on its own. |
 | Bar | Show the gear | on | Off, the gear is gone too. With both hidden the bar is buttons only — right-click it for Settings… and Quit. |
 | Appearance | Height | 40 pt | Bar height. |
@@ -196,12 +204,15 @@ then needs its permission re-granted after each build.
 ./scripts/test.sh
 ```
 
-113 cases over the rules that are decidable without a window server: the ordering rules (a focused
+119 cases over the rules that are decidable without a window server: the ordering rules (a focused
 window must not move, a new window is appended, a closed one leaves the others in place), the occlusion
 rule (what is drawn over the strip, and what counts as a fullscreen display), the cover mode (which of
 the two takes the bar away), the double-click rule (what counts as a title bar, what is left to the
 application, and the frame a zoom should produce), the tray (which applications belong in it: one with
 no window yes, one with a button no, a pinned one no, a background agent no, Finder only when asked),
+quitting on the last window (an application the bar watched lose its last window yes, one Accessibility
+still lists a window for no, one the window server still draws a window for no even when Accessibility
+says otherwise, the bar never itself),
 and the bar's order (which windows an entry collects, that pinning does not move an entry, where a
 drag lands — including past the last button, in the gap between two, and on the two buttons of one
 application — that an entry keeps its place while its application is quit, that grouping off really

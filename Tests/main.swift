@@ -328,6 +328,20 @@ check("Finder is left out unless it is asked for",
 check("the order the applications arrive in is kept",
       Tray.visible([quickTime, finderApp], covered: [], pinned: [], own: 5, includeFinder: true) == [2, 1])
 
+print("quitting on the last window")
+check("an application that has just lost its last window is quit",
+      LastWindow.quitTargets(closed: [2], noWindows: [2], onScreen: [], own: 5) == [2])
+check("one that still has a window of its own is not",
+      LastWindow.quitTargets(closed: [2], noWindows: [], onScreen: [], own: 5) == [])
+check("one the window server still draws a window for is not, even when Accessibility says it has none",
+      LastWindow.quitTargets(closed: [2], noWindows: [2], onScreen: [2], own: 5) == [])
+check("an application that never had a window on the bar is not touched",
+      LastWindow.quitTargets(closed: [], noWindows: [2, 3], onScreen: [], own: 5) == [])
+check("the bar never quits itself",
+      LastWindow.quitTargets(closed: [5], noWindows: [5], onScreen: [], own: 5) == [])
+check("two applications closing together come back in one order",
+      LastWindow.quitTargets(closed: [9, 2], noWindows: [2, 9], onScreen: [], own: 5) == [2, 9])
+
 print("what a click does")
 check("a window that is not in front is brought forward",
       TaskWindow.click(minimized: false, frontmost: false, clickToMinimize: true) == .focus)

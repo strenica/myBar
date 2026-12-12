@@ -22,7 +22,25 @@ final class BarModel: ObservableObject {
 
     /// Set while the panel is off-screen: nobody can be looking at the bar, so polling the
     /// accessibility tree is pure waste.
-    var isPaused = false
+    var isPaused = false {
+        // A poll that never ran cannot say what closed: whatever happened while the bar was away is
+        // not a click on a window, and quitting an application for it minutes later would be a
+        // surprise. The next poll starts the comparison afresh.
+        didSet { if isPaused { previouslyShown = []; pendingQuit.removeAll() } }
+    }
+
+    /// The applications that had a window on the bar at the last poll. Quitting on the last window
+    /// needs the difference between two polls, and this is the half that has to be remembered.
+    private var previouslyShown: Set<pid_t> = []
+
+    /// Applications that have just lost their last window, and when to stop asking about them.
+    ///
+    /// The two sources do not go empty at the same instant: the bar's own list has been seen to drop
+    /// a window a poll before Accessibility stopped reporting it, and checking only in the poll that
+    /// noticed the close meant the answer was "still has a window" and the question was never asked
+    /// again. Each pid gets a couple of seconds of polls instead.
+    private var pendingQuit: [pid_t: Date] = [:]
+    private static let pendingQuitLifetime: TimeInterval = 2.5
 
     private var stableOrder = StableOrder()
     /// The bar's order while it is showing one button per window. Not persisted: a window's identity
@@ -121,6 +139,7 @@ final class BarModel: ObservableObject {
 
         guard nowTrusted else {
             if !items.isEmpty { items = [] }
+            previouslyShown = []
             return
         }
 
@@ -129,17 +148,48 @@ final class BarModel: ObservableObject {
             next = stableOrder.apply(next)
         }
 
+        // Which applications had a window a moment ago and have none now. Read before the new list
+        // becomes the old one.
+        let shown = Set(next.map(\.pid))
+        let closed = previouslyShown.subtracting(shown)
+        previouslyShown = shown
+
         let entries = entries(for: next, order: currentOrder)
         if !Self.sameItems(entries, items) { items = entries }
 
         // Anything running with no window on the bar belongs in the tray, not in the row: the row is
         // one button per window and nothing else.
         let trayApps = Settings.shared.showTray
-            ? TaskWindow.windowless(covered: Set(next.map(\.pid)),
+            ? TaskWindow.windowless(covered: shown,
                                     pinned: Set(Settings.shared.pinnedApps),
                                     includeFinder: Settings.shared.trayIncludesFinder)
             : []
         if !Self.sameTray(trayApps, tray) { tray = trayApps }
+
+        // An application the bar has just watched lose its last window, with nothing left open at all.
+        // Two sources have to agree: Accessibility lists no window (a palette or a hidden panel is
+        // still a window) and the window server draws nothing for it. Accessibility alone is not
+        // enough — it has been seen answering an empty list for an application whose window was on
+        // the screen.
+        if Settings.shared.quitWhenLastWindowCloses {
+            let now = Date()
+            for pid in closed { pendingQuit[pid] = now.addingTimeInterval(Self.pendingQuitLifetime) }
+            // A window came back: there is nothing to end.
+            for pid in shown { pendingQuit.removeValue(forKey: pid) }
+            pendingQuit = pendingQuit.filter { $0.value > now }
+            if !pendingQuit.isEmpty {
+                let asking = Set(pendingQuit.keys)
+                let empty = AX.withoutWindows(among: asking)
+                let targets = LastWindow.quitTargets(closed: asking, noWindows: empty,
+                                                     onScreen: Occlusion.onScreenPIDs(), own: getpid())
+                for pid in targets {
+                    pendingQuit.removeValue(forKey: pid)
+                    NSRunningApplication(processIdentifier: pid)?.terminate()
+                }
+            }
+        } else if !pendingQuit.isEmpty {
+            pendingQuit.removeAll()
+        }
     }
 
     // MARK: pins

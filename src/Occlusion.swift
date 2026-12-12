@@ -66,6 +66,30 @@ enum Occlusion {
                 all.contains { reachesTopOfDisplay($0.rect, display: display) })
     }
 
+    /// The applications the window server says are drawing a window right now.
+    ///
+    /// The second opinion a "quit on the last window" decision needs: Accessibility can answer an
+    /// empty window list for an application that has one — seen on a Chromium application while it
+    /// was rebuilding its tree — and quitting on that one answer would end an application with its
+    /// window still on the screen. Layers up to the highest application one are counted, so an
+    /// application that only has something in the menu bar counts as alive too: the question is
+    /// whether to end it, and the safe answer is no.
+    static func onScreenPIDs() -> Set<pid_t> {
+        guard let raw = CGWindowListCopyWindowInfo(
+            [.optionOnScreenOnly, .excludeDesktopElements],
+            kCGNullWindowID
+        ) as? [[String: Any]] else { return [] }
+        var pids: Set<pid_t> = []
+        for info in raw {
+            guard let layer = (info[kCGWindowLayer as String] as? NSNumber)?.intValue,
+                  layer <= highestApplicationLayer,
+                  let pid = (info[kCGWindowOwnerPID as String] as? NSNumber)?.int32Value
+            else { continue }
+            pids.insert(pid_t(pid))
+        }
+        return pids
+    }
+
     /// App windows in Cocoa coordinates, with their opacity.
     private static func appWindowRects() -> [(rect: CGRect, alpha: Double)] {
         guard let raw = CGWindowListCopyWindowInfo(
