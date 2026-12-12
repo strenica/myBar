@@ -18,10 +18,11 @@ highlighted and minimized ones dimmed.
   application icon alone and clicking it starts the application. Right-click it to unpin; the colour
   is a wheel in settings. Pinning never moves a button: the place it already had is the place it
   keeps.
-- **Drag any button to reorder the bar**, pinned or not, across a pin boundary or not. Drop it on
-  another button to take that place, or on the empty part of the bar to put it last. The order is
-  remembered (`barOrder`), so buttons stay put when a window is focused, when an application quits
-  and when the bar restarts.
+- **Drag any button to reorder the bar**, pinned or not, across a pin boundary or not. The button
+  lifts with the pointer and the others make room as you cross the next one's middle; drop it on the
+  empty part of the bar to put it last. Nothing hangs in the air when you let go — the drag is drawn
+  by the bar itself, not by macOS's drag session — and the order is remembered (`barOrder`), so
+  buttons stay put when a window is focused, when an application quits and when the bar restarts.
 - A cup at the right end keeps the Mac awake **and the screen on**: click it to toggle, right-click
   for 5, 10, 15, 20, 30 or 60 minutes, or until you turn it off. The minutes left show beside it.
   It holds `PreventUserIdleSystemSleep` and `PreventUserIdleDisplaySleep` — `caffeinate -i -d` — and
@@ -166,14 +167,14 @@ then needs its permission re-granted after each build.
 ./scripts/test.sh
 ```
 
-77 cases over the rules that are decidable without a window server: the ordering rules (a focused
+89 cases over the rules that are decidable without a window server: the ordering rules (a focused
 window must not move, a new window is appended, a closed one leaves the others in place), the occlusion
 rule (what is drawn over the strip, and what counts as a fullscreen display), the cover mode (which of
 the two takes the bar away), the double-click rule (what counts as a title bar, what is left to the
 application, and the frame a zoom should produce), and the bar's order (which windows an entry
-collects, that pinning does not move an entry, what a drop on a button and a drop on the empty bar do,
-that an entry keeps its place while its application is quit, and that the pin colour survives the
-round trip through the defaults).
+collects, that pinning does not move an entry, where a drag lands — including past the last button,
+in the gap between two, and on the two buttons of one application — that an entry keeps its place
+while its application is quit, and that the pin colour survives the round trip through the defaults).
 
 ## Maximized windows and the bar
 
@@ -228,7 +229,8 @@ aside. Either way the app keeps no code path that touches `com.apple.dock`.
 | `src/BarModel.swift` | Polling and workspace notifications, diffing the window list |
 | `src/BarView.swift` | SwiftUI bar, task buttons, gear button, context menu |
 | `src/Ordering.swift` | Fixed task-button order |
-| `src/BarOrder.swift` | The bar's order: which windows make one entry, what a drag does to it |
+| `src/BarOrder.swift` | The bar's order: which windows make one entry, where a drag lands, what it does |
+| `src/DragControl.swift` | The drag itself: mouse events, the lifted button, the frames it works in |
 | `src/Pins.swift` | Pin rules: pinning and unpinning, the pin colour |
 | `src/Settings.swift` | Persisted preferences |
 | `src/SettingsView.swift` | The settings form |
