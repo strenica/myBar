@@ -13,7 +13,8 @@ highlighted and minimized ones dimmed.
   one application sit together by default; **Group windows by application** in settings turns that
   off, and then every window gets its own button and its own drag.
 - Buttons fill the bar's height, so the whole strip is clickable, not just the text line.
-- Click a button to focus that window — unminimizing it first if needed.
+- Click a button to bring that window forward. Clicking the window you are already looking at sends
+  it away instead, and a minimized window always comes back — off by a switch on the Buttons page.
 - Middle-click a button to close the window. Right-click for Minimize / Close.
 - **Pin an application** (right-click a button → Pin): it keeps a place in the bar, running or not.
   Running, its windows stay exactly as they are, drawn in the pin colour; not running, it is the
@@ -139,6 +140,7 @@ screen of settings, so the table below says which page each one is on.
 | Appearance | Focused button | accent | The colour the focused window's button is drawn in. Empty means the system accent colour; a pinned application keeps its own colour. |
 | Buttons | Keep window order fixed | on | Off, buttons follow window stacking, so the window you click jumps to the start. |
 | Buttons | Group windows by application | on | On, the windows of one application share a place and are dragged as one. Off, each window has its own button and can be dragged anywhere — that arrangement lasts until the windows close. |
+| Buttons | Click the focused window to minimize it | on | A click brings a window forward; clicking the one already in front minimizes it. A minimized window always comes back, never the other way round. |
 | Buttons | Show window titles | on | Off, buttons are icon-only and shrink to the icon. |
 | Buttons | Icon size | 16 pt | Window icons, 12–24 pt. Buttons widen with them; they never outgrow the bar. |
 | Buttons | Maximum width | 190 pt | Upper bound for a button; longer titles truncate in the middle. |
@@ -187,7 +189,7 @@ then needs its permission re-granted after each build.
 ./scripts/test.sh
 ```
 
-102 cases over the rules that are decidable without a window server: the ordering rules (a focused
+106 cases over the rules that are decidable without a window server: the ordering rules (a focused
 window must not move, a new window is appended, a closed one leaves the others in place), the occlusion
 rule (what is drawn over the strip, and what counts as a fullscreen display), the cover mode (which of
 the two takes the bar away), the double-click rule (what counts as a title bar, what is left to the
@@ -196,7 +198,8 @@ collects, that pinning does not move an entry, where a drag lands — including 
 in the gap between two, and on the two buttons of one application — that an entry keeps its place
 while its application is quit, that grouping off really is one place per window and one window per
 drag, that a minimum width can never clip the icon it holds and that the system's transparency
-request makes the bar opaque, and that the pin colour survives the round trip through the defaults).
+request makes the bar opaque, that a click minimizes only the window already in front and always brings
+a minimized one back, and that the pin colour survives the round trip through the defaults).
 
 ## Maximized windows and the bar
 
