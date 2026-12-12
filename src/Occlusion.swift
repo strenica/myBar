@@ -29,9 +29,19 @@ enum Occlusion {
 
     /// Dock and the window server keep windows of their own; they are the system talking about
     /// itself, not an application covering the bar.
+    ///
+    /// American spelling: the owners are localised, so "Notification Centre" and "Control Centre" on
+    /// this Mac have to match too — see `isSystem`. A full-display Notification Centre panel was
+    /// enough to read as fullscreen and take the bar away for good.
     private static let systemOwners: Set<String> = [
         "Dock", "Window Server", "WindowManager", "Control Center", "Notification Center"
     ]
+
+    /// Whether a window belongs to the system rather than to an application covering the bar.
+    static func isSystem(_ owner: String) -> Bool {
+        systemOwners.contains(owner)
+            || systemOwners.contains(owner.replacingOccurrences(of: "Centre", with: "Center"))
+    }
 
     /// A window's rectangle in Cocoa's coordinates, for every window that could cover the bar.
     ///
@@ -73,7 +83,7 @@ enum Occlusion {
             guard layer >= 0, layer <= highestApplicationLayer,
                   (info[kCGWindowOwnerPID as String] as? NSNumber)?.int32Value != ownPID,
                   let owner = info[kCGWindowOwnerName as String] as? String,
-                  !systemOwners.contains(owner),
+                  !isSystem(owner),
                   let bounds = info[kCGWindowBounds as String] as? [String: Any],
                   let x = (bounds["X"] as? NSNumber)?.doubleValue,
                   let y = (bounds["Y"] as? NSNumber)?.doubleValue,

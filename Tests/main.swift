@@ -112,6 +112,11 @@ check("a window that fills the work area stops below it",
       !Occlusion.reachesTopOfDisplay(CGRect(x: 0, y: 0, width: 1470, height: 923), display: display))
 check("a narrow window at the top is not fullscreen",
       !Occlusion.reachesTopOfDisplay(CGRect(x: 0, y: 923, width: 700, height: 33), display: display))
+check("the system's own windows are not applications covering the bar",
+      Occlusion.isSystem("Dock") && Occlusion.isSystem("Window Server")
+      && Occlusion.isSystem("Notification Centre") && Occlusion.isSystem("Control Centre")
+      && Occlusion.isSystem("Notification Center") && Occlusion.isSystem("Control Center")
+      && !Occlusion.isSystem("Finder") && !Occlusion.isSystem("myBar"))
 
 print("double-click zoom")
 // Cocoa coordinates: the bar sits on the bottom edge, the menu bar takes the top 33 pt.
