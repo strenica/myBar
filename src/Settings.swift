@@ -23,6 +23,7 @@ final class Settings: ObservableObject {
         static let pinnedApps = "pinnedApps"
         static let pinColour = "pinColour"
         static let barOrder = "barOrder"
+        static let groupByApp = "groupByApp"
     }
 
     private let defaults: UserDefaults
@@ -58,6 +59,9 @@ final class Settings: ObservableObject {
             Key.pinnedApps: [String](),
             Key.pinColour: PinColour.fallback,
             Key.barOrder: [String](),
+            // One button per window is the whole point of the bar, so the windows of one
+            // application stay together unless the user asks for them to be separate.
+            Key.groupByApp: true,
             Key.iconSize: 16.0,
             // Draw over a window that slides onto the bar, rather than disappearing under it.
             // A fullscreen Space and a video fullscreen still take the bar away.
@@ -83,6 +87,7 @@ final class Settings: ObservableObject {
         // first-sight order. A bar that has never been dragged keeps that arrangement: the pins go
         // where they already were, and from the first drag on, `barOrder` is the whole answer.
         barOrder = defaults.stringArray(forKey: Key.barOrder) ?? storedPins
+        groupByApp = defaults.object(forKey: Key.groupByApp) as? Bool ?? true
     }
 
     @Published var autoHide: Bool {
@@ -143,6 +148,11 @@ final class Settings: ObservableObject {
     /// dragging a button, never by pinning one: a pin keeps the place it already had.
     @Published var barOrder: [String] {
         didSet { defaults.set(barOrder, forKey: Key.barOrder) }
+    }
+
+    /// Whether the windows of one application share a place in the bar, or each gets its own.
+    @Published var groupByApp: Bool {
+        didSet { defaults.set(groupByApp, forKey: Key.groupByApp) }
     }
 
     /// Also hold off display sleep while the wake state is on (`caffeinate -d` as well as `-i`).

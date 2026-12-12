@@ -45,6 +45,8 @@ struct SettingsView: View {
             Section("Task buttons") {
                 Toggle("Keep window order fixed", isOn: $settings.keepOrder)
                 caption("Off, buttons follow window stacking: the window you click jumps to the start of the bar.")
+                Toggle("Group windows by application", isOn: $settings.groupByApp)
+                caption("On, the windows of one application sit together and are dragged as one. Off, every window gets its own button and can be dragged anywhere — an arrangement by window lasts until the windows close.")
                 Toggle("Show window titles", isOn: $settings.showTitles)
                 caption("Off, buttons are icon-only.")
                 HStack(spacing: 8) {

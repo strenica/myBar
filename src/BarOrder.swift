@@ -6,10 +6,28 @@ import Foundation
 /// are the same kind of entry and one drag can put either of them anywhere. Nothing here sorts pins
 /// to the front — pinning changes what an entry means, never where it is.
 enum BarOrder {
-    /// What a button's place is keyed on. A bundle identifier outlives the process; an application
-    /// that reports none is grouped by pid, which is only good for as long as it runs.
-    static func key(_ window: TaskWindow) -> String {
-        window.bundleID ?? "pid:\(window.pid)"
+    /// What the bar puts in a place: one application, or one window of it.
+    enum Unit {
+        /// Every window of an application shares a place — the Default.
+        case application
+        /// Every window gets its own place, so one can be dragged away from its siblings.
+        case window
+    }
+
+    /// What a button's place is keyed on.
+    ///
+    /// A bundle identifier outlives the process; an application that reports none is grouped by pid,
+    /// which is only good for as long as it runs. A window's place adds the window's own identity
+    /// (`CFHash` of its AX element), which does not outlive the window — a bar arranged by window
+    /// keeps that arrangement for the session, which is what it can honestly promise.
+    static func key(_ window: TaskWindow, unit: Unit) -> String {
+        let application = window.bundleID ?? "pid:\(window.pid)"
+        switch unit {
+        case .application:
+            return application
+        case .window:
+            return "\(application)#\(window.id)"
+        }
     }
 
     /// One application's place in the bar.
@@ -25,12 +43,19 @@ enum BarOrder {
     /// out but kept in the list, so an application that quit and comes back lands where it was.
     /// Anything with windows that the list has never seen is appended in the order it arrived, which
     /// is `StableOrder`'s first-sight order.
-    static func layout(windows: [TaskWindow], order: [String], pinned: [String]) -> [Group] {
+    ///
+    /// A pin is an application, so with `unit == .window` every window of a pinned application is
+    /// drawn in the pin colour, and the icon-only launcher of a pinned application with no windows
+    /// still holds a place under the application's own key.
+    static func layout(windows: [TaskWindow],
+                       order: [String],
+                       pinned: [String],
+                       unit: Unit) -> [Group] {
         let pins = Set(pinned)
         var grouped: [String: [TaskWindow]] = [:]
         var arrived: [String] = []
         for window in windows {
-            let key = Self.key(window)
+            let key = Self.key(window, unit: unit)
             if grouped[key] == nil { arrived.append(key) }
             grouped[key, default: []].append(window)
         }
@@ -43,14 +68,22 @@ enum BarOrder {
         for key in arrived where seen.insert(key).inserted {
             sequence.append(key)
         }
-        // A pin the list has never seen has no windows by definition, and it goes last rather than
-        // in front of buttons that were already there.
-        for key in pinned where seen.insert(key).inserted {
-            sequence.append(key)
+        // A pin the list has never seen goes last rather than in front of buttons that were already
+        // there. With one place per window the pin's own key never matches a window's, so a pinned
+        // application that is running would get an icon-only launcher beside its windows.
+        let running = Set(windows.compactMap(\.bundleID))
+        for key in pinned where !(unit == .window && running.contains(key)) {
+            if seen.insert(key).inserted { sequence.append(key) }
         }
 
-        return sequence.map {
-            Group(key: $0, windows: grouped[$0] ?? [], isPinned: pins.contains($0))
+        return sequence.map { key in
+            let windows = grouped[key] ?? []
+            // An entry with no windows is a launcher, and its key is the application's own; any
+            // other entry is pinned when the application it belongs to is.
+            let isPinned = windows.isEmpty
+                ? pins.contains(key)
+                : windows.contains { $0.bundleID.map(pins.contains) ?? false }
+            return Group(key: key, windows: windows, isPinned: isPinned)
         }
     }
 

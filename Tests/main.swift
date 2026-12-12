@@ -194,34 +194,34 @@ let terminal = "com.example.terminal"
 
 check("with no order yet, entries arrive in the order the bar kept",
       BarOrder.layout(windows: [window(1, 10, textEdit), window(2, 20, finder)],
-                      order: [], pinned: []).map(\.key) == [textEdit, finder])
+                      order: [], pinned: [], unit: .application).map(\.key) == [textEdit, finder])
 check("a dragged order decides where the buttons are",
       BarOrder.layout(windows: [window(1, 10, textEdit), window(2, 20, finder)],
-                      order: [finder, textEdit], pinned: []).map(\.key) == [finder, textEdit])
+                      order: [finder, textEdit], pinned: [], unit: .application).map(\.key) == [finder, textEdit])
 check("an app's windows stay together under its one entry",
       BarOrder.layout(windows: [window(1, 20, finder), window(2, 10, textEdit), window(3, 20, finder)],
-                      order: [finder, textEdit], pinned: [])[0].windows.map(\.id) == [1, 3])
+                      order: [finder, textEdit], pinned: [], unit: .application)[0].windows.map(\.id) == [1, 3])
 
 let withPin = BarOrder.layout(windows: [window(1, 10, textEdit), window(2, 20, finder)],
-                              order: [textEdit, terminal, finder], pinned: [terminal])
+                              order: [textEdit, terminal, finder], pinned: [terminal], unit: .application)
 check("a pin with no windows holds its place in the middle of the bar",
       withPin.map(\.key) == [textEdit, terminal, finder])
 check("that entry is the application on its own", withPin[1].windows.isEmpty && withPin[1].isPinned)
 check("pinning an app does not move it: the order is the only thing that says where a button is",
       BarOrder.layout(windows: [window(2, 20, finder), window(1, 10, textEdit)],
-                      order: [finder, textEdit], pinned: [textEdit]).map(\.key) == [finder, textEdit])
+                      order: [finder, textEdit], pinned: [textEdit], unit: .application).map(\.key) == [finder, textEdit])
 
 check("an entry that quit is not drawn, and keeps its place for when it returns",
-      BarOrder.layout(windows: [window(1, 10, textEdit)], order: [finder, textEdit], pinned: [])
+      BarOrder.layout(windows: [window(1, 10, textEdit)], order: [finder, textEdit], pinned: [], unit: .application)
       .map(\.key) == [textEdit])
 check("...and it returns to that place",
       BarOrder.layout(windows: [window(1, 10, textEdit), window(2, 20, finder)],
-                      order: [finder, textEdit], pinned: []).map(\.key) == [finder, textEdit])
+                      order: [finder, textEdit], pinned: [], unit: .application).map(\.key) == [finder, textEdit])
 check("a pin the order has never seen goes last, not first",
-      BarOrder.layout(windows: [window(1, 10, textEdit)], order: [textEdit], pinned: [terminal])
+      BarOrder.layout(windows: [window(1, 10, textEdit)], order: [textEdit], pinned: [terminal], unit: .application)
       .map(\.key) == [textEdit, terminal])
 check("a window with no bundle identifier still gets an entry of its own",
-      BarOrder.layout(windows: [window(1, 10)], order: [], pinned: []).map(\.key) == ["pid:10"])
+      BarOrder.layout(windows: [window(1, 10)], order: [], pinned: [], unit: .application).map(\.key) == ["pid:10"])
 
 let three = ["a", "b", "c"]
 check("dragging a button forward gives it the place it was dropped on",
@@ -240,6 +240,34 @@ check("dropping on the empty part of the bar puts the button last",
       BarOrder.movedToEnd(three, moving: "a") == ["b", "c", "a"])
 check("a button already last is not written to the defaults again",
       BarOrder.movedToEnd(three, moving: "c") == three)
+
+print("grouping windows")
+let twoFinder = [window(1, 10, finder), window(2, 10, finder)]
+check("with grouping on, two windows of one application are one place",
+      BarOrder.layout(windows: twoFinder, order: [], pinned: [], unit: .application).map(\.key) == [finder])
+check("with grouping off, the same two windows are two places",
+      BarOrder.layout(windows: twoFinder, order: [], pinned: [], unit: .window).map(\.key)
+      == ["\(finder)#1", "\(finder)#2"])
+check("each of those places carries one window",
+      BarOrder.layout(windows: twoFinder, order: [], pinned: [], unit: .window).map(\.windows.count) == [1, 1])
+check("a window keeps its own place in the order, independent of its sibling",
+      BarOrder.layout(windows: twoFinder,
+                      order: ["\(finder)#2", "\(finder)#1"],
+                      pinned: [],
+                      unit: .window).map(\.key) == ["\(finder)#2", "\(finder)#1"])
+check("a window can be dragged past its own sibling, and only it moves",
+      BarOrder.moved(["\(finder)#1", "\(finder)#2", "\(textEdit)#3"],
+                     moving: "\(finder)#2",
+                     before: "\(finder)#1") == ["\(finder)#2", "\(finder)#1", "\(textEdit)#3"])
+check("every window of a pinned application is drawn in the pin colour",
+      BarOrder.layout(windows: [window(1, 10, finder), window(2, 10, textEdit)],
+                      order: [], pinned: [finder], unit: .window).map(\.isPinned) == [true, false])
+check("a pinned application with no windows still has its icon, under the application's own key",
+      BarOrder.layout(windows: [window(2, 10, textEdit)], order: [], pinned: [finder], unit: .window)
+      .map(\.key) == ["\(textEdit)#2", finder])
+check("and that icon is drawn as the application alone",
+      BarOrder.layout(windows: [window(2, 10, textEdit)], order: [], pinned: [finder], unit: .window)
+      .last.map { $0.windows.isEmpty && $0.isPinned } == true)
 
 print("where a drag lands")
 let places = [("a", CGRect(x: 0, y: 0, width: 40, height: 32)),

@@ -229,7 +229,10 @@ extension TaskWindow {
         var result: [TaskWindow] = []
         for app in running {
             var facts = facts(for: app)
-            guard facts.isRegular else { continue }
+            // Our own windows count: the settings window has to be reachable from the bar once
+            // another application is in front of it. The bar's own panel never becomes it — it is
+            // untitled and cannot become key, so the title rule below leaves it out.
+            guard facts.isRegular || facts.pid == getpid() else { continue }
             let appElement = AXUIElementCreateApplication(facts.pid)
             guard let windows = AX.attr(appElement, kAXWindowsAttribute) as? [AXUIElement] else { continue }
 
@@ -268,6 +271,17 @@ extension TaskWindow {
     }
 
     func focus() {
+        // Our own window: `activate` on ourselves does not bring back a window that is behind
+        // another application's, so it is ordered front by its title — the settings window is the
+        // only titled window this application has.
+        if pid == getpid() {
+            NSApp.activate(ignoringOtherApps: true)
+            if let match = NSApp.windows.first(where: { $0.isVisible && $0.title == title }) {
+                match.makeKeyAndOrderFront(nil)
+            }
+            AX.setBool(element, kAXMainAttribute, true)
+            return
+        }
         if let app = NSRunningApplication(processIdentifier: pid) {
             app.activate()
         }

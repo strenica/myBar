@@ -23,6 +23,17 @@ final class BarModel: ObservableObject {
     var isPaused = false
 
     private var stableOrder = StableOrder()
+    /// The bar's order while it is showing one button per window. Not persisted: a window's identity
+    /// does not outlive the window, so neither can an arrangement built from it.
+    private var windowOrder: [String] = []
+
+    /// Whether the bar's places are applications or windows.
+    private var unit: BarOrder.Unit { Settings.shared.groupByApp ? .application : .window }
+
+    /// The order list in use: `barOrder` for applications, this session's own for windows.
+    private var currentOrder: [String] {
+        Settings.shared.groupByApp ? Settings.shared.barOrder : windowOrder
+    }
     private var timer: Timer?
     private var observers: [NSObjectProtocol] = []
     private var pendingRefresh: DispatchWorkItem?
@@ -58,13 +69,27 @@ final class BarModel: ObservableObject {
             })
         }
 
-        // A pin can also be added or dropped from the settings window.
+        // A pin, or the grouping the bar is drawn with, can be changed from the settings window.
         Settings.shared.$pinnedApps
             .dropFirst()
             .removeDuplicates()
             .sink { [weak self] _ in
                 // `@Published` fires in `willSet`; one turn later the list is the new one.
                 DispatchQueue.main.async { self?.refresh() }
+            }
+            .store(in: &cancellables)
+
+        Settings.shared.$groupByApp
+            .dropFirst()
+            .removeDuplicates()
+            .sink { [weak self] grouped in
+                DispatchQueue.main.async {
+                    // One button per window keeps its own order, and the app order says nothing about
+                    // which of an application's windows goes where. Start from what is on the bar, so
+                    // flipping the switch does not shuffle it.
+                    if !grouped { self?.seedWindowOrder() }
+                    self?.refresh()
+                }
             }
             .store(in: &cancellables)
     }
@@ -102,7 +127,7 @@ final class BarModel: ObservableObject {
             next = stableOrder.apply(next)
         }
 
-        let entries = entries(for: next, order: Settings.shared.barOrder)
+        let entries = entries(for: next, order: currentOrder)
         if !Self.sameItems(entries, items) { items = entries }
     }
 
@@ -135,7 +160,7 @@ final class BarModel: ObservableObject {
     /// the list by a drag.
     @discardableResult
     func move(_ key: String, before target: String?) -> Bool {
-        var order = Settings.shared.barOrder
+        var order = currentOrder
         let held = Set(order)
         for entry in items where !held.contains(entry.id) { order.append(entry.id) }
 
@@ -145,9 +170,13 @@ final class BarModel: ObservableObject {
         } else {
             next = BarOrder.movedToEnd(order, moving: key)
         }
-        guard next != Settings.shared.barOrder else { return false }
+        guard next != currentOrder else { return false }
         let before = items.map(\.id)
-        Settings.shared.barOrder = next
+        if Settings.shared.groupByApp {
+            Settings.shared.barOrder = next
+        } else {
+            windowOrder = next
+        }
         // Reorder what is already on the bar. Reading the window list again here would put an
         // Accessibility pass inside the gesture — one round trip per application — which is what
         // makes a drag stutter at the moment the order changes. The poll that follows picks up
@@ -160,6 +189,13 @@ final class BarModel: ObservableObject {
         return items.map(\.id) != before
     }
 
+    /// Take the order the bar is showing as the starting point for one place per window.
+    private func seedWindowOrder() {
+        windowOrder = items.flatMap { item -> [String] in
+            item.windows.isEmpty ? [item.id] : item.windows.map { BarOrder.key($0, unit: .window) }
+        }
+    }
+
     /// Rebuild the entries from the windows already on the bar, in `order`.
     private func relayout(order: [String]) {
         let entries = entries(for: items.flatMap(\.windows), order: order)
@@ -168,7 +204,10 @@ final class BarModel: ObservableObject {
 
     /// The bar's entries for a window list, in `order`.
     private func entries(for windows: [TaskWindow], order: [String]) -> [BarItem] {
-        BarOrder.layout(windows: windows, order: order, pinned: Settings.shared.pinnedApps)
+        BarOrder.layout(windows: windows,
+                        order: order,
+                        pinned: Settings.shared.pinnedApps,
+                        unit: unit)
             .map { group in
                 let facts = Self.facts(for: group.key, running: group.windows.first)
                 return BarItem(id: group.key,
