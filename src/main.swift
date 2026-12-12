@@ -187,6 +187,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// they ride on.
     private func startOcclusionWatch() {
         let timer = Timer(timeInterval: 0.3, repeats: true) { [weak self] _ in self?.updateOcclusion() }
+        // Slack, so this scan can share a wake-up with whatever else the system is running. The
+        // interval the user sees stays 0.3 s.
+        timer.tolerance = 0.05
         RunLoop.main.add(timer, forMode: .common)
         occlusionTimer = timer
 

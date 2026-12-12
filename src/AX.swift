@@ -110,6 +110,70 @@ extension TaskWindow {
     /// Windows macOS reports as chrome rather than something the user can switch to.
     private static let skippedSubroles: Set<String> = ["AXSystemDialog", "AXPopup", "AXSheet"]
 
+    /// The running applications, kept between polls.
+    ///
+    /// Reading anything from an `NSRunningApplication` — `processIdentifier` included — is a
+    /// LaunchServices round trip the first time, and `runningApplications` hands back new objects
+    /// every call. Asking it once per tick therefore cost one round trip per application per tick.
+    /// The set only changes when an application launches or quits, and both post a notification,
+    /// so the objects are kept and re-read on those, with a slow safety net for anything missed.
+    private static var apps: [NSRunningApplication] = []
+    private static var appsFetchedAt = Date.distantPast
+    private static var appsAreStale = true
+    private static let appsLifetime: TimeInterval = 10
+
+    /// Called by whoever observes launches and terminations.
+    static func runningApplicationsChanged() {
+        appsAreStale = true
+    }
+
+    private static func icon(for app: NSRunningApplication, facts: inout AppFacts) -> NSImage? {
+        if let icon = facts.icon { return icon }
+        let icon = app.icon
+        facts.icon = icon
+        Self.facts[ObjectIdentifier(app)] = facts
+        return icon
+    }
+
+    private static func runningApplications() -> [NSRunningApplication] {
+        if appsAreStale || Date().timeIntervalSince(appsFetchedAt) > appsLifetime {
+            apps = NSWorkspace.shared.runningApplications
+            appsFetchedAt = Date()
+            appsAreStale = false
+            facts.removeAll()
+        }
+        return apps
+    }
+
+    /// What the bar needs from an application rather than from one of its windows. Reading any of
+    /// these is a LaunchServices round trip *every time*, and AppKit does not memoise it, so they
+    /// are read once per application object and kept. Keyed by the object because those objects
+    /// are held across polls; the one property that would identify them — `processIdentifier` —
+    /// is itself a round trip.
+    private struct AppFacts {
+        let pid: pid_t
+        let isRegular: Bool
+        let name: String?
+        /// Loaded the first time one of this application's windows appears, so an application
+        /// with nothing in the bar never keeps an icon alive.
+        var icon: NSImage?
+    }
+
+    private static var facts: [ObjectIdentifier: AppFacts] = [:]
+
+    private static func facts(for app: NSRunningApplication) -> AppFacts {
+        let key = ObjectIdentifier(app)
+        if let cached = facts[key] { return cached }
+        let fresh = AppFacts(
+            pid: app.processIdentifier,
+            isRegular: app.activationPolicy == .regular,
+            name: app.localizedName,
+            icon: nil
+        )
+        facts[key] = fresh
+        return fresh
+    }
+
     /// Read together, in one IPC round trip per window.
     private static let windowAttributes = [
         kAXRoleAttribute,
@@ -123,6 +187,8 @@ extension TaskWindow {
         let workspace = NSWorkspace.shared
         let frontmost = workspace.frontmostApplication
 
+        let running = runningApplications()
+
         var frontWindowID: UInt?
         if let frontmost {
             let appElement = AXUIElementCreateApplication(frontmost.processIdentifier)
@@ -132,8 +198,10 @@ extension TaskWindow {
         }
 
         var result: [TaskWindow] = []
-        for app in workspace.runningApplications where app.activationPolicy == .regular {
-            let appElement = AXUIElementCreateApplication(app.processIdentifier)
+        for app in running {
+            var facts = facts(for: app)
+            guard facts.isRegular else { continue }
+            let appElement = AXUIElementCreateApplication(facts.pid)
             guard let windows = AX.attr(appElement, kAXWindowsAttribute) as? [AXUIElement] else { continue }
 
             for window in windows {
@@ -157,9 +225,9 @@ extension TaskWindow {
                 result.append(TaskWindow(
                     id: id,
                     pid: app.processIdentifier,
-                    title: title.isEmpty ? app.localizedName ?? "Untitled" : title,
-                    appName: app.localizedName ?? "?",
-                    icon: app.icon,
+                    title: title.isEmpty ? facts.name ?? "Untitled" : title,
+                    appName: facts.name ?? "?",
+                    icon: icon(for: app, facts: &facts),
                     isMinimized: minimized,
                     isFrontmost: isFrontmost,
                     element: window

@@ -54,6 +54,7 @@ final class Caffeine: ObservableObject {
 
         if let seconds {
             let timer = Timer(timeInterval: seconds, repeats: false) { [weak self] _ in self?.stop() }
+            timer.tolerance = 1
             RunLoop.main.add(timer, forMode: .common)
             expiry = timer
         }
@@ -67,6 +68,8 @@ final class Caffeine: ObservableObject {
                 self.objectWillChange.send()
             }
         }
+        // The label counts minutes, so a second of slack costs nothing.
+        ticker.tolerance = 1
         RunLoop.main.add(ticker, forMode: .common)
         self.ticker = ticker
     }

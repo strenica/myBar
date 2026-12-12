@@ -11,6 +11,7 @@ final class BarModel: ObservableObject {
     private var stableOrder = StableOrder()
     private var timer: Timer?
     private var observers: [NSObjectProtocol] = []
+    private var pendingRefresh: DispatchWorkItem?
 
     init() {
         refresh()
@@ -18,6 +19,9 @@ final class BarModel: ObservableObject {
         // so a poll is the only complete trigger. Documented cost: one AX round trip per app
         // per tick.
         let timer = Timer(timeInterval: 0.7, repeats: true) { [weak self] _ in self?.refresh() }
+        // A tenth of a second of slack lets the system run this timer with another wake-up instead
+        // of on its own; the cadence the user sees is unchanged.
+        timer.tolerance = 0.1
         RunLoop.main.add(timer, forMode: .common)
         self.timer = timer
 
@@ -29,7 +33,13 @@ final class BarModel: ObservableObject {
             NSWorkspace.activeSpaceDidChangeNotification
         ] {
             observers.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
-                self?.refresh()
+                // The application set is what the poll reads through; only a launch or a
+                // termination can change it.
+                if name == NSWorkspace.didLaunchApplicationNotification
+                    || name == NSWorkspace.didTerminateApplicationNotification {
+                    TaskWindow.runningApplicationsChanged()
+                }
+                self?.scheduleRefresh()
             })
         }
     }
@@ -40,7 +50,19 @@ final class BarModel: ObservableObject {
         observers.forEach { center.removeObserver($0) }
     }
 
+    /// One notification burst — launching an app posts its launch, its activation and often a
+    /// Space change — would otherwise cost three full list passes. The pass lands a moment later
+    /// instead, which is still well inside a frame of what the poll would have shown.
+    private func scheduleRefresh() {
+        pendingRefresh?.cancel()
+        let work = DispatchWorkItem { [weak self] in self?.refresh() }
+        pendingRefresh = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1, execute: work)
+    }
+
     func refresh() {
+        pendingRefresh?.cancel()
+        pendingRefresh = nil
         guard !isPaused else { return }
         let nowTrusted = AX.trusted
         if nowTrusted != trusted { trusted = nowTrusted }
