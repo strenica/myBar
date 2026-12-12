@@ -34,6 +34,8 @@ final class Settings: ObservableObject {
         static let showTray = "showTray"
         static let trayIncludesFinder = "trayIncludesFinder"
         static let trayCollapsed = "trayCollapsed"
+        static let showThumbnails = "showThumbnails"
+        static let thumbnailDelay = "thumbnailDelay"
         static let quitWhenLastWindowCloses = "quitWhenLastWindowCloses"
         static let titleSize = "titleSize"
         static let minButtonWidth = "minButtonWidth"
@@ -78,6 +80,10 @@ final class Settings: ObservableObject {
             // than a menu that has to be opened to see whether anything is in it.
             Key.trayCollapsed: false,
             Key.quitWhenLastWindowCloses: false,
+            // Off until asked for: the picture needs Screen Recording, and a permission prompt on
+            // first launch for something the user did not ask to see is a bad trade.
+            Key.showThumbnails: false,
+            Key.thumbnailDelay: 0.6,
             Key.titleSize: 11.0,
             Key.minButtonWidth: 28.0,
             Key.highContrast: false,
@@ -143,6 +149,8 @@ final class Settings: ObservableObject {
         trayIncludesFinder = defaults.object(forKey: Key.trayIncludesFinder) as? Bool ?? false
         trayCollapsed = defaults.object(forKey: Key.trayCollapsed) as? Bool ?? false
         quitWhenLastWindowCloses = defaults.object(forKey: Key.quitWhenLastWindowCloses) as? Bool ?? false
+        showThumbnails = defaults.object(forKey: Key.showThumbnails) as? Bool ?? false
+        thumbnailDelay = defaults.object(forKey: Key.thumbnailDelay) as? Double ?? 0.6
         let title = defaults.object(forKey: Key.titleSize) as? Double
         titleSize = title ?? 11
         let minimum = defaults.object(forKey: Key.minButtonWidth) as? Double
@@ -185,6 +193,8 @@ final class Settings: ObservableObject {
         trayIncludesFinder = defaults.object(forKey: Key.trayIncludesFinder) as? Bool ?? false
         trayCollapsed = defaults.object(forKey: Key.trayCollapsed) as? Bool ?? false
         quitWhenLastWindowCloses = defaults.object(forKey: Key.quitWhenLastWindowCloses) as? Bool ?? false
+        showThumbnails = defaults.object(forKey: Key.showThumbnails) as? Bool ?? false
+        thumbnailDelay = defaults.object(forKey: Key.thumbnailDelay) as? Double ?? 0.6
         titleSize = defaults.object(forKey: Key.titleSize) as? Double ?? 11
         minButtonWidth = defaults.object(forKey: Key.minButtonWidth) as? Double ?? 28
         highContrast = defaults.object(forKey: Key.highContrast) as? Bool ?? false
@@ -311,6 +321,15 @@ final class Settings: ObservableObject {
         didSet { defaults.set(quitWhenLastWindowCloses, forKey: Key.quitWhenLastWindowCloses) }
     }
 
+    /// Whether resting the pointer on a button shows a preview of its window, and after how long.
+    @Published var showThumbnails: Bool {
+        didSet { defaults.set(showThumbnails, forKey: Key.showThumbnails) }
+    }
+
+    @Published var thumbnailDelay: Double {
+        didSet { defaults.set(thumbnailDelay, forKey: Key.thumbnailDelay) }
+    }
+
     /// How large window titles are drawn, and how wide an icon-only button is allowed to get.
     @Published var titleSize: Double {
         didSet { defaults.set(titleSize, forKey: Key.titleSize) }
@@ -359,6 +378,8 @@ final class Settings: ObservableObject {
         trayIncludesFinder = bool(Key.trayIncludesFinder, false)
         trayCollapsed = bool(Key.trayCollapsed, false)
         quitWhenLastWindowCloses = bool(Key.quitWhenLastWindowCloses, false)
+        showThumbnails = bool(Key.showThumbnails, false)
+        thumbnailDelay = number(Key.thumbnailDelay, 0.6)
         highContrast = bool(Key.highContrast, false)
         largeControls = bool(Key.largeControls, false)
         followSystemAccessibility = bool(Key.followSystemAccessibility, true)

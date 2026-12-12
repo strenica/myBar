@@ -328,6 +328,35 @@ check("Finder is left out unless it is asked for",
 check("the order the applications arrive in is kept",
       Tray.visible([quickTime, finderApp], covered: [], pinned: [], own: 5, includeFinder: true) == [2, 1])
 
+print("thumbnails")
+let thumbFrame = CGRect(x: 100, y: 200, width: 400, height: 300)
+func shot(_ id: UInt32, pid: pid_t = 7, frame: CGRect = thumbFrame,
+          title: String = "Doc") -> ThumbnailCandidate {
+    ThumbnailCandidate(id: id, pid: pid, frame: frame, title: title)
+}
+check("the window with the same frame and title is the one captured",
+      ThumbnailPick.pick(pid: 7, frame: thumbFrame, title: "Doc",
+                         among: [shot(1), shot(2, frame: thumbFrame.offsetBy(dx: 60, dy: 0))]) == 1)
+check("a window of another application in the same place is not",
+      ThumbnailPick.pick(pid: 7, frame: thumbFrame, title: "Doc",
+                         among: [shot(3, pid: 9)]) == nil)
+check("a title that changed while the pointer rested still finds the window by frame",
+      ThumbnailPick.pick(pid: 7, frame: thumbFrame, title: "",
+                         among: [shot(4, title: "Renamed")]) == 4)
+check("with the frame moved, a title unique within the application is the answer",
+      ThumbnailPick.pick(pid: 7, frame: thumbFrame, title: "Doc",
+                         among: [shot(5, frame: thumbFrame.offsetBy(dx: 80, dy: 40))]) == 5)
+check("two windows sharing a title and no matching frame is not an answer",
+      ThumbnailPick.pick(pid: 7, frame: thumbFrame, title: "Doc",
+                         among: [shot(6, frame: thumbFrame.offsetBy(dx: 80, dy: 0)),
+                                 shot(7, frame: thumbFrame.offsetBy(dx: 160, dy: 0))]) == nil)
+check("a palette-sized window is never captured",
+      ThumbnailPick.pick(pid: 7, frame: CGRect(x: 100, y: 200, width: 20, height: 20), title: "Doc",
+                         among: [shot(8, frame: CGRect(x: 100, y: 200, width: 20, height: 20))]) == nil)
+check("frames are compared with a few points of slack",
+      ThumbnailPick.pick(pid: 7, frame: thumbFrame, title: "Doc",
+                         among: [shot(9, frame: thumbFrame.offsetBy(dx: 2, dy: 1))]) == 9)
+
 print("quitting on the last window")
 check("an application that has just lost its last window is quit",
       LastWindow.quitTargets(closed: [2], noWindows: [2], onScreen: [], own: 5) == [2])

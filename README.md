@@ -26,6 +26,10 @@ highlighted and minimized ones dimmed.
   empty part of the bar to put it last. Nothing hangs in the air when you let go — the drag is drawn
   by the bar itself, not by macOS's drag session — and the order is remembered (`barOrder`), so
   buttons stay put when a window is focused, when an application quits and when the bar restarts.
+- **Rest the pointer on a button** and a card appears above the bar with that window's picture and
+  title (`showThumbnails`, off by default, after a delay you pick). The picture needs the **Screen
+  Recording** permission; until it is granted the card still names the window, so the switch does
+  something either way. Nothing is recorded — one frame is asked for while the pointer is still.
 - **A running application with no window** sits in a tray at the right end, left of the cup, icon
   only: close a window and its application stays reachable instead of being invisible until you press
   ⌘Tab. Click it to bring the application forward; right-click for Activate / Pin / Quit. Pinning from
@@ -221,6 +225,8 @@ screen of settings, so the table below says which page each one is on.
 | Appearance | Background opacity | 100 % | Below 100 % the windows behind the bar show through it. |
 | Appearance | Corner radius | 5 pt | How round a task button's corners are. |
 | Appearance | Spacing | 4 pt | The gap between buttons. |
+| Appearance | Show a preview while hovering a button | off | A card above the bar with the window's picture and title. The picture needs Screen Recording; without it the title alone is shown. |
+| Appearance | After | 0.6 s | How long the pointer rests before the card appears. |
 | Appearance | Focused button | accent | The colour the focused window's button is drawn in. Empty means the system accent colour; a pinned application keeps its own colour. |
 | Buttons | Keep window order fixed | on | Off, buttons follow window stacking, so the window you click jumps to the start. |
 | Buttons | Group windows by application | on | On, the windows of one application share a place and are dragged as one. Off, each window has its own button and can be dragged anywhere — that arrangement lasts until the windows close. |
@@ -279,13 +285,15 @@ then needs its permission re-granted after each build.
 ./scripts/test.sh
 ```
 
-119 cases over the rules that are decidable without a window server: the ordering rules (a focused
+126 cases over the rules that are decidable without a window server: the ordering rules (a focused
 window must not move, a new window is appended, a closed one leaves the others in place), the occlusion
 rule (what is drawn over the strip, and what counts as a fullscreen display), the cover mode (which of
 the two takes the bar away), the double-click rule (what counts as a title bar, what is left to the
 application, and the frame a zoom should produce), the tray (which applications belong in it: one with
 no window yes, one with a button no, a pinned one no, a background agent no, Finder only when asked),
-quitting on the last window (an application the bar watched lose its last window yes, one Accessibility
+the thumbnail matcher (same process and frame wins, another application in the same place does not,
+a renamed window is found by frame, two windows sharing a title are refused, a palette is never
+captured), quitting on the last window (an application the bar watched lose its last window yes, one Accessibility
 still lists a window for no, one the window server still draws a window for no even when Accessibility
 says otherwise, the bar never itself),
 and the bar's order (which windows an entry collects, that pinning does not move an entry, where a
@@ -337,7 +345,8 @@ aside. Either way the app keeps no code path that touches `com.apple.dock`.
   bar is not reproduced. The bar's own tray at the right end is a different thing: it lists running
   applications that have no window, not menu bar items.
 - The window manager cannot be hooked: no window rules, tiling or snapping.
-- Window thumbnails on hover need Screen Recording permission and are not implemented yet.
+- The hover picture needs Screen Recording. Without it the card shows only the title — that is the
+  whole degradation, not a failure state.
 - An arrangement made with grouping off lasts for the session: a window's place is keyed on the
   window, and a window that closes and reopens gets a new place at the end.
 - A window whose application reports no title is only listed while it is the frontmost window —
@@ -358,6 +367,8 @@ aside. Either way the app keeps no code path that touches `com.apple.dock`.
 | `src/Pins.swift` | Pin rules: pinning and unpinning, the pin colour |
 | `src/Settings.swift` | Persisted preferences |
 | `src/SettingsFile.swift` | Exporting the whole domain to a plist, and reading one back |
+| `src/Thumbnails.swift` | The hover card: the panel, the ScreenCaptureKit frame |
+| `src/ThumbnailPick.swift` | Which on-screen window belongs to the AX window under the pointer |
 | `src/SettingsView.swift` | The settings form |
 | `src/SettingsWindow.swift` | The settings window |
 | `scripts/install.sh` | One command: build, login item, Dock, start |

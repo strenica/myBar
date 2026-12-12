@@ -81,6 +81,9 @@ struct BarView: View {
         // slot off.
         .animation(drag.key != nil || reducedMotion ? nil : .easeOut(duration: 0.14),
                    value: model.items.map(\.id))
+        .onChange(of: drag.key) { key in
+            if key != nil { Thumbnails.shared.cancel() }
+        }
         .padding(.horizontal, 8)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .coordinateSpace(name: BarView.space)
@@ -348,7 +351,16 @@ private struct TaskButton: View {
             }
         }
         .contentShape(RoundedRectangle(cornerRadius: corner))
-        .onHover { hover.isOver = $0 }
+        .onHover { over in
+            hover.isOver = over
+            // The preview is worth nothing while a drag is in progress: the pointer is holding a
+            // button, not looking for a window.
+            if over, drag.key == nil {
+                Thumbnails.shared.hover(window, after: settings.thumbnailDelay)
+            } else {
+                Thumbnails.shared.leave()
+            }
+        }
         .overlay(MiddleClickView { window.close(); model.refresh() })
         .contextMenu {
             Button("Minimize") { window.minimize(); model.refresh() }

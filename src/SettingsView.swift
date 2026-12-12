@@ -158,6 +158,24 @@ struct SettingsView: View {
                 colourWell("Focused button", hex: $settings.accentColour, fallback: .controlAccentColor)
                 caption("Empty means the system's accent colour. A pinned application keeps its own colour, set on the Pins page.")
             }
+
+            Section("Thumbnails") {
+                Toggle("Show a preview while hovering a button", isOn: $settings.showThumbnails)
+                caption("A small picture of the window above the bar, after the pointer has rested on its button. The picture needs the Screen Recording permission; without it the preview still names the window, so the setting does something either way.")
+                if settings.showThumbnails {
+                    Picker("After", selection: $settings.thumbnailDelay) {
+                        Text("0.2 s").tag(0.2)
+                        Text("0.4 s").tag(0.4)
+                        Text("0.6 s").tag(0.6)
+                        Text("1 s").tag(1.0)
+                    }
+                    Button("Screen Recording settings…") {
+                        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture") {
+                            NSWorkspace.shared.open(url)
+                        }
+                    }
+                }
+            }
         }
         .formStyle(.grouped)
     }
