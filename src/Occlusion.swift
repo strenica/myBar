@@ -38,19 +38,22 @@ enum Occlusion {
     /// The window server measures y downwards from the top of the main display, so the
     /// conversion needs that display's height. It is picked by its zero origin rather than taken
     /// from `NSScreen.main`, which during a fullscreen Space is that Space's phantom screen.
-    static func candidateWindows() -> [CGRect] { appWindows(includeTransparent: false) }
-
-    /// Whether an application holds the top of the display: a native fullscreen Space, or a video
-    /// fullscreen. Transparent windows count, because a fullscreen Space leaves only that trace —
-    /// an invisible window (alpha 0, layer 26) across the menu bar's strip, where no window may sit
-    /// otherwise. A window that merely fills the work area stops below the strip.
-    static func takesTopStrip(display: CGRect) -> Bool {
-        appWindows(includeTransparent: true).contains { reachesTopOfDisplay($0, display: display) }
+    /// What the bar needs from the window server, in one look: the windows that could cover it, and
+    /// whether an application holds the top of the display. Each call is a round trip, and the check
+    /// runs on a timer, so both answers come out of the same list.
+    ///
+    /// A transparent window is not drawn, so it is left out of `windows`; but it still says where
+    /// an application thinks it is, so it counts for `fullscreen`. A fullscreen Space leaves only
+    /// that trace — an invisible window (alpha 0, layer 26) across the menu bar's strip, where no
+    /// window may otherwise sit. A window that just fills the work area stops below that strip.
+    static func snapshot(display: CGRect) -> (windows: [CGRect], fullscreen: Bool) {
+        let all = appWindowRects()
+        return (all.filter { $0.alpha > 0.01 }.map(\.rect),
+                all.contains { reachesTopOfDisplay($0.rect, display: display) })
     }
 
-    /// App windows in Cocoa coordinates. Transparent ones are excluded unless asked for: they are
-    /// not drawn, but they still say where an application thinks it is.
-    private static func appWindows(includeTransparent: Bool) -> [CGRect] {
+    /// App windows in Cocoa coordinates, with their opacity.
+    private static func appWindowRects() -> [(rect: CGRect, alpha: Double)] {
         guard let raw = CGWindowListCopyWindowInfo(
             [.optionOnScreenOnly, .excludeDesktopElements],
             kCGNullWindowID
@@ -59,7 +62,7 @@ enum Occlusion {
         let ownPID = ProcessInfo.processInfo.processIdentifier
         let reference = NSScreen.screens.first { $0.frame.origin == .zero } ?? NSScreen.screens.first
         let referenceMaxY = reference?.frame.maxY ?? 0
-        var result: [CGRect] = []
+        var result: [(rect: CGRect, alpha: Double)] = []
 
         for info in raw {
             // Up to the bar's own level: an application that goes fullscreen puts a window across
@@ -68,7 +71,6 @@ enum Occlusion {
             let layer = info[kCGWindowLayer as String] as? Int ?? -1
             let alpha = (info[kCGWindowAlpha as String] as? NSNumber)?.doubleValue ?? 1
             guard layer >= 0, layer <= highestApplicationLayer,
-                  includeTransparent || alpha > 0.01,
                   (info[kCGWindowOwnerPID as String] as? NSNumber)?.int32Value != ownPID,
                   let owner = info[kCGWindowOwnerName as String] as? String,
                   !systemOwners.contains(owner),
@@ -79,17 +81,11 @@ enum Occlusion {
                   let height = (bounds["Height"] as? NSNumber)?.doubleValue
             else { continue }
 
-            result.append(CGRect(x: x, y: referenceMaxY - y - height, width: width, height: height))
+            result.append((CGRect(x: x, y: referenceMaxY - y - height, width: width, height: height), alpha))
         }
         return result
     }
 
-    /// The rule itself, kept free of screens and window lists so it can be tested.
-    ///
-    /// A window whose bottom edge stops at the top of the strip leaves the bar alone — that is a
-    /// zoom on a display where the Dock still reserves the strip. Anything that reaches deeper
-    /// than `tolerance` into it takes the bar off the screen, whether or not the window is
-    /// technically fullscreen.
     /// Whether an application has taken the top of the display, which is what fullscreen looks like
     /// from outside: a video fullscreen is one window across the whole screen, and a native
     /// fullscreen Space puts a window across the menu bar's strip where no window may otherwise go.
@@ -120,9 +116,5 @@ enum Occlusion {
                 && window.minY < strip.maxY - tolerance
                 && window.maxY > strip.minY + tolerance
         }
-    }
-
-    static func occludes(_ strip: CGRect) -> Bool {
-        occludes(strip, windows: candidateWindows())
     }
 }

@@ -208,9 +208,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let screen = barScreen()
         let covered: Bool
         if let screen {
+            let look = Occlusion.snapshot(display: screen.frame)
             covered = Occlusion.takesBarAway(Geometry.shownFrame(on: screen),
-                                             windows: Occlusion.candidateWindows(),
-                                             fullscreen: Occlusion.takesTopStrip(display: screen.frame),
+                                             windows: look.windows,
+                                             fullscreen: look.fullscreen,
                                              mode: settings.cover)
         } else {
             covered = false
