@@ -69,7 +69,10 @@ private struct TaskButton: View {
     let window: TaskWindow
     @ObservedObject var model: BarModel
     @ObservedObject private var settings = Settings.shared
-    @State private var hovering = false
+    // `@StateObject` rather than `@State`: the Command Line Tools on this machine ship without the
+    // SwiftUI macro plugin, so `@State` fails to expand and nothing that imports SwiftUI compiles.
+    // A property wrapper does the same job here.
+    @StateObject private var hover = HoverState()
 
     var body: some View {
         HStack(spacing: 6) {
@@ -98,7 +101,7 @@ private struct TaskButton: View {
         .frame(height: CGFloat(settings.barHeight) - 4)
         .background(RoundedRectangle(cornerRadius: 5).fill(background))
         .contentShape(RoundedRectangle(cornerRadius: 5))
-        .onHover { hovering = $0 }
+        .onHover { hover.isOver = $0 }
         .onTapGesture {
             window.focus()
             model.refresh()
@@ -118,8 +121,14 @@ private struct TaskButton: View {
 
     private var background: Color {
         if window.isFrontmost { return Color.accentColor.opacity(0.35) }
-        return Color.primary.opacity(hovering ? 0.16 : 0.07)
+        return Color.primary.opacity(hover.isOver ? 0.16 : 0.07)
     }
+}
+
+/// Whether the pointer is over a task button. See the note on `hover` above for why this is an
+/// object rather than `@State`.
+private final class HoverState: ObservableObject {
+    @Published var isOver = false
 }
 
 /// SwiftUI has no middle-click, and the middle button is reserved for closing a window. This view claims
