@@ -120,22 +120,24 @@ them go away.
 ## Settings
 
 Click the gear at the right end of the bar, or right-click the bar and choose **Settings…**.
-Changes apply as you make them.
+Changes apply as you make them. The window is a list of pages down the left — **Bar**, **Buttons**,
+**Pins**, **Sleep**, **About** — and each page holds one screen of settings, so the table below says
+which page each one is on.
 
-| Setting | Default | Effect |
-| --- | --- | --- |
-| Auto-hide | off | Slides the bar off the bottom edge, leaving one pixel as a hot edge to summon it. |
-| Double-click stops at the bar | on | Takes the title-bar double-click before the window zooms, and gives the window the frame a zoom would have if the screen ended at the bar. Only the double-click: the green button and edge-drag tiling still run to the screen edge, where the bar steps aside. Needs Accessibility, which the bar already needs. |
-| When a window covers the bar | Stay on top | **Stay on top** draws the bar over whatever slides onto it — a window dragged down, a green-button zoom, an edge-tiled window. **Step aside** takes the bar off the screen instead and brings it back when the strip is clear. Either way something that fills the whole display still takes it away: a full-screen Space, or a browser's video fullscreen. Read from the window server three times a second. |
-| Background opacity | 100 % | Below 100 % the windows behind the bar show through it. |
-| Height | 40 pt | Bar height. |
-| Keep window order fixed | on | Off, buttons follow window stacking, so the window you click jumps to the start. |
-| Show window titles | on | Off, buttons are icon-only and shrink to the icon. |
-| Icon size | 16 pt | Window icons, 12–24 pt. Buttons widen with them; they never outgrow the bar. |
-| Maximum width | 190 pt | Upper bound for a button; longer titles truncate in the middle. |
-| Group windows by application | on | On, the windows of one application share a place and are dragged as one. Off, each window has its own button and can be dragged anywhere — that arrangement lasts until the windows close, since a window's identity does not outlive the window. |
-| Pinned colour | blue | The colour a pinned application is drawn in, picked with a colour wheel. The list under it shows what is pinned, with a Remove button. |
-| Keep the display awake too | on | While the cup is on, the screen stays on. Off, the Mac stays awake but the display still sleeps on its own timer. |
+| Page | Setting | Default | Effect |
+| --- | --- | --- | --- |
+| Bar | Auto-hide | off | Slides the bar off the bottom edge, leaving one pixel as a hot edge to summon it. |
+| Bar | Double-click stops at the bar | on | Takes the title-bar double-click before the window zooms, and gives the window the frame a zoom would have if the screen ended at the bar. Only the double-click: the green button and edge-drag tiling still run to the screen edge, where the bar steps aside. Needs Accessibility, which the bar already needs. |
+| Bar | When a window covers the bar | Stay on top | **Stay on top** draws the bar over whatever slides onto it — a window dragged down, a green-button zoom, an edge-tiled window. **Step aside** takes the bar off the screen instead and brings it back when the strip is clear. Either way something that fills the whole display still takes it away: a full-screen Space, or a browser's video fullscreen. Read from the window server three times a second. |
+| Bar | Background opacity | 100 % | Below 100 % the windows behind the bar show through it. |
+| Bar | Height | 40 pt | Bar height. |
+| Buttons | Keep window order fixed | on | Off, buttons follow window stacking, so the window you click jumps to the start. |
+| Buttons | Show window titles | on | Off, buttons are icon-only and shrink to the icon. |
+| Buttons | Icon size | 16 pt | Window icons, 12–24 pt. Buttons widen with them; they never outgrow the bar. |
+| Buttons | Maximum width | 190 pt | Upper bound for a button; longer titles truncate in the middle. |
+| Buttons | Group windows by application | on | On, the windows of one application share a place and are dragged as one. Off, each window has its own button and can be dragged anywhere — that arrangement lasts until the windows close, since a window's identity does not outlive the window. |
+| Pins | Pinned colour | blue | The colour a pinned application is drawn in, picked with a colour wheel. The list under it shows what is pinned, with a Remove button. |
+| Sleep | Keep the display awake too | on | While the cup is on, the screen stays on. Off, the Mac stays awake but the display still sleeps on its own timer. |
 
 Settings persist in the app's defaults domain:
 
