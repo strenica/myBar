@@ -1,3 +1,4 @@
+import AppKit
 import ApplicationServices
 import Foundation
 
@@ -5,10 +6,11 @@ import Foundation
 // reports an app's windows front-to-back, so the window you focus arrives first. Feeding that
 // straight to the bar made buttons jump around. Run with scripts/test.sh.
 
-func window(_ id: UInt, _ pid: pid_t) -> TaskWindow {
+func window(_ id: UInt, _ pid: pid_t, _ bundle: String? = nil) -> TaskWindow {
     TaskWindow(
         id: id,
         pid: pid,
+        bundleID: bundle,
         title: "window \(id)",
         appName: "app \(pid)",
         icon: nil,
@@ -184,6 +186,48 @@ check("even with a stale saved frame, a window the application zoomed is left al
       Zoom.decide(current: osZoom, target: target, hasSaved: true) == .pass)
 check("an OS zoom that reaches the bottom edge is not this frame",
       !Zoom.isMaximized(CGRect(x: 0, y: 0, width: 1470, height: 923), target: target))
+
+print("pins")
+let textEdit = "com.example.textedit"
+let finder = "com.example.finder"
+
+let split = Pins.split(
+    [window(1, 10, textEdit), window(2, 20, finder), window(3, 10, textEdit)],
+    pinned: [textEdit]
+)
+check("a pinned app's windows are grouped under its bundle id, in the bar's order",
+      split.pinned[textEdit]?.map(\.id) == [1, 3])
+check("the windows left over keep the order the bar keeps", split.loose.map(\.id) == [2])
+check("a window whose app is not pinned never lands in a pin",
+      Pins.split([window(1, 10, finder), window(2, 20)], pinned: [textEdit]).loose.map(\.id) == [1, 2])
+check("a window with no bundle id cannot be pinned, whatever the list says",
+      Pins.split([window(1, 10)], pinned: [""]).loose.map(\.id) == [1])
+
+let three = ["a", "b", "c"]
+check("dragging a pin forward gives it the place it was dropped on",
+      Pins.moved(three, moving: "a", before: "c") == ["b", "a", "c"])
+check("dragging a pin backward gives it the place it was dropped on",
+      Pins.moved(three, moving: "c", before: "a") == ["c", "a", "b"])
+check("a pin dropped onto its own neighbour stays where it is",
+      Pins.moved(three, moving: "a", before: "b") == three)
+check("the last pin dropped on the neighbour in front of it stays too",
+      Pins.moved(three, moving: "b", before: "c") == three)
+check("a pin dropped onto itself changes nothing",
+      Pins.moved(three, moving: "b", before: "b") == three)
+check("a pin that has gone since the drag started changes nothing",
+      Pins.moved(three, moving: "z", before: "b") == three)
+
+check("the colour the wheel picked comes back exactly as it was",
+      PinColour.hex(PinColour.nsColour("#4C8DFF")) == "#4C8DFF"
+      && PinColour.hex(NSColor(srgbRed: 1, green: 0, blue: 0, alpha: 1)) == "#FF0000")
+check("a colour written without the hash still reads",
+      PinColour.hex(PinColour.nsColour("00FF00")) == "#00FF00")
+check("a colour the defaults cannot use falls back instead of drawing nothing",
+      PinColour.hex(PinColour.nsColour("nonsense")) == PinColour.fallback
+      && PinColour.hex(PinColour.nsColour("#F00")) == PinColour.fallback)
+
+check("pinning an app puts it at the right end", Pins.toggled(["a"], "b") == ["a", "b"])
+check("pinning an app that is pinned already unpins it", Pins.toggled(["a", "b"], "a") == ["b"])
 
 if failures == 0 {
     print("all tests passed")

@@ -1,9 +1,18 @@
+import AppKit
 import SwiftUI
 
 struct SettingsView: View {
     @ObservedObject private var settings = Settings.shared
 
     private static let heights: [Double] = [32, 36, 40, 44, 48, 56]
+
+    /// What a pinned bundle is called, for the list in settings.
+    private static func name(for bundle: String) -> String {
+        guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundle) else {
+            return bundle
+        }
+        return FileManager.default.displayName(atPath: url.path)
+    }
 
     var body: some View {
         Form {
@@ -54,6 +63,29 @@ struct SettingsView: View {
                         .monospacedDigit()
                         .foregroundStyle(.secondary)
                         .frame(width: 44, alignment: .trailing)
+                }
+            }
+
+            Section("Pins") {
+                ColorPicker("Pinned colour", selection: Binding(
+                    get: { Color(nsColor: PinColour.nsColour(settings.pinColour)) },
+                    set: { settings.pinColour = PinColour.hex(NSColor($0)) }
+                ))
+                caption("A pinned application keeps a place in the bar, whether or not it is running. While it has windows they are drawn in this colour, in its place; with none, it is the icon alone and clicking it starts the application. Right-click a task button to pin or unpin it, and drag one pin onto another to swap their places.")
+                if settings.pinnedApps.isEmpty {
+                    Text("Nothing pinned yet.")
+                        .foregroundStyle(.secondary)
+                } else {
+                    ForEach(settings.pinnedApps, id: \.self) { bundle in
+                        HStack {
+                            Text(Self.name(for: bundle))
+                            Spacer()
+                            Button("Remove") {
+                                settings.pinnedApps.removeAll { $0 == bundle }
+                            }
+                            .controlSize(.small)
+                        }
+                    }
                 }
             }
 

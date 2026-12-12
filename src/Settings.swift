@@ -20,6 +20,8 @@ final class Settings: ObservableObject {
         // migrate, then removed — two ways to say the same thing is how settings drift apart.
         static let legacyStepAside = "hideInFullscreen"
         static let doubleClickZoom = "doubleClickZoom"
+        static let pinnedApps = "pinnedApps"
+        static let pinColour = "pinColour"
     }
 
     private let defaults: UserDefaults
@@ -52,6 +54,8 @@ final class Settings: ObservableObject {
             // On by default: "keep the Mac awake" that lets the screen go black is not what anyone
             // presses the cup for. The setting stays for anyone who wants the display to sleep.
             Key.keepDisplayAwake: true,
+            Key.pinnedApps: [String](),
+            Key.pinColour: PinColour.fallback,
             Key.iconSize: 16.0,
             // Draw over a window that slides onto the bar, rather than disappearing under it.
             // A fullscreen Space and a video fullscreen still take the bar away.
@@ -70,6 +74,8 @@ final class Settings: ObservableObject {
         cover = CoverMode(rawValue: defaults.string(forKey: Key.cover) ?? "") ?? .stayOnTop
         barOpacity = defaults.double(forKey: Key.barOpacity)
         doubleClickZoom = defaults.bool(forKey: Key.doubleClickZoom)
+        pinnedApps = defaults.stringArray(forKey: Key.pinnedApps) ?? []
+        pinColour = defaults.string(forKey: Key.pinColour) ?? PinColour.fallback
     }
 
     @Published var autoHide: Bool {
@@ -113,6 +119,17 @@ final class Settings: ObservableObject {
     /// screen edge, where the bar steps aside.
     @Published var doubleClickZoom: Bool {
         didSet { defaults.set(doubleClickZoom, forKey: Key.doubleClickZoom) }
+    }
+
+    /// Bundle identifiers of the applications that keep a place in the bar, left to right, whether
+    /// or not they are running.
+    @Published var pinnedApps: [String] {
+        didSet { defaults.set(pinnedApps, forKey: Key.pinnedApps) }
+    }
+
+    /// The colour a pinned application's button is drawn in, as `#RRGGBB`.
+    @Published var pinColour: String {
+        didSet { defaults.set(pinColour, forKey: Key.pinColour) }
     }
 
     /// Also hold off display sleep while the wake state is on (`caffeinate -d` as well as `-i`).

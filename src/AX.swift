@@ -122,6 +122,8 @@ enum AX {
 struct TaskWindow: Identifiable {
     let id: UInt
     let pid: pid_t
+    /// The application's bundle identifier, which is what a pin is stored as.
+    let bundleID: String?
     let title: String
     let appName: String
     let icon: NSImage?
@@ -178,6 +180,8 @@ extension TaskWindow {
         let pid: pid_t
         let isRegular: Bool
         let name: String?
+        /// What a pin is keyed on: a bundle identifier outlives the process, a pid does not.
+        let bundleID: String?
         /// Loaded the first time one of this application's windows appears, so an application
         /// with nothing in the bar never keeps an icon alive.
         var icon: NSImage?
@@ -192,6 +196,7 @@ extension TaskWindow {
             pid: app.processIdentifier,
             isRegular: app.activationPolicy == .regular,
             name: app.localizedName,
+            bundleID: app.bundleIdentifier,
             icon: nil
         )
         facts[key] = fresh
@@ -249,6 +254,7 @@ extension TaskWindow {
                 result.append(TaskWindow(
                     id: id,
                     pid: app.processIdentifier,
+                    bundleID: facts.bundleID,
                     title: title.isEmpty ? facts.name ?? "Untitled" : title,
                     appName: facts.name ?? "?",
                     icon: icon(for: app, facts: &facts),

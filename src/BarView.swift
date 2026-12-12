@@ -8,10 +8,21 @@ struct BarView: View {
     var body: some View {
         HStack(spacing: 4) {
             if model.trusted {
-                ForEach(model.windows) { window in
-                    TaskButton(window: window, model: model)
+                ForEach(model.pinned) { app in
+                    if app.isRunning {
+                        // A pinned application that is running stays exactly as it was, one button
+                        // per window, in the pin colour; its windows keep the pin's place.
+                        ForEach(app.windows) { window in
+                            TaskButton(window: window, model: model, pin: app.id, tint: pinColour)
+                        }
+                    } else {
+                        PinnedIconButton(app: app, model: model)
+                    }
                 }
-                if model.windows.isEmpty {
+                ForEach(model.windows) { window in
+                    TaskButton(window: window, model: model, pin: nil, tint: nil)
+                }
+                if model.windows.isEmpty && model.pinned.isEmpty {
                     Text("no windows")
                         .font(.system(size: 11))
                         .foregroundStyle(.tertiary)
@@ -63,11 +74,89 @@ struct BarView: View {
             Rectangle().fill(.separator).frame(height: 1)
         }
     }
+
+    /// The colour a pin is drawn in, picked in the settings window.
+    private var pinColour: Color {
+        Color(nsColor: PinColour.nsColour(settings.pinColour))
+    }
+}
+
+/// A pinned application with no windows: the icon alone, and a click starts it.
+private struct PinnedIconButton: View {
+    let app: PinnedApp
+    @ObservedObject var model: BarModel
+    @ObservedObject private var settings = Settings.shared
+    @StateObject private var hover = HoverState()
+
+    var body: some View {
+        Group {
+            if let icon = app.icon {
+                Image(nsImage: icon)
+                    .resizable()
+                    .interpolation(.high)
+                    .frame(width: iconSide, height: iconSide)
+            } else {
+                Image(systemName: "app.dashed")
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .padding(.horizontal, 6)
+        .frame(width: iconSide + 12)
+        .frame(height: CGFloat(settings.barHeight) - 4)
+        .background(RoundedRectangle(cornerRadius: 5).fill(tint))
+        .contentShape(RoundedRectangle(cornerRadius: 5))
+        .onHover { hover.isOver = $0 }
+        .onTapGesture { model.open(app) }
+        .onDrag {
+            model.draggingPin = app.id
+            return NSItemProvider(object: app.id as NSString)
+        }
+        .onDrop(of: [.text], delegate: PinDrop(target: app.id, model: model))
+        .contextMenu {
+            Button("Open \(app.name)") { model.open(app) }
+            Divider()
+            Button("Unpin") { model.unpin(app) }
+        }
+        .help("\(app.name) — pinned")
+    }
+
+    private var iconSide: CGFloat {
+        min(CGFloat(settings.iconSize), CGFloat(settings.barHeight) - 12)
+    }
+
+    private var tint: Color {
+        let colour = Color(nsColor: PinColour.nsColour(settings.pinColour))
+        return colour.opacity(hover.isOver ? 0.5 : 0.35)
+    }
+}
+
+/// Drops one pin on another: the dragged pin takes the target's place.
+private struct PinDrop: DropDelegate {
+    let target: String?
+    let model: BarModel
+
+    func validateDrop(info: DropInfo) -> Bool {
+        model.draggingPin != nil
+    }
+
+    func dropEntered(info: DropInfo) {
+        guard let target, let dragging = model.draggingPin else { return }
+        model.movePin(dragging, before: target)
+    }
+
+    func performDrop(info: DropInfo) -> Bool {
+        model.draggingPin = nil
+        return true
+    }
 }
 
 private struct TaskButton: View {
     let window: TaskWindow
     @ObservedObject var model: BarModel
+    /// The pin this window belongs to, when its application is pinned.
+    let pin: String?
+    let tint: Color?
     @ObservedObject private var settings = Settings.shared
     // `@StateObject` rather than `@State`: the Command Line Tools on this machine ship without the
     // SwiftUI macro plugin, so `@State` fails to expand and nothing that imports SwiftUI compiles.
@@ -107,9 +196,23 @@ private struct TaskButton: View {
             model.refresh()
         }
         .overlay(MiddleClickView { window.close(); model.refresh() })
+        .onDrag {
+            guard let pin else { return NSItemProvider() }
+            model.draggingPin = pin
+            return NSItemProvider(object: pin as NSString)
+        }
+        .onDrop(of: [.text], delegate: PinDrop(target: pin, model: model))
         .contextMenu {
             Button("Minimize") { window.minimize(); model.refresh() }
             Button("Close") { window.close(); model.refresh() }
+            if let bundle = window.bundleID {
+                Divider()
+                if settings.pinnedApps.contains(bundle) {
+                    Button("Unpin \(window.appName)") { model.togglePin(for: window) }
+                } else {
+                    Button("Pin \(window.appName)") { model.togglePin(for: window) }
+                }
+            }
         }
         .help("\(window.appName) — \(window.title)")
     }
@@ -120,6 +223,7 @@ private struct TaskButton: View {
     }
 
     private var background: Color {
+        if let tint { return tint.opacity(window.isFrontmost ? 0.55 : 0.35) }
         if window.isFrontmost { return Color.accentColor.opacity(0.35) }
         return Color.primary.opacity(hover.isOver ? 0.16 : 0.07)
     }
