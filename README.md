@@ -210,6 +210,8 @@ aside. Either way the app keeps no code path that touches `com.apple.dock`.
 - Other applications' menu bar items cannot be read or re-hosted, so there is no system tray.
 - The window manager cannot be hooked: no window rules, tiling or snapping.
 - Window thumbnails on hover need Screen Recording permission and are not implemented yet.
+- Only pins can be dragged into a new order. A button for an unpinned window keeps the place it got
+  when it first appeared.
 
 ## Source map
 
