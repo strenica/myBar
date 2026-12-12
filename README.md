@@ -43,6 +43,11 @@ highlighted and minimized ones dimmed.
 open ./myBar.app
 ```
 
+Quit the running bar before `./build.sh`: macOS kills a running process whose bundle
+changes under it (the crash log says `SIGKILL (Code Signature Invalid)`), and the screen is
+left without a bar until the next start. With the login agent installed it comes back on its
+own within a second or two; without it, `open ./myBar.app`.
+
 On first launch the bar shows a permission row: click **Open Settings**, then switch myBar on
 under Privacy & Security → Accessibility. Without the grant the bar has nothing to list.
 
