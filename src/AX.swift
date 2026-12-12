@@ -40,6 +40,58 @@ enum AX {
     static func setBool(_ element: AXUIElement, _ name: String, _ value: Bool) {
         AXUIElementSetAttributeValue(element, name as CFString, value ? kCFBooleanTrue : kCFBooleanFalse)
     }
+
+    /// A window's rectangle in Accessibility coordinates, which put the origin at the top left of
+    /// the main display — the same space `CGEvent.location` reports.
+    static func frame(of window: AXUIElement) -> CGRect? {
+        guard let rawP = attr(window, kAXPositionAttribute),
+              let rawS = attr(window, kAXSizeAttribute) else { return nil }
+        var origin = CGPoint.zero
+        var size = CGSize.zero
+        AXValueGetValue(unsafeBitCast(rawP, to: AXValue.self), .cgPoint, &origin)
+        AXValueGetValue(unsafeBitCast(rawS, to: AXValue.self), .cgSize, &size)
+        return CGRect(origin: origin, size: size)
+    }
+
+    /// Moves, then resizes: an application that clamps its window to the old frame ignores a size
+    /// the position has not made room for yet.
+    static func setFrame(_ rect: CGRect, of window: AXUIElement) {
+        var origin = rect.origin
+        var size = rect.size
+        if let value = AXValueCreate(.cgPoint, &origin) {
+            AXUIElementSetAttributeValue(window, kAXPositionAttribute as CFString, value)
+        }
+        if let value = AXValueCreate(.cgSize, &size) {
+            AXUIElementSetAttributeValue(window, kAXSizeAttribute as CFString, value)
+        }
+    }
+
+    /// The element under a point, the roles between it and its window, and that window.
+    ///
+    /// `AXUIElementCopyElementAtPosition` is a round trip to whichever application owns the point,
+    /// so the timeout keeps a hung app from stalling the caller — here, the event tap.
+    static func hitTest(at point: CGPoint) -> (hit: ZoomHit, window: AXUIElement)? {
+        let system = AXUIElementCreateSystemWide()
+        AXUIElementSetMessagingTimeout(system, 0.2)
+        var under: AXUIElement?
+        guard AXUIElementCopyElementAtPosition(system, Float(point.x), Float(point.y), &under) == .success,
+              var element = under else { return nil }
+
+        let hitRole = string(element, kAXRoleAttribute) ?? ""
+        var ancestors: [String] = []
+        for _ in 0..<12 {
+            let role = string(element, kAXRoleAttribute) ?? ""
+            if role == kAXWindowRole as String {
+                guard let frame = frame(of: element) else { return nil }
+                let hit = ZoomHit(role: hitRole, ancestors: ancestors, point: point, window: frame)
+                return (hit, element)
+            }
+            ancestors.append(role)
+            guard let raw = attr(element, kAXParentAttribute) else { return nil }
+            element = unsafeBitCast(raw, to: AXUIElement.self)
+        }
+        return nil
+    }
 }
 
 /// One button in the bar: one window, not one app.

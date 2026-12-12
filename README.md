@@ -18,7 +18,7 @@ highlighted and minimized ones dimmed.
   20, 30 or 60 minutes, or until you turn it off. The minutes left show beside it.
 - Visible all the time by default; auto-hide is optional.
 - A window zoomed with a title-bar double-click stops at the bar instead of running under it
-  (see [The real Dock](#the-real-dock)).
+  (see [Maximized windows and the bar](#maximized-windows-and-the-bar)).
 - Steps aside while a window fills the screen — a film, a browser tab gone full screen — and
   comes back when you leave.
 - No Dock icon, no menu bar. Right-click the empty part of the bar for settings and Quit.
@@ -42,33 +42,14 @@ under Privacy & Security → Accessibility. Without the grant the bar has nothin
 
 ## The real Dock
 
-macOS reserves screen space for the Dock and the menu bar and for nothing else, and a window lays
-itself out against that reserved frame. So the only way a zoom can be made to stop at the bar's top
-edge is to have a Dock of the bar's height underneath it — that is what the bar uses:
-
-```bash
-./scripts/small-dock.sh
-```
-
-It reads the bar's height, sets the Dock's tiles so macOS reserves the same strip, and restarts the
-Dock once. Measured on a 40 pt bar: the reservation becomes 40 pt (`visibleFrame` `0,40 1470x883`),
-so a zoom stops on the bar's top edge. The bar is drawn opaque, so the Dock sitting there is invisible
-behind it.
-
-Make the setting once and leave it alone. The Dock only re-reads its preferences when it restarts, and
-a strip that is taken and then told to hide can stay reserved with no window able to use it, which
-takes a logout or a toggle in System Settings to clear. That is why neither the app nor the script
-toggles the Dock per window or per full-screen transition.
-
-If you would rather have no Dock on the screen at all — at the cost of zoomed windows running to the
-bottom edge, where the bar then stands down instead of staying:
+The Dock draws in the same strip as the bar, so take it off the screen:
 
 ```bash
 ./scripts/hide-dock.sh
 ```
 
 It turns on auto-hide with a reveal delay long enough that touching the bottom edge never brings the
-Dock back, then restarts the Dock once. Both scripts save the settings they found to
+Dock back, then restarts the Dock once. The settings it found are saved to
 `~/Library/Application Support/myBar/dock-backup.sh` on the first run, and
 
 ```bash
@@ -77,9 +58,27 @@ Dock back, then restarts the Dock once. Both scripts save the settings they foun
 
 puts them back and restarts the Dock again. No saved copy means the macOS defaults: visible, 64 pt
 tiles, no delay. myBar itself never reads or writes `com.apple.dock` — only these scripts do, and only
-when you run them. The Dock has to stay at the bottom edge and on the display the bar is on: that is
-the only place macOS reserves, and Cmd+Tab, Mission Control, Spaces and the minimize target stay with
-Dock.app no matter what.
+when you run them. Cmd+Tab, Mission Control, Spaces and the minimize target stay with Dock.app either
+way.
+
+macOS reserves screen space for the Dock and the menu bar and for nothing else, and no third-party app
+can add to that. The bar does not need the reservation: it takes the title-bar double-click itself and
+gives the window the frame a zoom would have if the screen ended at the bar. See
+[Maximized windows and the bar](#maximized-windows-and-the-bar).
+
+### If you want to keep the Dock
+
+```bash
+./scripts/small-dock.sh
+```
+
+shrinks the Dock to the bar's height, so macOS reserves exactly that strip and every zoom stops there
+by itself. Measured on a 40 pt bar: the reservation becomes 40 pt (`visibleFrame` `0,40 1470x883`). The
+bar is drawn opaque, so the Dock is invisible behind it — but it still tracks the pointer itself, which
+is how pointing at the bottom edge reveals an auto-hidden Dock over any window. Hovering the bar
+therefore shows the name labels of the icons hidden behind it, drawn as layers inside the Dock's own
+window and impossible to turn off (there is no preference for them). Hiding the Dock is what makes
+them go away.
 
 ## Settings
 
@@ -89,6 +88,7 @@ Changes apply as you make them.
 | Setting | Default | Effect |
 | --- | --- | --- |
 | Auto-hide | off | Slides the bar off the bottom edge, leaving one pixel as a hot edge to summon it. |
+| Double-click stops at the bar | on | Takes the title-bar double-click before the window zooms, and gives the window the frame a zoom would have if the screen ended at the bar. Only the double-click: the green button and edge-drag tiling still run to the screen edge, where the bar steps aside. Needs Accessibility, which the bar already needs. |
 | Step aside when covered | on | Stands down while any window is drawn over the bar's strip — a film, a full-screen browser tab, a window zoomed to the bottom edge on a display where nothing is reserved — and returns when the strip is clear. Nothing else is touched: the Dock keeps its own settings. Browsers resize their window instead of switching Space, so this is read from the window server three times a second. |
 | Height | 40 pt | Bar height. |
 | Keep window order fixed | on | Off, buttons follow window stacking, so the window you click jumps to the start. |
@@ -130,36 +130,35 @@ then needs its permission re-granted after each build.
 ./scripts/test.sh
 ```
 
-Covers the ordering rules — a focused window must not move, a new window is appended, a closed one
-leaves the others in place — and the rule that takes the bar off the screen: anything drawn over its
-strip wins, while a window that stops at the strip's top edge does not.
+39 cases over the three rules that are decidable without a window server: the ordering rules (a
+focused window must not move, a new window is appended, a closed one leaves the others in place), the
+occlusion rule (anything drawn over the strip takes the bar off the screen, while a window that stops
+at the strip's top edge does not), and the double-click rule (what counts as a title bar, what is left
+to the application, and the frame a zoom should produce).
 
 ## Maximized windows and the bar
 
-A window zoomed with a title-bar double-click lays itself out against the frame macOS reserves for
-the Dock and the menu bar, and no third-party app can add to that frame. So the bar does not push
-windows around: it lives inside a strip of the Dock's making (`scripts/small-dock.sh`), and a zoom
-stops on its top edge.
+A window zoomed with a title-bar double-click lays itself out against the frame macOS reserves for the
+Dock and the menu bar, and no third-party app can add to that frame. Rewriting the window afterwards
+does not work either: a window that has already zoomed refuses the new size — measured on Chromium,
+which accepted the write and stayed 923 pt tall through three seconds of polling — while a window that
+never zoomed takes it.
 
-Measured on macOS 26 with a 40 pt bar: the reservation is 40 pt (`visibleFrame` `0,40 1470x883`), and
-a real title-bar double-click on a Terminal window landed it at `0,33 1469x874` — bottom edge at
-y=49, above the strip, with the bar still on screen.
+So myBar takes the double-click before the application sees it. An event tap looks for a double-click
+in the top 40 pt of a window; if it is not on a control, a tab or in a web page, the click is swallowed
+and the window gets the frame a zoom would have if the screen ended at the bar. Measured on macOS 26:
+a Finder window at `275,155 920x436` went to `0,33 1470x883` — bottom edge exactly on the bar's top
+edge — and the second double-click put it back at `275,155 920x436`.
 
-Resizing the window out of the bar afterwards does not work, and was measured: a window that is
-already zoomed refuses the new size (Helium/Chromium accepted the write and stayed 923 pt tall
-through every sample for three seconds), while a plain resize of the same window holds. Browsing
-code that tries again is wasted effort.
+Two deliberate limits. Only the double-click is taken: the green button and edge-drag tiling still run
+to the screen edge, and a window the application zoomed itself is left alone — its own double-click
+toggles it back, and a window that has zoomed refuses to be resized anyway. Those windows cover the
+strip until they are toggled back, and the bar stands down while they do (**Step aside when covered**),
+as it does for a fullscreen Space and a browser's video fullscreen, which are a window resize with no
+Space of its own.
 
-Where nothing is reserved — a second display, or the Dock hidden with `scripts/hide-dock.sh` — the
-same zoom runs to the bottom edge, and the bar stands down instead of staying, which is the
-**Step aside when covered** setting. A fullscreen Space and a browser's video fullscreen (a window
-resize with no Space of its own) always behave that way, reservation or not.
-
-Earlier versions had the app itself borrow the Dock's strip, restarting the Dock to claim it and to
-give it back. That is the part that is not survivable: a strip that is taken and then told to hide
-stays reserved, twice leaving a dead strip no window could use and the bar parked at `x = -1319`.
-So the app still keeps no code path that touches `com.apple.dock`; the strip is set once by a script,
-which never toggles it per window or per full-screen transition.
+Turn the tap off with **Double-click stops at the bar**; myBar then zooms like macOS does and stands
+aside. Either way the app keeps no code path that touches `com.apple.dock`.
 
 ## Known limits
 

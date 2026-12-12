@@ -17,6 +17,7 @@ final class Settings: ObservableObject {
         // Historic key name: renamed in the UI when the rule widened from "fullscreen" to
         // "anything drawn over the strip". Kept so a stored preference survives the change.
         static let stepAside = "hideInFullscreen"
+        static let doubleClickZoom = "doubleClickZoom"
     }
 
     private let defaults: UserDefaults
@@ -40,7 +41,9 @@ final class Settings: ObservableObject {
             Key.keepDisplayAwake: false,
             Key.iconSize: 16.0,
             // On by default: a bar over a fullscreen film is the complaint that produced it.
-            Key.stepAside: true
+            Key.stepAside: true,
+            // Also on by default: without it a title-bar double-click zooms a window over the bar.
+            Key.doubleClickZoom: true
         ])
         autoHide = defaults.bool(forKey: Key.autoHide)
         keepOrder = defaults.bool(forKey: Key.keepOrder)
@@ -50,6 +53,7 @@ final class Settings: ObservableObject {
         keepDisplayAwake = defaults.bool(forKey: Key.keepDisplayAwake)
         iconSize = defaults.double(forKey: Key.iconSize)
         stepAside = defaults.bool(forKey: Key.stepAside)
+        doubleClickZoom = defaults.bool(forKey: Key.doubleClickZoom)
     }
 
     @Published var autoHide: Bool {
@@ -83,6 +87,13 @@ final class Settings: ObservableObject {
     /// film, a fullscreen Space, or a window zoomed to the bottom edge.
     @Published var stepAside: Bool {
         didSet { defaults.set(stepAside, forKey: Key.stepAside) }
+    }
+
+    /// Take the title-bar double-click before the window zooms, so it stops at the bar instead of
+    /// covering it. Only the double-click: the green button and edge-drag tiling still go to the
+    /// screen edge, where the bar steps aside.
+    @Published var doubleClickZoom: Bool {
+        didSet { defaults.set(doubleClickZoom, forKey: Key.doubleClickZoom) }
     }
 
     /// Also hold off display sleep while the wake state is on (`caffeinate -d` as well as `-i`).

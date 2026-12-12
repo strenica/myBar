@@ -21,6 +21,7 @@ application.run()
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private let model = BarModel()
+    private let zoom = ZoomTap()
     private var panel: TaskPanel?
     private var isShown = false
     /// Off the screen entirely because a window is drawn over the strip the bar occupies. Separate
@@ -55,6 +56,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         show()
         startOcclusionWatch()
+        updateZoomTarget()
+        if settings.doubleClickZoom { zoom.start() }
         // The subscription below skips its first value, so the launch-time hide has to be
         // requested here or an auto-hiding bar would stay visible until the pointer left it.
         if settings.autoHide { scheduleHide(after: 2.5) }
@@ -78,6 +81,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .dropFirst()
             .removeDuplicates()
             .sink { [weak self] _ in self?.updateOcclusion() }
+            .store(in: &cancellables)
+
+        settings.$doubleClickZoom
+            .dropFirst()
+            .removeDuplicates()
+            .sink { [weak self] enabled in
+                guard let self else { return }
+                if enabled {
+                    self.updateZoomTarget()
+                    self.zoom.start()
+                } else {
+                    self.zoom.stop()
+                }
+            }
             .store(in: &cancellables)
 
         // Ordering lives in the model, so flipping it needs a refresh rather than a redraw.
@@ -244,8 +261,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    /// Where a double-click should put a window: the bar's own display, cut at the bar's top edge.
+    private func updateZoomTarget() {
+        guard let screen = barScreen() else { return }
+        let cocoa = Zoom.maximized(visible: screen.visibleFrame,
+                                   strip: Geometry.shownFrame(on: screen))
+        // Accessibility frames start at the top of the display, NSScreen's at the bottom.
+        let ax = Zoom.accessibility(cocoa, screenMaxY: screen.frame.maxY)
+        zoom.update(display: screen.frame, target: ax)
+    }
+
     /// Re-applies the current frame, for a height change or a display change.
     private func relayout() {
+        updateZoomTarget()
         guard !isSteppedAside, let panel, let screen = barScreen() else { return }
         panel.setFrame(isShown ? Geometry.shownFrame(on: screen) : Geometry.hiddenFrame(on: screen), display: true)
     }

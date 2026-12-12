@@ -1,0 +1,104 @@
+import CoreGraphics
+import Foundation
+
+/// What the Accessibility hit-test found under a double-click.
+///
+/// The role of the element itself and of its ancestors up to the window, plus where the click
+/// landed. Kept as plain data so the decision can be tested without a window server.
+struct ZoomHit {
+    let role: String
+    let ancestors: [String]
+    let point: CGPoint
+    let window: CGRect
+}
+
+/// The rule that decides whether myBar takes a title-bar double-click away from the application.
+///
+/// Only the Dock can reserve screen space. With the Dock hidden, an application's own zoom runs its
+/// window to the bottom edge of the screen and covers the bar — and rewriting the frame afterwards
+/// does not work: a window that is already zoomed refuses the new size (measured on Chromium, which
+/// accepted the write and kept its 923 pt frame through three seconds of polling), while resizing a
+/// window that was never zoomed holds. So the double-click has to be taken before the application
+/// acts on it, and the window is given the frame a zoom would have produced if the screen ended at
+/// the bar.
+enum Zoom {
+    /// How much of the window's top counts as "title bar".
+    ///
+    /// AppKit puts its title bar in the first ~28 pt and reports the window itself under the
+    /// pointer there. A Chromium window draws its tab strip in the first ~40 pt and reports a stack
+    /// of groups. 40 pt covers both; the role checks below are what keep the band from swallowing
+    /// clicks that belong to something else.
+    static let band: CGFloat = 40
+
+    /// Elements that own their clicks. Swallowing the second click would stop a control from
+    /// doing what it does twice (a segmented control's second press, a text field's word select).
+    private static let owners: Set<String> = [
+        "AXButton", "AXRadioButton", "AXCheckBox", "AXSlider", "AXTextField", "AXComboBox",
+        "AXMenuButton", "AXPopUpButton", "AXMenuItem", "AXLink", "AXDisclosureTriangle",
+        "AXSegmentedControl", "AXTabGroup", "AXColorWell", "AXStepper"
+    ]
+
+    /// Content, where a double-click is a word selection or a page action rather than a zoom.
+    /// Static text is not in here: an AppKit window's own title is static text in the title bar,
+    /// and a page's text is caught by its `AXWebArea` ancestor instead.
+    private static let content: Set<String> = [
+        "AXTextArea", "AXWebArea", "AXScrollArea", "AXTable", "AXOutline", "AXList",
+        "AXImage", "AXCanvas", "AXGraphics"
+    ]
+
+    /// Whether the double-click at `hit` should be handled by the bar instead of the application.
+    static func claims(_ hit: ZoomHit) -> Bool {
+        guard hit.window.width > 0, hit.window.height > 0 else { return false }
+        guard hit.point.y >= hit.window.minY, hit.point.y <= hit.window.minY + band,
+              hit.point.x >= hit.window.minX, hit.point.x <= hit.window.maxX else { return false }
+        if owners.contains(hit.role) { return false }
+        if hit.ancestors.contains(where: { owners.contains($0) }) { return false }
+        if hit.ancestors.contains(where: { content.contains($0) }) { return false }
+        if content.contains(hit.role) { return false }
+        return true
+    }
+
+    /// The frame a zoom should produce: the screen's usable area, cut at the top of the bar.
+    static func maximized(visible: CGRect, strip: CGRect) -> CGRect {
+        let bottom = min(strip.maxY, visible.maxY)
+        return CGRect(x: visible.minX, y: bottom,
+                      width: visible.width, height: max(0, visible.maxY - bottom))
+    }
+
+    /// Accessibility measures window frames from the top of the display, Cocoa from the bottom.
+    /// Getting this wrong puts a maximized window at the menu bar instead of on the bar.
+    static func accessibility(_ frame: CGRect, screenMaxY: CGFloat) -> CGRect {
+        CGRect(x: frame.minX, y: screenMaxY - frame.maxY, width: frame.width, height: frame.height)
+    }
+
+    /// What to do with a claimed double-click.
+    enum Decision {
+        /// Give the window the frame a zoom would have if the screen ended at the bar.
+        case maximize
+        /// Put back the frame it had before myBar maximized it.
+        case restore
+        /// Leave the click to the application — the window is already larger than the bar allows,
+        /// which is the application's own zoom, and only the application can undo it.
+        case pass
+    }
+
+    /// Decided from the window's frame, because a window that has already zoomed refuses to be
+    /// resized back (measured on Chromium and AppKit): swallowing its double-click would leave it
+    /// stuck with no way back, so those clicks are passed through.
+    static func decide(current: CGRect, target: CGRect, hasSaved: Bool) -> Decision {
+        if isMaximized(current, target: target) { return hasSaved ? .restore : .pass }
+        // Accessibility frames grow downwards, so a larger maxY means the window reaches further
+        // into the strip — the application zoomed it, or it was dragged there.
+        if current.maxY > target.maxY + 2 { return .pass }
+        return .maximize
+    }
+
+    /// Whether a window already sits in the zoomed frame — either because the system zoomed it or
+    /// because this rule did — so the next double-click has to restore rather than maximize.
+    static func isMaximized(_ window: CGRect, target: CGRect, tolerance: CGFloat = 2) -> Bool {
+        abs(window.minX - target.minX) <= tolerance
+            && abs(window.minY - target.minY) <= tolerance
+            && abs(window.width - target.width) <= tolerance
+            && abs(window.height - target.height) <= tolerance
+    }
+}

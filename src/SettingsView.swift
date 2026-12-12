@@ -12,6 +12,8 @@ struct SettingsView: View {
                 caption("Hides the bar until the pointer reaches the bottom edge of the screen.")
                 Toggle("Step aside when covered", isOn: $settings.stepAside)
                 caption("Stands down while any window is drawn over the bar's strip — a film, a full-screen browser tab, a window zoomed to the bottom edge — and comes back when the strip is clear. macOS only lets the Dock reserve bottom screen space, so a window that reaches the edge wins. Where the Dock does reserve its strip, a zoom stops above the bar and the bar stays. Read from the window server three times a second.")
+                Toggle("Double-click stops at the bar", isOn: $settings.doubleClickZoom)
+                caption("Takes the title-bar double-click before the window zooms, and gives the window the frame a zoom would have if the screen ended at the bar. Only the double-click: the green button and edge-drag tiling still run to the screen edge, and the bar steps aside for those.")
                 Picker("Height", selection: $settings.barHeight) {
                     ForEach(Self.heights, id: \.self) { height in
                         Text("\(Int(height)) pt").tag(height)
@@ -54,7 +56,7 @@ struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
-        .frame(width: 460, height: 490)
+        .frame(width: 460, height: 560)
     }
 
     private func caption(_ text: String) -> some View {

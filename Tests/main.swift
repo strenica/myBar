@@ -88,6 +88,61 @@ check("a window on another display does not",
 check("a hidden window is not in the list, and an empty list clears the bar",
       !Occlusion.occludes(bar, windows: []))
 
+print("double-click zoom")
+// Cocoa coordinates: the bar sits on the bottom edge, the menu bar takes the top 33 pt.
+let zoomVisible = CGRect(x: 0, y: 0, width: 1470, height: 923)
+let zoomStrip = CGRect(x: 0, y: 0, width: 1470, height: 40)
+let target = Zoom.maximized(visible: zoomVisible, strip: zoomStrip)
+check("a zoom stops on the bar's top edge", target == CGRect(x: 0, y: 40, width: 1470, height: 883))
+check("the same zoom with a reserving Dock is identical",
+      Zoom.maximized(visible: CGRect(x: 0, y: 40, width: 1470, height: 883), strip: zoomStrip)
+      == CGRect(x: 0, y: 40, width: 1470, height: 883))
+check("a bar taller than the usable area leaves no height",
+      Zoom.maximized(visible: zoomVisible, strip: CGRect(x: 0, y: 0, width: 1470, height: 1000)).height == 0)
+
+let windowBox = CGRect(x: 100, y: 100, width: 800, height: 600)
+func hit(_ role: String, _ ancestors: [String] = [], dy: CGFloat = 12) -> ZoomHit {
+    ZoomHit(role: role, ancestors: ancestors, point: CGPoint(x: 500, y: 100 + dy), window: windowBox)
+}
+check("an AppKit title bar reports the window itself, and is taken", Zoom.claims(hit("AXWindow")))
+check("a Chromium stack of groups in the top band is taken",
+      Zoom.claims(hit("AXGroup", ["AXGroup", "AXGroup"])))
+check("a double-click below the title band is left to the application",
+      !Zoom.claims(hit("AXGroup", dy: Zoom.band + 1)))
+check("a control keeps its own clicks", !Zoom.claims(hit("AXButton")))
+check("a tab keeps its own clicks", !Zoom.claims(hit("AXRadioButton", ["AXTabGroup"])))
+check("a control anywhere between the point and the window is enough to stand back",
+      !Zoom.claims(hit("AXGroup", ["AXGroup", "AXButton"])))
+check("text content is selected, not zoomed", !Zoom.claims(hit("AXTextArea", ["AXScrollArea"])))
+check("a web page is not the title bar", !Zoom.claims(hit("AXGroup", ["AXGroup", "AXWebArea"])))
+check("the window's own title text is part of the title bar",
+      Zoom.claims(hit("AXStaticText", ["AXStaticText"])))
+check("text inside a web page is still not the title bar",
+      !Zoom.claims(hit("AXStaticText", ["AXStaticText", "AXWebArea"])))
+check("a click outside the window's width is never taken",
+      !Zoom.claims(ZoomHit(role: "AXGroup", ancestors: [], point: CGPoint(x: 5000, y: 110), window: windowBox)))
+
+check("Cocoa's frame is flipped for Accessibility",
+      Zoom.accessibility(CGRect(x: 0, y: 40, width: 1470, height: 883), screenMaxY: 956)
+      == CGRect(x: 0, y: 33, width: 1470, height: 883))
+
+let zoomed = CGRect(x: 0, y: 40, width: 1470, height: 883)
+check("a window in the zoomed frame counts as maximized", Zoom.isMaximized(zoomed, target: target))
+check("a window a few points off still counts", Zoom.isMaximized(zoomed.insetBy(dx: 1, dy: 1), target: target))
+check("an ordinary window is not maximized", !Zoom.isMaximized(windowBox, target: target))
+
+let osZoom = CGRect(x: 0, y: 33, width: 1470, height: 923)
+check("an ordinary window is maximized by myBar", Zoom.decide(current: windowBox, target: target, hasSaved: false) == .maximize)
+check("a window myBar maximized is restored", Zoom.decide(current: zoomed, target: target, hasSaved: true) == .restore)
+check("a window already in the zoomed frame without a saved frame is left alone",
+      Zoom.decide(current: zoomed, target: target, hasSaved: false) == .pass)
+check("the application's own zoom is left to the application",
+      Zoom.decide(current: osZoom, target: target, hasSaved: false) == .pass)
+check("even with a stale saved frame, a window the application zoomed is left alone",
+      Zoom.decide(current: osZoom, target: target, hasSaved: true) == .pass)
+check("an OS zoom that reaches the bottom edge is not this frame",
+      !Zoom.isMaximized(CGRect(x: 0, y: 0, width: 1470, height: 923), target: target))
+
 if failures == 0 {
     print("all tests passed")
 } else {
