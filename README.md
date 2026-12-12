@@ -14,8 +14,10 @@ highlighted and minimized ones dimmed.
 - Click a button to focus that window — unminimizing it first if needed.
 - Middle-click a button to close the window. Right-click for Minimize / Close.
 - Buttons stay where they are: focusing a window does not move it to the start of the bar.
-- A cup at the right end keeps the Mac awake: click it to toggle, right-click for 5, 10, 15,
-  20, 30 or 60 minutes, or until you turn it off. The minutes left show beside it.
+- A cup at the right end keeps the Mac awake **and the screen on**: click it to toggle, right-click
+  for 5, 10, 15, 20, 30 or 60 minutes, or until you turn it off. The minutes left show beside it.
+  It holds `PreventUserIdleSystemSleep` and `PreventUserIdleDisplaySleep` — `caffeinate -i -d` — and
+  the assertions belong to myBar, so quitting releases them.
 - Visible all the time by default; auto-hide is optional.
 - A window that slides over the bar goes underneath it, or takes the bar off the screen instead —
   your choice, with a background-opacity slider if you want the window to show through.
@@ -115,7 +117,7 @@ Changes apply as you make them.
 | Show window titles | on | Off, buttons are icon-only and shrink to the icon. |
 | Icon size | 16 pt | Window icons, 12–24 pt. Buttons widen with them; they never outgrow the bar. |
 | Maximum width | 190 pt | Upper bound for a button; longer titles truncate in the middle. |
-| Keep the display awake too | off | While the cup is on, also stop the screen from sleeping. |
+| Keep the display awake too | on | While the cup is on, the screen stays on. Off, the Mac stays awake but the display still sleeps on its own timer. |
 
 Settings persist in the app's defaults domain:
 
