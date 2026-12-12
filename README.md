@@ -9,7 +9,9 @@ highlighted and minimized ones dimmed.
 ## What it does
 
 - A 40pt bar across the bottom of the screen, above the Dock, on every Space.
-- One button per window: application icon, window title, accent highlight when focused.
+- One button per window: application icon, window title, accent highlight when focused. Windows of
+  one application sit together by default; **Group windows by application** in settings turns that
+  off, and then every window gets its own button and its own drag.
 - Buttons fill the bar's height, so the whole strip is clickable, not just the text line.
 - Click a button to focus that window — unminimizing it first if needed.
 - Middle-click a button to close the window. Right-click for Minimize / Close.
@@ -131,6 +133,7 @@ Changes apply as you make them.
 | Show window titles | on | Off, buttons are icon-only and shrink to the icon. |
 | Icon size | 16 pt | Window icons, 12–24 pt. Buttons widen with them; they never outgrow the bar. |
 | Maximum width | 190 pt | Upper bound for a button; longer titles truncate in the middle. |
+| Group windows by application | on | On, the windows of one application share a place and are dragged as one. Off, each window has its own button and can be dragged anywhere — that arrangement lasts until the windows close, since a window's identity does not outlive the window. |
 | Pinned colour | blue | The colour a pinned application is drawn in, picked with a colour wheel. The list under it shows what is pinned, with a Remove button. |
 | Keep the display awake too | on | While the cup is on, the screen stays on. Off, the Mac stays awake but the display still sleeps on its own timer. |
 
@@ -167,14 +170,15 @@ then needs its permission re-granted after each build.
 ./scripts/test.sh
 ```
 
-89 cases over the rules that are decidable without a window server: the ordering rules (a focused
+97 cases over the rules that are decidable without a window server: the ordering rules (a focused
 window must not move, a new window is appended, a closed one leaves the others in place), the occlusion
 rule (what is drawn over the strip, and what counts as a fullscreen display), the cover mode (which of
 the two takes the bar away), the double-click rule (what counts as a title bar, what is left to the
 application, and the frame a zoom should produce), and the bar's order (which windows an entry
 collects, that pinning does not move an entry, where a drag lands — including past the last button,
 in the gap between two, and on the two buttons of one application — that an entry keeps its place
-while its application is quit, and that the pin colour survives the round trip through the defaults).
+while its application is quit, that grouping off really is one place per window and one window per
+drag, and that the pin colour survives the round trip through the defaults).
 
 ## Maximized windows and the bar
 
@@ -216,6 +220,8 @@ aside. Either way the app keeps no code path that touches `com.apple.dock`.
 - Other applications' menu bar items cannot be read or re-hosted, so there is no system tray.
 - The window manager cannot be hooked: no window rules, tiling or snapping.
 - Window thumbnails on hover need Screen Recording permission and are not implemented yet.
+- An arrangement made with grouping off lasts for the session: a window's place is keyed on the
+  window, and a window that closes and reopens gets a new place at the end.
 - A window whose application reports no title is only listed while it is the frontmost window —
   System Settings' own window is one. The rule is there to keep the desktop and palettes off the bar.
 
