@@ -16,6 +16,8 @@ struct BarItem: Identifiable {
 final class BarModel: ObservableObject {
     /// The bar, left to right: one entry per application, in the order the user dragged them into.
     @Published private(set) var items: [BarItem] = []
+    /// Running applications with no window, drawn at the right end.
+    @Published private(set) var tray: [TrayApp] = []
     @Published private(set) var trusted: Bool = AX.trusted
 
     /// Set while the panel is off-screen: nobody can be looking at the bar, so polling the
@@ -129,6 +131,15 @@ final class BarModel: ObservableObject {
 
         let entries = entries(for: next, order: currentOrder)
         if !Self.sameItems(entries, items) { items = entries }
+
+        // Anything running with no window on the bar belongs in the tray, not in the row: the row is
+        // one button per window and nothing else.
+        let trayApps = Settings.shared.showTray
+            ? TaskWindow.windowless(covered: Set(next.map(\.pid)),
+                                    pinned: Set(Settings.shared.pinnedApps),
+                                    includeFinder: Settings.shared.trayIncludesFinder)
+            : []
+        if !Self.sameTray(trayApps, tray) { tray = trayApps }
     }
 
     // MARK: pins
@@ -234,6 +245,30 @@ final class BarModel: ObservableObject {
         refresh()
     }
 
+    // MARK: the tray
+
+    /// Bring an application from the tray forward.
+    func activate(_ app: TrayApp) {
+        NSRunningApplication(processIdentifier: app.id)?.activate()
+        // Finder has no window to come forward, so activating it looks like nothing happened. Opening
+        // the home folder is what the Dock does when its tile is clicked with no window open.
+        if app.bundleID == "com.apple.finder" {
+            NSWorkspace.shared.open(FileManager.default.homeDirectoryForCurrentUser)
+        }
+        scheduleRefresh()
+    }
+
+    func quit(_ app: TrayApp) {
+        NSRunningApplication(processIdentifier: app.id)?.terminate()
+        scheduleRefresh()
+    }
+
+    /// Pinning an application that has no window: it leaves the tray and takes a place in the row.
+    func pin(_ app: TrayApp) {
+        guard let bundle = app.bundleID else { return }
+        apply(Pins.toggled(Settings.shared.pinnedApps, bundle))
+    }
+
     /// A pinned application with no windows is a launcher: start it.
     func open(_ item: BarItem) {
         guard let url = item.url else { return }
@@ -258,6 +293,10 @@ final class BarModel: ObservableObject {
         }()
         guard let running else { return onDisk }
         return (running.appName, running.icon, onDisk.url)
+    }
+
+    private static func sameTray(_ a: [TrayApp], _ b: [TrayApp]) -> Bool {
+        a.count == b.count && zip(a, b).allSatisfy { $0.id == $1.id && $0.name == $1.name }
     }
 
     private static func sameItems(_ a: [BarItem], _ b: [BarItem]) -> Bool {

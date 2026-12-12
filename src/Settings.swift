@@ -31,6 +31,8 @@ final class Settings: ObservableObject {
         static let showCup = "showCup"
         static let showGear = "showGear"
         static let clickToMinimize = "clickToMinimize"
+        static let showTray = "showTray"
+        static let trayIncludesFinder = "trayIncludesFinder"
         static let titleSize = "titleSize"
         static let minButtonWidth = "minButtonWidth"
         static let highContrast = "highContrast"
@@ -67,6 +69,9 @@ final class Settings: ObservableObject {
             Key.showGear: true,
             // Clicking the window you are already looking at sends it away, the way a Dock tile does.
             Key.clickToMinimize: true,
+            // A running app with no window sits at the right end rather than being invisible.
+            Key.showTray: true,
+            Key.trayIncludesFinder: false,
             Key.titleSize: 11.0,
             Key.minButtonWidth: 28.0,
             Key.highContrast: false,
@@ -128,6 +133,8 @@ final class Settings: ObservableObject {
         showCup = defaults.object(forKey: Key.showCup) as? Bool ?? true
         showGear = defaults.object(forKey: Key.showGear) as? Bool ?? true
         clickToMinimize = defaults.object(forKey: Key.clickToMinimize) as? Bool ?? true
+        showTray = defaults.object(forKey: Key.showTray) as? Bool ?? true
+        trayIncludesFinder = defaults.object(forKey: Key.trayIncludesFinder) as? Bool ?? false
         let title = defaults.object(forKey: Key.titleSize) as? Double
         titleSize = title ?? 11
         let minimum = defaults.object(forKey: Key.minButtonWidth) as? Double
@@ -236,6 +243,16 @@ final class Settings: ObservableObject {
         didSet { defaults.set(clickToMinimize, forKey: Key.clickToMinimize) }
     }
 
+    /// Whether running applications with no window are shown at the right end of the bar, and whether
+    /// Finder is one of them.
+    @Published var showTray: Bool {
+        didSet { defaults.set(showTray, forKey: Key.showTray) }
+    }
+
+    @Published var trayIncludesFinder: Bool {
+        didSet { defaults.set(trayIncludesFinder, forKey: Key.trayIncludesFinder) }
+    }
+
     /// How large window titles are drawn, and how wide an icon-only button is allowed to get.
     @Published var titleSize: Double {
         didSet { defaults.set(titleSize, forKey: Key.titleSize) }
@@ -280,6 +297,8 @@ final class Settings: ObservableObject {
         showCup = bool(Key.showCup, true)
         showGear = bool(Key.showGear, true)
         clickToMinimize = bool(Key.clickToMinimize, true)
+        showTray = bool(Key.showTray, true)
+        trayIncludesFinder = bool(Key.trayIncludesFinder, false)
         highContrast = bool(Key.highContrast, false)
         largeControls = bool(Key.largeControls, false)
         followSystemAccessibility = bool(Key.followSystemAccessibility, true)

@@ -49,6 +49,11 @@ struct BarView: View {
                 PermissionPrompt()
             }
             Spacer(minLength: 0)
+            if settings.showTray {
+                ForEach(model.tray) { app in
+                    TrayButton(app: app, model: model)
+                }
+            }
             if settings.showCup {
                 CaffeineControl()
             }
@@ -126,6 +131,56 @@ struct BarView: View {
     /// The gear and the cup, at the size asked for.
     private var controlSymbol: CGFloat { settings.largeControls ? 15 : 12 }
     private var controlWidth: CGFloat { settings.largeControls ? 34 : 26 }
+}
+
+/// A running application with no window, in the tray at the right end: the icon alone. A click brings
+/// it back, a right-click quits it or gives it a place in the row.
+private struct TrayButton: View {
+    let app: TrayApp
+    @ObservedObject var model: BarModel
+    @ObservedObject private var settings = Settings.shared
+    @StateObject private var hover = HoverState()
+
+    var body: some View {
+        Group {
+            if let icon = app.icon {
+                Image(nsImage: icon)
+                    .resizable()
+                    .interpolation(.high)
+                    .frame(width: iconSide, height: iconSide)
+                    .opacity(hover.isOver ? 1 : 0.75)
+            } else {
+                Image(systemName: "app.dashed")
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .padding(.horizontal, 4)
+        .frame(width: iconSide + 8)
+        .frame(height: CGFloat(settings.barHeight) - 8)
+        .background(
+            RoundedRectangle(cornerRadius: CGFloat(settings.cornerRadius))
+                .fill(Color.primary.opacity(hover.isOver ? 0.16 : 0.06))
+        )
+        .contentShape(RoundedRectangle(cornerRadius: CGFloat(settings.cornerRadius)))
+        .onHover { hover.isOver = $0 }
+        .onTapGesture { model.activate(app) }
+        .contextMenu {
+            Button("Activate \(app.name)") { model.activate(app) }
+            if app.bundleID != nil {
+                Button("Pin \(app.name)") { model.pin(app) }
+            }
+            Divider()
+            Button("Quit \(app.name)") { model.quit(app) }
+        }
+        .help("\(app.name) — running, no window")
+        .accessibilityLabel("\(app.name), running with no window")
+        .accessibilityHint("Brings the application forward")
+    }
+
+    private var iconSide: CGFloat {
+        min(CGFloat(settings.iconSize), CGFloat(settings.barHeight) - 16)
+    }
 }
 
 /// A pinned application with no windows: the icon alone, and a click starts it.

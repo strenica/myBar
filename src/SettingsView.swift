@@ -96,6 +96,12 @@ struct SettingsView: View {
             Section("Contents") {
                 Toggle("Show the cup", isOn: $settings.showCup)
                 caption("The cup keeps the Mac awake.")
+                Toggle("Show running apps with no windows", isOn: $settings.showTray)
+                caption("An application that is running with nothing open sits at the right end of the bar instead of being invisible until you press ⌘Tab. Click it to bring it back; right-click it to quit it or pin it.")
+                if settings.showTray {
+                    Toggle("Include Finder", isOn: $settings.trayIncludesFinder)
+                    caption("Finder always runs with no windows, so it is left out unless you ask for it.")
+                }
                 Toggle("Show the gear", isOn: $settings.showGear)
                 caption("The gear opens this window. With both hidden the bar is buttons only — right-click it for Settings… and Quit, or hold off hiding the gear until you have the layout you want.")
             }

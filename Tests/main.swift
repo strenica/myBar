@@ -305,6 +305,29 @@ check("and that holds for a pointer past both of the dragged entry's own buttons
 check("short of the only other button's middle it goes in front of that button",
       BarOrder.drop(forX: 10, places: twoWindows, dragging: "b") == .before("a"))
 
+print("the tray")
+let finderApp = Tray.Candidate(pid: 1, bundle: "com.apple.finder", isRegular: true)
+let quickTime = Tray.Candidate(pid: 2, bundle: "com.apple.QuickTimePlayerX", isRegular: true)
+let helper = Tray.Candidate(pid: 3, bundle: "com.example.helper", isRegular: false)
+let theBar = Tray.Candidate(pid: 5, bundle: "dev.mybar.app", isRegular: false)
+
+check("an application with no window goes in the tray",
+      Tray.visible([quickTime], covered: [], pinned: [], own: 5, includeFinder: false) == [2])
+check("an application with a window on the bar does not",
+      Tray.visible([quickTime], covered: [2], pinned: [], own: 5, includeFinder: false) == [])
+check("the bar itself never appears",
+      Tray.visible([theBar], covered: [], pinned: [], own: 5, includeFinder: false) == [])
+check("a background helper never appears",
+      Tray.visible([helper], covered: [], pinned: [], own: 5, includeFinder: false) == [])
+check("a pinned application leaves the tray for its place in the row",
+      Tray.visible([quickTime], covered: [], pinned: ["com.apple.QuickTimePlayerX"], own: 5,
+                   includeFinder: false) == [])
+check("Finder is left out unless it is asked for",
+      Tray.visible([finderApp], covered: [], pinned: [], own: 5, includeFinder: false) == []
+      && Tray.visible([finderApp], covered: [], pinned: [], own: 5, includeFinder: true) == [1])
+check("the order the applications arrive in is kept",
+      Tray.visible([quickTime, finderApp], covered: [], pinned: [], own: 5, includeFinder: true) == [2, 1])
+
 print("what a click does")
 check("a window that is not in front is brought forward",
       TaskWindow.click(minimized: false, frontmost: false, clickToMinimize: true) == .focus)

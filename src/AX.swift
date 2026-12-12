@@ -118,6 +118,14 @@ enum AX {
     }
 }
 
+/// A running application with no window on the bar, for the tray at the right end.
+struct TrayApp: Identifiable {
+    let id: pid_t
+    let name: String
+    let bundleID: String?
+    let icon: NSImage?
+}
+
 /// One button in the bar: one window, not one app.
 struct TaskWindow: Identifiable {
     let id: UInt
@@ -147,6 +155,32 @@ extension TaskWindow {
     private static var appsFetchedAt = Date.distantPast
     private static var appsAreStale = true
     private static let appsLifetime: TimeInterval = 10
+
+    /// The running applications that have no window on the bar: the tray's contents.
+    ///
+    /// Built from the same cached application list the poll uses, so this costs no LaunchServices
+    /// round trips of its own.
+    static func windowless(covered: Set<pid_t>, pinned: Set<String>, includeFinder: Bool) -> [TrayApp] {
+        let candidates = runningApplications().map { app in
+            Tray.Candidate(pid: app.processIdentifier,
+                           bundle: app.bundleIdentifier,
+                           isRegular: app.activationPolicy == .regular)
+        }
+        let chosen = Tray.visible(candidates,
+                                  covered: covered,
+                                  pinned: pinned,
+                                  own: getpid(),
+                                  includeFinder: includeFinder)
+        let byPID = Dictionary(uniqueKeysWithValues: runningApplications().map { ($0.processIdentifier, $0) })
+        return chosen.compactMap { pid in
+            guard let app = byPID[pid] else { return nil }
+            return TrayApp(id: pid,
+                           name: app.localizedName ?? "?",
+                           bundleID: app.bundleIdentifier,
+                           icon: app.icon)
+        }
+        .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
 
     /// Called by whoever observes launches and terminations.
     static func runningApplicationsChanged() {
