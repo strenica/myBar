@@ -131,6 +131,33 @@ One step is always manual, because no supported command line reaches it: **the A
 Open System Settings → Privacy & Security → Accessibility, select myBar and press −. The row stays
 in that list until it is removed there, even after the app is gone.
 
+## Distribution
+
+```bash
+./scripts/make-dmg.sh            # → dist/myBar-0.1.dmg
+./scripts/make-dmg.sh --open     # and mount it to look at
+```
+
+The image carries the signed app, an `Applications` shortcut, a `Read me.txt`, and the two commands a
+copy of the app cannot run by itself: **Install at login.command** (writes the same LaunchAgent
+`scripts/login-item.sh` does, for `/Applications/myBar.app`) and **Hide the Dock.command**.
+
+**It is not ready to hand to anyone yet, and the test says why.** On a clean macOS 26.6.2 guest, with
+the image quarantined the way a download is:
+
+- `spctl -a -vv` → `rejected`, `origin=myBar Self-Signed`; the app does not launch, and `open` waits
+  on a Gatekeeper dialog that has no answer headless.
+- After clearing quarantine — which is what "Open Anyway" does — it launches normally (`open` exit 0),
+  the login item starts it, and the Dock command hides the Dock.
+- `Install at login.command` and `Hide the Dock.command` both worked unchanged.
+
+So the mechanics are right and the signature is the problem: a self-signed certificate is only trusted
+on the machine that made it. Distributing this needs a **Developer ID Application certificate and
+notarisation** (Apple Developer Program, $99/year) — then `codesign --sign "Developer ID Application: …"
+--options runtime`, `xcrun notarytool submit`, `xcrun stapler staple`, and no right-click is needed.
+The `Read me.txt` in the image already tells a user to right-click → Open, so the current build is
+usable by someone who knows that.
+
 ## The real Dock
 
 The Dock draws in the same strip as the bar, so take it off the screen:
@@ -334,6 +361,7 @@ aside. Either way the app keeps no code path that touches `com.apple.dock`.
 | `src/SettingsView.swift` | The settings form |
 | `src/SettingsWindow.swift` | The settings window |
 | `scripts/install.sh` | One command: build, login item, Dock, start |
+| `scripts/make-dmg.sh` | The disk image: app, Applications shortcut, and the two commands |
 | `scripts/uninstall.sh` | The way back: stop, remove, restore, delete |
 | `src/Tray.swift` | Which running applications have no window, and belong in the tray |
 | `src/LastWindow.swift` | Which of them to quit when the last window closes |
