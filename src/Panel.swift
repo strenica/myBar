@@ -15,6 +15,10 @@ final class TaskPanel: NSPanel {
             defer: false
         )
         isFloatingPanel = true
+        // A panel does not ask for these by default, and without them SwiftUI's `onHover` never hears
+        // the pointer: the bar's buttons did not react to it at all until this was set, while clicks
+        // worked the whole time. `BarContainerView`'s tracking area is unaffected — it is its own.
+        acceptsMouseMovedEvents = true
         hidesOnDeactivate = false
         isMovable = false
         isMovableByWindowBackground = false

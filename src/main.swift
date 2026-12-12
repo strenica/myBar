@@ -3,7 +3,15 @@ import Combine
 import SwiftUI
 
 if CommandLine.arguments.contains("--dump") {
-    let report = TaskWindow.dump()
+    // The settings that decide what the bar does with those windows, so a dump answers "why is this
+    // not happening" without attaching a debugger.
+    let settings = Settings.shared
+    let report = TaskWindow.dump() + """
+
+    settings: showThumbnails=\(settings.showThumbnails) thumbnailDelay=\(settings.thumbnailDelay) \
+    autoHide=\(settings.autoHide) barHeight=\(settings.barHeight) showTray=\(settings.showTray) \
+    trayCollapsed=\(settings.trayCollapsed)
+    """
     print(report)
     // Accessibility trust belongs to the app that owns it, so `open --args --dump` plus
     // MYBAR_DUMP is the only way to dump the list the way the running bar sees it.
@@ -158,6 +166,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         panel.setFrame(Geometry.hiddenFrame(on: screen), display: false)
         panel.orderFrontRegardless()
         self.panel = panel
+        // The hover card is placed against the bar, never against a screen: on a full-screen Space
+        // the screen list has no zero-origin entry and the card ends up off the bottom.
+        Thumbnails.shared.barFrame = { [weak panel] in panel?.frame }
     }
 
     private func show() {

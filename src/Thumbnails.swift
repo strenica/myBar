@@ -10,6 +10,15 @@ import ScreenCaptureKit
 final class Thumbnails {
     static let shared = Thumbnails()
 
+    /// Where the bar is, in screen coordinates, supplied by whichever panel is on screen.
+    ///
+    /// The card is placed against the bar rather than against a screen. Asking the screen was the
+    /// first cut and it was wrong: on a full-screen Space the screen list holds only the space's
+    /// phantom, none of the entries has a zero origin, and the card landed 150 pt below the bottom of
+    /// the display — measured in the window server as `y=870` on a 956 pt screen, 238 pt tall, so a
+    /// sliver showed above the bar. The bar's own frame cannot be wrong about where the bar is.
+    var barFrame: (() -> CGRect?)?
+
     private var panel: PreviewPanel?
     private var scheduled: DispatchWorkItem?
     private var capture: Task<Void, Never>?
@@ -38,11 +47,11 @@ final class Thumbnails {
     }
 
     private func show(_ window: TaskWindow) {
-        guard let screen = NSScreen.main ?? NSScreen.screens.first else { return }
         let panel = panel ?? PreviewPanel()
         self.panel = panel
         panel.update(window: window, image: nil)
-        panel.place(above: screen, near: NSEvent.mouseLocation)
+        panel.place(near: NSEvent.mouseLocation,
+                    bar: barFrame?() ?? CGRect(x: 0, y: 0, width: 1440, height: Geometry.barHeight))
         panel.orderFrontRegardless()
 
         capture = Task { [weak self] in
@@ -51,6 +60,12 @@ final class Thumbnails {
             await MainActor.run { [weak self] in
                 guard let self, let panel = self.panel, panel.isVisible else { return }
                 panel.update(window: window, image: image)
+                // The picture makes the card taller, and `setContentSize` keeps the window's top edge
+                // where it was — so growing from 46 pt to 238 pushed the bottom 152 pt below the
+                // screen, which is what "it renders in the wrong place" was. Placing it again after
+                // the resize puts the bottom back where it belongs: just above the bar.
+                panel.place(near: NSEvent.mouseLocation,
+                            bar: self.barFrame?() ?? CGRect(x: 0, y: 0, width: 1440, height: Geometry.barHeight))
             }
         }
     }
@@ -148,13 +163,20 @@ private final class PreviewPanel: NSPanel {
         label.frame = NSRect(x: 8, y: 6, width: PreviewPanel.width - 16, height: 16)
     }
 
-    /// Above the bar, centred on the pointer, and never off the edge of the screen.
-    func place(above screen: NSScreen, near point: CGPoint) {
+    /// Above the bar, centred on the pointer, and never off the edge of any display.
+    func place(near point: CGPoint, bar: CGRect) {
         let size = frame.size
         let margin: CGFloat = 8
+        // The displays as one rectangle: a Space's phantom screen has a negative origin, and only the
+        // union stays sane whichever of them `NSScreen` happens to be advertising.
+        let displays = NSScreen.screens.map(\.frame).reduce(bar) { $0.union($1) }
+
         var x = point.x - size.width / 2
-        x = min(max(x, screen.frame.minX + margin), screen.frame.maxX - size.width - margin)
-        let y = screen.frame.minY + Geometry.barHeight + margin
+        x = min(max(x, bar.minX + margin), bar.maxX - size.width - margin)
+        var y = bar.maxY + margin
+        // A card taller than the room above the bar still has to start on a display.
+        y = min(y, displays.maxY - size.height - margin)
         setFrameOrigin(NSPoint(x: x, y: y))
     }
 }
+
