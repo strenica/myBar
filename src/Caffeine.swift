@@ -2,9 +2,13 @@ import AppKit
 import Combine
 import IOKit.pwr_mgt
 
-/// Keeps the Mac awake using power assertions — what `caffeinate -i` does under the hood —
-/// rather than spawning `/usr/bin/caffeinate`. The assertion belongs to this process, so it is
+/// Keeps the Mac awake using power assertions — what `caffeinate -i -d` does under the hood —
+/// rather than spawning `/usr/bin/caffeinate`. The assertions belong to this process, so they are
 /// released when myBar quits or crashes and there is no child to reap.
+///
+/// The display assertion is what stops the screen going black: system-sleep prevention alone leaves
+/// the user's "turn display off after N minutes" timer running, which reads as the feature doing
+/// nothing at all. `keepDisplayAwake` turns it off for anyone who wants that.
 final class Caffeine: ObservableObject {
     static let shared = Caffeine()
 

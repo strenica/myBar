@@ -49,7 +49,9 @@ final class Settings: ObservableObject {
             Key.barHeight: 40.0,
             Key.maxButtonWidth: 190.0,
             Key.showTitles: true,
-            Key.keepDisplayAwake: false,
+            // On by default: "keep the Mac awake" that lets the screen go black is not what anyone
+            // presses the cup for. The setting stays for anyone who wants the display to sleep.
+            Key.keepDisplayAwake: true,
             Key.iconSize: 16.0,
             // Draw over a window that slides onto the bar, rather than disappearing under it.
             // A fullscreen Space and a video fullscreen still take the bar away.
@@ -114,6 +116,7 @@ final class Settings: ObservableObject {
     }
 
     /// Also hold off display sleep while the wake state is on (`caffeinate -d` as well as `-i`).
+    /// On by default — without it the screen turns off on the system's own timer.
     @Published var keepDisplayAwake: Bool {
         didSet { defaults.set(keepDisplayAwake, forKey: Key.keepDisplayAwake) }
     }
