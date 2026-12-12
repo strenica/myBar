@@ -46,7 +46,7 @@ Changes apply as you make them.
 | Setting | Default | Effect |
 | --- | --- | --- |
 | Auto-hide | off | Slides the bar off the bottom edge, leaving one pixel as a hot edge to summon it. |
-| Hide in fullscreen | on | Steps aside while a window fills the screen and returns when you leave. With "Reserve space for the bar" on, the borrowed strip is handed back too, so the Dock returns to its own settings, hides itself and leaves the bottom of the film alone. Browsers resize their window instead of switching Space, so this is read from the window server once a second. |
+| Hide in fullscreen | on | Steps aside while a window fills the screen and returns when you leave. With "Reserve space for the bar" on, the Dock is told to hide itself for the length of the film, so its icons do not end up along the bottom of the picture. Browsers resize their window instead of switching Space, so this is read from the window server three times a second. |
 | Height | 40 pt | Bar height. |
 | Keep window order fixed | on | Off, buttons follow window stacking, so the window you click jumps to the start. |
 | Show window titles | on | Off, buttons are icon-only and shrink to the icon. |
@@ -121,13 +121,13 @@ there. Two other routes were measured and do not work: resizing the window after
 (Chromium reports success and ignores the call, and other apps re-apply their own zoom state)
 and asking the Dock to move displays.
 
-The borrowed strip also decides what a fullscreen app leaves behind, and the answer is that it goes
-away. A fullscreen window reaches the bottom of the display, so anything drawn there — the bar, or
-the Dock's own icons one window level below it — sits on the picture. While something fills the
-display myBar therefore hands the Dock its settings back: the Dock hides itself again, reserves
-nothing, and the bottom of the film is left alone. The strip is taken again as soon as the window
-stops filling the display. The one case that does not lend is a Dock of the user's own that never
-hides itself; there the strip stays covered, because a row of Dock icons on the film would be worse.
+What a fullscreen app leaves behind is settled the same way. A fullscreen window reaches the bottom
+of the display, so anything drawn there — the bar, or the Dock's icons one window level above the
+window — lands on the picture. While something fills the display myBar tells the Dock to hide
+itself, which it does with one restart; the bar fades out over the strip rather than blinking off,
+and the bottom of the film is left alone. When the window stops filling the display the Dock is put
+back and the bar reappears. A Dock of the user's own that never hides itself is left alone and keeps
+its strip covered, because a row of Dock icons on the film would be worse.
 
 ## Known limits
 

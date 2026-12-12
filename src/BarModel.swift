@@ -3,10 +3,12 @@ import AppKit
 final class BarModel: ObservableObject {
     @Published private(set) var windows: [TaskWindow] = []
     @Published private(set) var trusted: Bool = AX.trusted
-    /// Set while an application owns the display. The bar then draws its strip empty instead of
-    /// listing windows, so nothing covers the film — but the strip itself stays, because the Dock
-    /// is right behind it.
-    @Published var isFullscreen = false
+    /// Height of the strip borrowed from the Dock, nil when the bar holds none. Published because
+    /// the bar's look depends on it: a translucent bar over that strip shows the Dock's icons
+    /// through the blur, so it is drawn solid instead. A plain static read inside `body` is not
+    /// enough — SwiftUI only re-evaluates when something it observes changes, so the bar kept the
+    /// look it was first drawn with and flipped later for no visible reason.
+    @Published var stripHeight: CGFloat?
 
     /// Set while the panel is off-screen: nobody can be looking at the bar, so polling the
     /// accessibility tree is pure waste.

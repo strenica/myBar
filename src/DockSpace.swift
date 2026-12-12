@@ -31,6 +31,9 @@ final class DockSpace {
 
     private let defaults = UserDefaults.standard
     private(set) var isSquatting = false
+    /// The tile size the current squat was granted for, so the Dock can be put back exactly as
+    /// the squat needs it without measuring again.
+    private(set) var squatTilesize = 0
 
     /// Whether the user's own Dock hides itself. If it does not, handing the strip back would put
     /// a row of Dock icons along the bottom of whatever is fullscreen, so it is not handed back.
@@ -70,6 +73,7 @@ final class DockSpace {
 
         let tilesize = max(Self.minimumTilesize, Int((barHeight - Self.chromeHeight).rounded()))
         isSquatting = true
+        squatTilesize = tilesize
         let expected = CGFloat(tilesize) + Self.chromeHeight
         setDockPreferences(autohide: false, tilesize: tilesize, expectedStrip: expected,
                            cycles: 2) { [weak self] in
@@ -103,6 +107,20 @@ final class DockSpace {
             self.setDockPreferences(autohide: autohide, tilesize: tilesize,
                                     expectedStrip: expectedStrip, cycles: 1, completion: {})
         }
+    }
+
+    /// Takes the Dock off the screen, or puts it back behind the bar, without touching the strip
+    /// or the saved baseline.
+    ///
+    /// This is what a fullscreen window needs. The strip itself is not the problem — macOS keeps
+    /// reserving it long after the Dock stops drawing (measured: `autohide = 1` and still 40 pt
+    /// reserved after two restarts) — the row of Dock icons along the bottom of the screen is. So
+    /// the Dock is simply told to hide itself, and it does that within one Dock restart, with no
+    /// need to wait for a strip to appear or disappear.
+    func setDockHidden(_ hidden: Bool) {
+        writeDockPreference("autohide", flag: hidden)
+        if squatTilesize > 0 { writeDockPreference("tilesize", int: squatTilesize) }
+        killDock()
     }
 
     /// Blocking restore for application shutdown: the async path can be cut short when the

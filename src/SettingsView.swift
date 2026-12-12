@@ -13,7 +13,7 @@ struct SettingsView: View {
                 Toggle("Reserve space for the bar", isOn: $settings.reserveSpace)
                 caption("Borrows the strip macOS reserves for the Dock, so a window maximized with a double-click stops at the top of the bar instead of running under it. Only the display that holds the Dock can lend its strip; elsewhere this does nothing. Turning it on restarts the Dock to claim the space, and your Dock settings are put back when it is off or myBar quits.")
                 Toggle("Hide in fullscreen", isOn: $settings.hideInFullscreen)
-                caption("Steps aside while a window fills the screen — a film, a full-screen browser tab — and comes back when you leave. While “Reserve space” holds the Dock's strip, the strip goes too: the Dock gets its own settings back for the length of the film, so it hides itself and the bottom of the picture is left alone. The strip is taken again when you leave. Browsers resize their window instead of using a fullscreen Space, so this is read from the window server once a second.")
+                caption("Steps aside while a window fills the screen — a film, a full-screen browser tab — and comes back when you leave. While “Reserve space” holds the Dock's strip, the Dock is told to hide itself for the length of the film as well: its icons sit above the picture, and on a full-screen video they land right on it. Browsers resize their window instead of using a fullscreen Space, so this is read from the window server three times a second.")
                 Picker("Height", selection: $settings.barHeight) {
                     ForEach(Self.heights, id: \.self) { height in
                         Text("\(Int(height)) pt").tag(height)

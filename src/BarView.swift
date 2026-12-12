@@ -34,8 +34,6 @@ struct BarView: View {
             .contentShape(Rectangle())
             .help("myBar settings")
         }
-        // An application owns the display: nothing of the bar is drawn.
-        .opacity(model.isFullscreen ? 0 : 1)
         .padding(.horizontal, 8)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .background {
@@ -54,12 +52,7 @@ struct BarView: View {
                 }
         }
         .background {
-            if model.isFullscreen {
-                // Covering the bottom of a film for the few seconds it takes to hand the Dock its
-                // strip back, when its icons would otherwise sit on the picture. Black, because on
-                // a film that reads as letterboxing where a band of window colour reads as a bar.
-                Rectangle().fill(.black)
-            } else if Geometry.heightOverride == nil {
+            if model.stripHeight == nil {
                 Rectangle().fill(.ultraThinMaterial)
             } else {
                 // Squatting in the Dock's strip puts the Dock one window level below the bar; a
@@ -68,7 +61,7 @@ struct BarView: View {
             }
         }
         .overlay(alignment: .top) {
-            Rectangle().fill(.separator).frame(height: 1).opacity(model.isFullscreen ? 0 : 1)
+            Rectangle().fill(.separator).frame(height: 1)
         }
     }
 }
