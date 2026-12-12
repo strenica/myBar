@@ -12,9 +12,10 @@
 #
 #   ./scripts/uninstall.sh                stop the bar, remove the login item, put the Dock back the
 #                                         way myBar found it, delete the settings and the snapshot
-#   ./scripts/uninstall.sh --stock-dock    the same, but give the Dock macOS's own defaults —
-#                                         visible, 64 pt tiles, no reveal delay — instead of the
-#                                         state saved before the Dock was first hidden
+#   ./scripts/uninstall.sh --stock-dock    the same, but give the Dock back to macOS — the keys the
+#                                         scripts set are deleted and the system's own defaults
+#                                         apply — instead of the state saved before the Dock was
+#                                         first hidden
 #   ./scripts/uninstall.sh --all           the same, and delete the built myBar.app, the certificate
 #                                         and the signing keypair as well
 #   ./scripts/uninstall.sh --dry-run       print every step and change nothing
@@ -96,18 +97,20 @@ fi
 # MARK: the Dock
 
 if [ "$STOCK_DOCK" = 1 ]; then
-    say "putting the Dock back to macOS's defaults"
+    # Deleting, not writing. A fresh Mac has none of these keys, and the value it would get by
+    # default is not a constant: a clean macOS 26 guest had `tilesize` 128, so the 64 this used to
+    # write was a guess that resized the Dock on a machine whose own default was something else.
+    say "giving the Dock back to macOS"
+    for key in autohide tilesize autohide-delay autohide-time-modifier; do
+        if [ "$DRY" = 1 ]; then
+            printf '  would: defaults delete com.apple.dock %s\n' "$key"
+        else
+            defaults delete com.apple.dock "$key" 2>/dev/null || true
+        fi
+    done
     if [ "$DRY" = 1 ]; then
-        printf '  would: defaults write com.apple.dock autohide -bool false\n'
-        printf '  would: defaults write com.apple.dock tilesize -int 64\n'
-        printf '  would: defaults delete com.apple.dock autohide-delay\n'
-        printf '  would: defaults delete com.apple.dock autohide-time-modifier\n'
         printf '  would: killall Dock\n'
     else
-        defaults write com.apple.dock autohide -bool false
-        defaults write com.apple.dock tilesize -int 64
-        defaults delete com.apple.dock autohide-delay 2>/dev/null || true
-        defaults delete com.apple.dock autohide-time-modifier 2>/dev/null || true
         killall Dock 2>/dev/null || true
     fi
 elif [ -f "$SUPPORT/dock-backup.sh" ]; then

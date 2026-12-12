@@ -105,8 +105,9 @@ handles all of them, and it never touches this folder — the source is the one 
 should not decide to delete.
 
 By default the Dock goes back to **what it was before myBar first hid it**, from
-`~/Library/Application Support/myBar/dock-backup.sh`. `--stock-dock` ignores that and writes macOS's
-own values instead: visible, 64 pt tiles, no reveal delay. With no snapshot the script leaves the
+`~/Library/Application Support/myBar/dock-backup.sh`. `--stock-dock` ignores that and deletes the keys
+myBar set instead, so macOS applies its own defaults — which are not a constant: a clean macOS 26
+guest put `tilesize` at 128, so writing 64 would have resized the Dock. With no snapshot the script leaves the
 Dock alone and says so — the way back is `./scripts/show-dock.sh`, which then deletes the keys
 myBar set rather than inventing values for them.
 
