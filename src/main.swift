@@ -69,10 +69,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .removeDuplicates()
             .sink { [weak self] enabled in
                 guard let self else { return }
-                if enabled {
-                    self.scheduleHide(after: 2.5)
-                } else {
-                    self.show()
+                // Same `willSet` catch as the height: `scheduleHide` reads the setting, which has
+                // not changed yet at this point, so it would refuse to schedule the hide.
+                DispatchQueue.main.async {
+                    if enabled {
+                        self.scheduleHide(after: 2.5)
+                    } else {
+                        self.show()
+                    }
                 }
             }
             .store(in: &cancellables)
@@ -80,7 +84,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         settings.$cover
             .dropFirst()
             .removeDuplicates()
-            .sink { [weak self] _ in self?.updateOcclusion() }
+            .sink { [weak self] _ in
+                // Reads the mode it was told about, which `willSet` has not applied yet.
+                DispatchQueue.main.async { self?.updateOcclusion() }
+            }
             .store(in: &cancellables)
 
         settings.$doubleClickZoom
@@ -94,6 +101,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 } else {
                     self.zoom.stop()
                 }
+            }
+            .store(in: &cancellables)
+
+        // The bar's height is geometry, not a redraw: the panel frame and the frame a double-click
+        // produces are both computed from it, and neither follows from SwiftUI re-rendering. Without
+        // this the bar kept its old size and a double-click still filled to the old strip.
+        settings.$barHeight
+            .dropFirst()
+            .removeDuplicates()
+            .sink { [weak self] _ in
+                // `@Published` fires in `willSet`, so the property still holds the old height while
+                // this runs and `Geometry` would compute the old frame. One turn later it is set.
+                DispatchQueue.main.async { self?.relayout() }
             }
             .store(in: &cancellables)
 
