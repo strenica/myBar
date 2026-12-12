@@ -41,8 +41,14 @@ enum Zoom {
     /// Content, where a double-click is a word selection or a page action rather than a zoom.
     /// Static text is not in here: an AppKit window's own title is static text in the title bar,
     /// and a page's text is caught by its `AXWebArea` ancestor instead.
+    ///
+    /// `AXScrollArea` is deliberately *not* in here. An application that draws its own title bar —
+    /// a frameless window whose chrome is a web page — reports its whole window as one scroll area,
+    /// so refusing it meant a double-click on such a window never reached this rule at all, and the
+    /// application did nothing with it. A real page is still refused through its `AXWebArea`
+    /// ancestor, and a text area through its own role.
     private static let content: Set<String> = [
-        "AXTextArea", "AXWebArea", "AXScrollArea", "AXTable", "AXOutline", "AXList",
+        "AXTextArea", "AXWebArea", "AXTable", "AXOutline", "AXList",
         "AXImage", "AXCanvas", "AXGraphics"
     ]
 
@@ -94,8 +100,17 @@ enum Zoom {
         if isMaximized(current, target: target) { return hasSaved ? .restore : .hold }
         // Accessibility frames grow downwards, so a larger maxY means the window reaches further
         // into the strip — the application zoomed it, or it was dragged there.
-        if current.maxY > target.maxY + 2 { return .pass }
+        if isLargerThanTarget(current, target: target) { return .pass }
         return .maximize
+    }
+
+    /// Whether the window sits lower than the frame myBar would give it.
+    ///
+    /// `decide` passes those clicks to the application, because that is how its own zoom is undone —
+    /// but a window that is only larger than the strip will often take the frame, so `ZoomTap`
+    /// tries it first and passes the click on only when nothing moved.
+    static func isLargerThanTarget(_ window: CGRect, target: CGRect, tolerance: CGFloat = 2) -> Bool {
+        window.maxY > target.maxY + tolerance
     }
 
     /// Whether a window already sits in the zoomed frame — either because the system zoomed it or

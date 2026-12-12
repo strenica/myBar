@@ -125,7 +125,20 @@ final class ZoomTap: NSObject {
             if let entry = saved[key], entry.pid != pid { saved.removeValue(forKey: key) }
             let decision = Zoom.decide(current: probe.hit.window, target: target,
                                        hasSaved: saved[key] != nil)
-            guard decision != .pass else { return pass }
+            if decision == .pass {
+                // Larger than the bar's frame: usually the application's own zoom, which it refuses
+                // to resize — but a window that is merely larger than the strip does take the frame,
+                // and leaving it there is the complaint that started this. Write the frame, and only
+                // swallow the click if the window actually moved; otherwise the application gets it,
+                // which is how its own zoom is undone.
+                guard Zoom.isLargerThanTarget(probe.hit.window, target: target) else { return pass }
+                AX.setFrame(target, of: probe.window)
+                guard let moved = AX.frame(of: probe.window),
+                      Zoom.isMaximized(moved, target: target) else { return pass }
+                swallowingUp = true
+                remember(probe.hit.window, key: key, pid: pid)
+                return nil
+            }
             swallowingUp = true
             apply(decision, to: probe.window, current: probe.hit.window,
                   target: target, key: key, pid: pid)
@@ -140,9 +153,7 @@ final class ZoomTap: NSObject {
                        current: CGRect, target: CGRect, key: UInt, pid: pid_t) {
         switch decision {
         case .maximize:
-            if saved.count > 100 { saved.removeAll() }
-            saved[key] = SavedFrame(pid: pid, frame: current, at: Date())
-            storeSaved()
+            remember(current, key: key, pid: pid)
             AX.setFrame(target, of: window)
         case .restore:
             guard let back = saved.removeValue(forKey: key) else { return }
@@ -154,6 +165,12 @@ final class ZoomTap: NSObject {
     }
 
     // MARK: remembering
+
+    private func remember(_ frame: CGRect, key: UInt, pid: pid_t) {
+        if saved.count > 100 { saved.removeAll() }
+        saved[key] = SavedFrame(pid: pid, frame: frame, at: Date())
+        storeSaved()
+    }
 
     private func loadSaved() {
         guard let raw = UserDefaults.standard.dictionary(forKey: Self.savedKey) as? [String: [Double]]

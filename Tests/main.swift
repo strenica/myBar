@@ -145,6 +145,8 @@ check("a control anywhere between the point and the window is enough to stand ba
       !Zoom.claims(hit("AXGroup", ["AXGroup", "AXButton"])))
 check("text content is selected, not zoomed", !Zoom.claims(hit("AXTextArea", ["AXScrollArea"])))
 check("a web page is not the title bar", !Zoom.claims(hit("AXGroup", ["AXGroup", "AXWebArea"])))
+check("a window that draws its own title bar as content is taken",
+      Zoom.claims(hit("AXScrollArea", ["AXScrollArea", "AXGroup", "AXGroup"])))
 check("the window's own title text is part of the title bar",
       Zoom.claims(hit("AXStaticText", ["AXStaticText"])))
 check("text inside a web page is still not the title bar",
@@ -172,6 +174,9 @@ check("a window already in the zoomed frame without a saved frame is held, not p
       Zoom.decide(current: zoomed, target: target, hasSaved: false) == .hold)
 check("the application's own zoom is left to the application",
       Zoom.decide(current: osZoom, target: target, hasSaved: false) == .pass)
+check("a window lower than the frame is the one worth trying to pull up",
+      Zoom.isLargerThanTarget(osZoom, target: target)
+      && !Zoom.isLargerThanTarget(zoomed, target: target))
 check("even with a stale saved frame, a window the application zoomed is left alone",
       Zoom.decide(current: osZoom, target: target, hasSaved: true) == .pass)
 check("an OS zoom that reaches the bottom edge is not this frame",
