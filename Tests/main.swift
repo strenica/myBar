@@ -187,35 +187,59 @@ check("even with a stale saved frame, a window the application zoomed is left al
 check("an OS zoom that reaches the bottom edge is not this frame",
       !Zoom.isMaximized(CGRect(x: 0, y: 0, width: 1470, height: 923), target: target))
 
-print("pins")
+print("pins and the order of the bar")
 let textEdit = "com.example.textedit"
 let finder = "com.example.finder"
+let terminal = "com.example.terminal"
 
-let split = Pins.split(
-    [window(1, 10, textEdit), window(2, 20, finder), window(3, 10, textEdit)],
-    pinned: [textEdit]
-)
-check("a pinned app's windows are grouped under its bundle id, in the bar's order",
-      split.pinned[textEdit]?.map(\.id) == [1, 3])
-check("the windows left over keep the order the bar keeps", split.loose.map(\.id) == [2])
-check("a window whose app is not pinned never lands in a pin",
-      Pins.split([window(1, 10, finder), window(2, 20)], pinned: [textEdit]).loose.map(\.id) == [1, 2])
-check("a window with no bundle id cannot be pinned, whatever the list says",
-      Pins.split([window(1, 10)], pinned: [""]).loose.map(\.id) == [1])
+check("with no order yet, entries arrive in the order the bar kept",
+      BarOrder.layout(windows: [window(1, 10, textEdit), window(2, 20, finder)],
+                      order: [], pinned: []).map(\.key) == [textEdit, finder])
+check("a dragged order decides where the buttons are",
+      BarOrder.layout(windows: [window(1, 10, textEdit), window(2, 20, finder)],
+                      order: [finder, textEdit], pinned: []).map(\.key) == [finder, textEdit])
+check("an app's windows stay together under its one entry",
+      BarOrder.layout(windows: [window(1, 20, finder), window(2, 10, textEdit), window(3, 20, finder)],
+                      order: [finder, textEdit], pinned: [])[0].windows.map(\.id) == [1, 3])
+
+let withPin = BarOrder.layout(windows: [window(1, 10, textEdit), window(2, 20, finder)],
+                              order: [textEdit, terminal, finder], pinned: [terminal])
+check("a pin with no windows holds its place in the middle of the bar",
+      withPin.map(\.key) == [textEdit, terminal, finder])
+check("that entry is the application on its own", withPin[1].windows.isEmpty && withPin[1].isPinned)
+check("pinning an app does not move it: the order is the only thing that says where a button is",
+      BarOrder.layout(windows: [window(2, 20, finder), window(1, 10, textEdit)],
+                      order: [finder, textEdit], pinned: [textEdit]).map(\.key) == [finder, textEdit])
+
+check("an entry that quit is not drawn, and keeps its place for when it returns",
+      BarOrder.layout(windows: [window(1, 10, textEdit)], order: [finder, textEdit], pinned: [])
+      .map(\.key) == [textEdit])
+check("...and it returns to that place",
+      BarOrder.layout(windows: [window(1, 10, textEdit), window(2, 20, finder)],
+                      order: [finder, textEdit], pinned: []).map(\.key) == [finder, textEdit])
+check("a pin the order has never seen goes last, not first",
+      BarOrder.layout(windows: [window(1, 10, textEdit)], order: [textEdit], pinned: [terminal])
+      .map(\.key) == [textEdit, terminal])
+check("a window with no bundle identifier still gets an entry of its own",
+      BarOrder.layout(windows: [window(1, 10)], order: [], pinned: []).map(\.key) == ["pid:10"])
 
 let three = ["a", "b", "c"]
-check("dragging a pin forward gives it the place it was dropped on",
-      Pins.moved(three, moving: "a", before: "c") == ["b", "a", "c"])
-check("dragging a pin backward gives it the place it was dropped on",
-      Pins.moved(three, moving: "c", before: "a") == ["c", "a", "b"])
-check("a pin dropped onto its own neighbour stays where it is",
-      Pins.moved(three, moving: "a", before: "b") == three)
-check("the last pin dropped on the neighbour in front of it stays too",
-      Pins.moved(three, moving: "b", before: "c") == three)
-check("a pin dropped onto itself changes nothing",
-      Pins.moved(three, moving: "b", before: "b") == three)
-check("a pin that has gone since the drag started changes nothing",
-      Pins.moved(three, moving: "z", before: "b") == three)
+check("dragging a button forward gives it the place it was dropped on",
+      BarOrder.moved(three, moving: "a", before: "c") == ["b", "a", "c"])
+check("dragging a button backward gives it the place it was dropped on",
+      BarOrder.moved(three, moving: "c", before: "a") == ["c", "a", "b"])
+check("a button dropped onto its own neighbour stays where it is",
+      BarOrder.moved(three, moving: "a", before: "b") == three)
+check("the last button dropped on the neighbour in front of it stays too",
+      BarOrder.moved(three, moving: "b", before: "c") == three)
+check("a button dropped onto itself changes nothing",
+      BarOrder.moved(three, moving: "b", before: "b") == three)
+check("a button that has gone since the drag started changes nothing",
+      BarOrder.moved(three, moving: "z", before: "b") == three)
+check("dropping on the empty part of the bar puts the button last",
+      BarOrder.movedToEnd(three, moving: "a") == ["b", "c", "a"])
+check("a button already last is not written to the defaults again",
+      BarOrder.movedToEnd(three, moving: "c") == three)
 
 check("the colour the wheel picked comes back exactly as it was",
       PinColour.hex(PinColour.nsColour("#4C8DFF")) == "#4C8DFF"
@@ -226,7 +250,7 @@ check("a colour the defaults cannot use falls back instead of drawing nothing",
       PinColour.hex(PinColour.nsColour("nonsense")) == PinColour.fallback
       && PinColour.hex(PinColour.nsColour("#F00")) == PinColour.fallback)
 
-check("pinning an app puts it at the right end", Pins.toggled(["a"], "b") == ["a", "b"])
+check("pinning an app adds it to the pins", Pins.toggled(["a"], "b") == ["a", "b"])
 check("pinning an app that is pinned already unpins it", Pins.toggled(["a", "b"], "a") == ["b"])
 
 if failures == 0 {

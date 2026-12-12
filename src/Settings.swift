@@ -22,6 +22,7 @@ final class Settings: ObservableObject {
         static let doubleClickZoom = "doubleClickZoom"
         static let pinnedApps = "pinnedApps"
         static let pinColour = "pinColour"
+        static let barOrder = "barOrder"
     }
 
     private let defaults: UserDefaults
@@ -56,6 +57,7 @@ final class Settings: ObservableObject {
             Key.keepDisplayAwake: true,
             Key.pinnedApps: [String](),
             Key.pinColour: PinColour.fallback,
+            Key.barOrder: [String](),
             Key.iconSize: 16.0,
             // Draw over a window that slides onto the bar, rather than disappearing under it.
             // A fullscreen Space and a video fullscreen still take the bar away.
@@ -74,8 +76,13 @@ final class Settings: ObservableObject {
         cover = CoverMode(rawValue: defaults.string(forKey: Key.cover) ?? "") ?? .stayOnTop
         barOpacity = defaults.double(forKey: Key.barOpacity)
         doubleClickZoom = defaults.bool(forKey: Key.doubleClickZoom)
-        pinnedApps = defaults.stringArray(forKey: Key.pinnedApps) ?? []
+        let storedPins = defaults.stringArray(forKey: Key.pinnedApps) ?? []
+        pinnedApps = storedPins
         pinColour = defaults.string(forKey: Key.pinColour) ?? PinColour.fallback
+        // Before the order became the user's, the bar drew the pins first and everything else in
+        // first-sight order. A bar that has never been dragged keeps that arrangement: the pins go
+        // where they already were, and from the first drag on, `barOrder` is the whole answer.
+        barOrder = defaults.stringArray(forKey: Key.barOrder) ?? storedPins
     }
 
     @Published var autoHide: Bool {
@@ -130,6 +137,12 @@ final class Settings: ObservableObject {
     /// The colour a pinned application's button is drawn in, as `#RRGGBB`.
     @Published var pinColour: String {
         didSet { defaults.set(pinColour, forKey: Key.pinColour) }
+    }
+
+    /// The bar, left to right, as the bundle identifiers of the applications in their places. Set by
+    /// dragging a button, never by pinning one: a pin keeps the place it already had.
+    @Published var barOrder: [String] {
+        didSet { defaults.set(barOrder, forKey: Key.barOrder) }
     }
 
     /// Also hold off display sleep while the wake state is on (`caffeinate -d` as well as `-i`).

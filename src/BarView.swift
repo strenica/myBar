@@ -8,21 +8,20 @@ struct BarView: View {
     var body: some View {
         HStack(spacing: 4) {
             if model.trusted {
-                ForEach(model.pinned) { app in
-                    if app.isRunning {
-                        // A pinned application that is running stays exactly as it was, one button
-                        // per window, in the pin colour; its windows keep the pin's place.
-                        ForEach(app.windows) { window in
-                            TaskButton(window: window, model: model, pin: app.id, tint: pinColour)
-                        }
+                ForEach(model.items) { item in
+                    if item.windows.isEmpty {
+                        // A pinned application that is not running: the icon alone, in its place.
+                        LaunchButton(item: item, model: model)
                     } else {
-                        PinnedIconButton(app: app, model: model)
+                        ForEach(item.windows) { window in
+                            TaskButton(window: window,
+                                       model: model,
+                                       key: item.id,
+                                       tint: item.isPinned ? pinColour : nil)
+                        }
                     }
                 }
-                ForEach(model.windows) { window in
-                    TaskButton(window: window, model: model, pin: nil, tint: nil)
-                }
-                if model.windows.isEmpty && model.pinned.isEmpty {
+                if model.items.isEmpty {
                     Text("no windows")
                         .font(.system(size: 11))
                         .foregroundStyle(.tertiary)
@@ -50,9 +49,14 @@ struct BarView: View {
         .background {
             // LSUIElement means no Dock icon and no menu bar, so settings and quitting have to
             // live on the bar itself.
+            //
+            // The empty part of the bar is also the drop target that puts a dragged button last: a
+            // drop on a button always lands *in front of* it, so without this the last place could
+            // never be reached.
             Rectangle()
                 .fill(.clear)
                 .contentShape(Rectangle())
+                .onDrop(of: [.text], delegate: TaskDrop(target: nil, model: model))
                 .contextMenu {
                     Button("Settings…") { SettingsWindowController.shared.present() }
                     Toggle("Auto-hide", isOn: $settings.autoHide)
@@ -82,15 +86,15 @@ struct BarView: View {
 }
 
 /// A pinned application with no windows: the icon alone, and a click starts it.
-private struct PinnedIconButton: View {
-    let app: PinnedApp
+private struct LaunchButton: View {
+    let item: BarItem
     @ObservedObject var model: BarModel
     @ObservedObject private var settings = Settings.shared
     @StateObject private var hover = HoverState()
 
     var body: some View {
         Group {
-            if let icon = app.icon {
+            if let icon = item.icon {
                 Image(nsImage: icon)
                     .resizable()
                     .interpolation(.high)
@@ -107,18 +111,18 @@ private struct PinnedIconButton: View {
         .background(RoundedRectangle(cornerRadius: 5).fill(tint))
         .contentShape(RoundedRectangle(cornerRadius: 5))
         .onHover { hover.isOver = $0 }
-        .onTapGesture { model.open(app) }
+        .onTapGesture { model.open(item) }
         .onDrag {
-            model.draggingPin = app.id
-            return NSItemProvider(object: app.id as NSString)
+            model.dragging = item.id
+            return NSItemProvider(object: item.id as NSString)
         }
-        .onDrop(of: [.text], delegate: PinDrop(target: app.id, model: model))
+        .onDrop(of: [.text], delegate: TaskDrop(target: item.id, model: model))
         .contextMenu {
-            Button("Open \(app.name)") { model.open(app) }
+            Button("Open \(item.name)") { model.open(item) }
             Divider()
-            Button("Unpin") { model.unpin(app) }
+            Button("Unpin") { model.unpin(item) }
         }
-        .help("\(app.name) — pinned")
+        .help("\(item.name) — pinned")
     }
 
     private var iconSide: CGFloat {
@@ -131,22 +135,23 @@ private struct PinnedIconButton: View {
     }
 }
 
-/// Drops one pin on another: the dragged pin takes the target's place.
-private struct PinDrop: DropDelegate {
+/// Drops one button on another: the dragged entry takes the target's place. A nil target is the
+/// empty part of the bar, which puts it last.
+private struct TaskDrop: DropDelegate {
     let target: String?
     let model: BarModel
 
     func validateDrop(info: DropInfo) -> Bool {
-        model.draggingPin != nil
+        model.dragging != nil
     }
 
     func dropEntered(info: DropInfo) {
-        guard let target, let dragging = model.draggingPin else { return }
-        model.movePin(dragging, before: target)
+        guard let dragging = model.dragging else { return }
+        model.move(dragging, before: target)
     }
 
     func performDrop(info: DropInfo) -> Bool {
-        model.draggingPin = nil
+        model.dragging = nil
         return true
     }
 }
@@ -154,8 +159,9 @@ private struct PinDrop: DropDelegate {
 private struct TaskButton: View {
     let window: TaskWindow
     @ObservedObject var model: BarModel
-    /// The pin this window belongs to, when its application is pinned.
-    let pin: String?
+    /// The entry this button belongs to, which is what a drag carries and a drop reports.
+    let key: String
+    /// Set when the application is pinned: the button is drawn in the pin colour.
     let tint: Color?
     @ObservedObject private var settings = Settings.shared
     // `@StateObject` rather than `@State`: the Command Line Tools on this machine ship without the
@@ -197,11 +203,10 @@ private struct TaskButton: View {
         }
         .overlay(MiddleClickView { window.close(); model.refresh() })
         .onDrag {
-            guard let pin else { return NSItemProvider() }
-            model.draggingPin = pin
-            return NSItemProvider(object: pin as NSString)
+            model.dragging = key
+            return NSItemProvider(object: key as NSString)
         }
-        .onDrop(of: [.text], delegate: PinDrop(target: pin, model: model))
+        .onDrop(of: [.text], delegate: TaskDrop(target: key, model: model))
         .contextMenu {
             Button("Minimize") { window.minimize(); model.refresh() }
             Button("Close") { window.close(); model.refresh() }

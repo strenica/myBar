@@ -13,11 +13,15 @@ highlighted and minimized ones dimmed.
 - Buttons fill the bar's height, so the whole strip is clickable, not just the text line.
 - Click a button to focus that window — unminimizing it first if needed.
 - Middle-click a button to close the window. Right-click for Minimize / Close.
-- **Pin an application** (right-click a button → Pin): it keeps a place at the start of the bar,
-  running or not. Running, its windows stay exactly as they are, drawn in the pin colour; not
-  running, it is the application icon alone and clicking it starts the application. Drag one pin
-  onto another to change their order; right-click it to unpin. The colour is a wheel in settings.
-- Buttons stay where they are: focusing a window does not move it to the start of the bar.
+- **Pin an application** (right-click a button → Pin): it keeps a place in the bar, running or not.
+  Running, its windows stay exactly as they are, drawn in the pin colour; not running, it is the
+  application icon alone and clicking it starts the application. Right-click it to unpin; the colour
+  is a wheel in settings. Pinning never moves a button: the place it already had is the place it
+  keeps.
+- **Drag any button to reorder the bar**, pinned or not, across a pin boundary or not. Drop it on
+  another button to take that place, or on the empty part of the bar to put it last. The order is
+  remembered (`barOrder`), so buttons stay put when a window is focused, when an application quits
+  and when the bar restarts.
 - A cup at the right end keeps the Mac awake **and the screen on**: click it to toggle, right-click
   for 5, 10, 15, 20, 30 or 60 minutes, or until you turn it off. The minutes left show beside it.
   It holds `PreventUserIdleSystemSleep` and `PreventUserIdleDisplaySleep` — `caffeinate -i -d` — and
@@ -162,13 +166,14 @@ then needs its permission re-granted after each build.
 ./scripts/test.sh
 ```
 
-69 cases over the rules that are decidable without a window server: the ordering rules (a focused
+77 cases over the rules that are decidable without a window server: the ordering rules (a focused
 window must not move, a new window is appended, a closed one leaves the others in place), the occlusion
 rule (what is drawn over the strip, and what counts as a fullscreen display), the cover mode (which of
 the two takes the bar away), the double-click rule (what counts as a title bar, what is left to the
-application, and the frame a zoom should produce), and the pins (which windows a pin collects, what a
-drag onto another pin does to the order, and that the colour survives the round trip through the
-defaults).
+application, and the frame a zoom should produce), and the bar's order (which windows an entry
+collects, that pinning does not move an entry, what a drop on a button and a drop on the empty bar do,
+that an entry keeps its place while its application is quit, and that the pin colour survives the
+round trip through the defaults).
 
 ## Maximized windows and the bar
 
@@ -210,8 +215,8 @@ aside. Either way the app keeps no code path that touches `com.apple.dock`.
 - Other applications' menu bar items cannot be read or re-hosted, so there is no system tray.
 - The window manager cannot be hooked: no window rules, tiling or snapping.
 - Window thumbnails on hover need Screen Recording permission and are not implemented yet.
-- Only pins can be dragged into a new order. A button for an unpinned window keeps the place it got
-  when it first appeared.
+- A window whose application reports no title is only listed while it is the frontmost window —
+  System Settings' own window is one. The rule is there to keep the desktop and palettes off the bar.
 
 ## Source map
 
@@ -223,7 +228,8 @@ aside. Either way the app keeps no code path that touches `com.apple.dock`.
 | `src/BarModel.swift` | Polling and workspace notifications, diffing the window list |
 | `src/BarView.swift` | SwiftUI bar, task buttons, gear button, context menu |
 | `src/Ordering.swift` | Fixed task-button order |
-| `src/Pins.swift` | Pin rules: which windows a pin collects, drag order, the pin colour |
+| `src/BarOrder.swift` | The bar's order: which windows make one entry, what a drag does to it |
+| `src/Pins.swift` | Pin rules: pinning and unpinning, the pin colour |
 | `src/Settings.swift` | Persisted preferences |
 | `src/SettingsView.swift` | The settings form |
 | `src/SettingsWindow.swift` | The settings window |
