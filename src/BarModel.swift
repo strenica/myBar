@@ -219,6 +219,21 @@ final class BarModel: ObservableObject {
             }
     }
 
+    /// Run a click on the button showing `windowID`.
+    ///
+    /// The button's click arrives as a closure built when the view last laid out, and a place's
+    /// closure is deliberately not part of what the drag compares — so that closure can be holding a
+    /// window as it was several polls ago. The decision is "minimize this window or bring it
+    /// forward", which is worthless if the window's state is stale: a second click looked like a
+    /// first click, and a minimized window was never brought back. So the button passes an id and the
+    /// state is read now.
+    func click(windowID: UInt, clickToMinimize: Bool) {
+        refresh()
+        guard let window = items.lazy.flatMap(\.windows).first(where: { $0.id == windowID }) else { return }
+        window.clicked(clickToMinimize: clickToMinimize)
+        refresh()
+    }
+
     /// A pinned application with no windows is a launcher: start it.
     func open(_ item: BarItem) {
         guard let url = item.url else { return }

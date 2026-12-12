@@ -223,6 +223,11 @@ struct SettingsView: View {
                 caption("On, the windows of one application sit together and are dragged as one. Off, every window gets its own button and can be dragged anywhere — an arrangement by window lasts until the windows close.")
             }
 
+            Section("Clicking") {
+                Toggle("Click the focused window to minimize it", isOn: $settings.clickToMinimize)
+                caption("A click brings a window forward; clicking the window you are already looking at sends it away instead. A minimized window always comes back, never the other way round.")
+            }
+
             Section("Size") {
                 Toggle("Show window titles", isOn: $settings.showTitles)
                 caption("Off, buttons are icon-only.")

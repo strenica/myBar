@@ -30,8 +30,10 @@ struct BarView: View {
                                        tint: item.isPinned ? pinColour : nil,
                                        drag: drag)
                                 .place("w\(window.id)", for: item.id, in: drag) {
-                                    window.focus()
-                                    model.refresh()
+                                    // The window is looked up when the click happens: the closure
+                                    // outlives the layout it was made in.
+                                    model.click(windowID: window.id,
+                                                clickToMinimize: settings.clickToMinimize)
                                 }
                                 .opacity(drag.key == item.id ? 0.35 : 1)
                         }
@@ -254,7 +256,9 @@ private struct TaskButton: View {
         }
         .help("\(window.appName) — \(window.title)")
         .accessibilityLabel("\(window.appName), \(window.title)")
-        .accessibilityHint(window.isMinimized ? "Minimized. Activates the window and unminimizes it." : "Activates the window")
+        .accessibilityHint(window.isMinimized
+                           ? "Minimized. Brings the window back."
+                           : (settings.clickToMinimize ? "Brings the window forward, or sends it away if it is the one in front" : "Brings the window forward"))
     }
 
     /// An icon must never outgrow the bar it sits in.

@@ -270,6 +270,31 @@ extension TaskWindow {
         return result
     }
 
+    /// What a click on this window's button means.
+    enum Click {
+        case focus
+        case minimize
+    }
+
+    /// A click brings a window forward, except when it is the window you are already looking at: then
+    /// it sends it away. A minimized window is always brought back — clicking it must never be the
+    /// thing that keeps it hidden — and the whole toggle can be turned off.
+    static func click(minimized: Bool, frontmost: Bool, clickToMinimize: Bool) -> Click {
+        guard clickToMinimize else { return .focus }
+        if minimized { return .focus }
+        return frontmost ? .minimize : .focus
+    }
+
+    /// Do what a click on this window's button means.
+    func clicked(clickToMinimize: Bool) {
+        switch Self.click(minimized: isMinimized,
+                          frontmost: isFrontmost,
+                          clickToMinimize: clickToMinimize) {
+        case .focus: focus()
+        case .minimize: minimize()
+        }
+    }
+
     func focus() {
         // Our own window: `activate` on ourselves does not bring back a window that is behind
         // another application's, so it is ordered front by its title — the settings window is the

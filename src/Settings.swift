@@ -30,6 +30,7 @@ final class Settings: ObservableObject {
         static let accentColour = "accentColour"
         static let showCup = "showCup"
         static let showGear = "showGear"
+        static let clickToMinimize = "clickToMinimize"
         static let titleSize = "titleSize"
         static let minButtonWidth = "minButtonWidth"
         static let highContrast = "highContrast"
@@ -64,6 +65,8 @@ final class Settings: ObservableObject {
             Key.accentColour: "",
             Key.showCup: true,
             Key.showGear: true,
+            // Clicking the window you are already looking at sends it away, the way a Dock tile does.
+            Key.clickToMinimize: true,
             Key.titleSize: 11.0,
             Key.minButtonWidth: 28.0,
             Key.highContrast: false,
@@ -124,6 +127,7 @@ final class Settings: ObservableObject {
         accentColour = defaults.string(forKey: Key.accentColour) ?? ""
         showCup = defaults.object(forKey: Key.showCup) as? Bool ?? true
         showGear = defaults.object(forKey: Key.showGear) as? Bool ?? true
+        clickToMinimize = defaults.object(forKey: Key.clickToMinimize) as? Bool ?? true
         let title = defaults.object(forKey: Key.titleSize) as? Double
         titleSize = title ?? 11
         let minimum = defaults.object(forKey: Key.minButtonWidth) as? Double
@@ -227,6 +231,11 @@ final class Settings: ObservableObject {
         didSet { defaults.set(showGear, forKey: Key.showGear) }
     }
 
+    /// Whether clicking the button of the window you are already looking at minimizes it.
+    @Published var clickToMinimize: Bool {
+        didSet { defaults.set(clickToMinimize, forKey: Key.clickToMinimize) }
+    }
+
     /// How large window titles are drawn, and how wide an icon-only button is allowed to get.
     @Published var titleSize: Double {
         didSet { defaults.set(titleSize, forKey: Key.titleSize) }
@@ -270,6 +279,7 @@ final class Settings: ObservableObject {
         groupByApp = bool(Key.groupByApp, true)
         showCup = bool(Key.showCup, true)
         showGear = bool(Key.showGear, true)
+        clickToMinimize = bool(Key.clickToMinimize, true)
         highContrast = bool(Key.highContrast, false)
         largeControls = bool(Key.largeControls, false)
         followSystemAccessibility = bool(Key.followSystemAccessibility, true)

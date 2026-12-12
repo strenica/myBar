@@ -305,6 +305,17 @@ check("and that holds for a pointer past both of the dragged entry's own buttons
 check("short of the only other button's middle it goes in front of that button",
       BarOrder.drop(forX: 10, places: twoWindows, dragging: "b") == .before("a"))
 
+print("what a click does")
+check("a window that is not in front is brought forward",
+      TaskWindow.click(minimized: false, frontmost: false, clickToMinimize: true) == .focus)
+check("the window you are already looking at is sent away",
+      TaskWindow.click(minimized: false, frontmost: true, clickToMinimize: true) == .minimize)
+check("a minimized window always comes back, never further down",
+      TaskWindow.click(minimized: true, frontmost: true, clickToMinimize: true) == .focus
+      && TaskWindow.click(minimized: true, frontmost: false, clickToMinimize: true) == .focus)
+check("with the toggle off a click only ever brings a window forward",
+      TaskWindow.click(minimized: false, frontmost: true, clickToMinimize: false) == .focus)
+
 print("access")
 check("either switch turns contrast on",
       Access.highContrast(user: true, system: false)
