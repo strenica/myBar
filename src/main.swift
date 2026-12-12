@@ -219,7 +219,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         for name in [NSWorkspace.activeSpaceDidChangeNotification,
                      NSWorkspace.didActivateApplicationNotification] {
             center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
-                self?.updateOcclusion()
+                guard let self else { return }
+                self.updateOcclusion()
+                if name == NSWorkspace.activeSpaceDidChangeNotification { self.rejoinSpaces() }
             }
         }
         // Launching while something already covers the strip must not flash the bar on top of it.
@@ -272,6 +274,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    /// Put the window back on every Space.
+    ///
+    /// `canJoinAllSpaces` is not durable: add a Space to the display and the window comes back as a
+    /// member of the one it was created on — `CGSCopySpacesForWindows` reported `[1]` while the
+    /// display had `[1, 4, 48]` — so the bar is missing from every desktop but the first, with no
+    /// window of ours on them at all. Setting the behaviour again is what makes the window server
+    /// re-add it; the empty value in between is what makes it notice.
+    private func rejoinSpaces() {
+        guard let panel, !isSteppedAside else { return }
+        panel.collectionBehavior = []
+        panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle]
+    }
+
     /// A snap in the corner of the eye reads as a glitch; a short fade reads as a transition.
     private func fade(_ panel: NSPanel, to alpha: CGFloat, then work: (() -> Void)? = nil) {
         NSAnimationContext.runAnimationGroup { context in
@@ -301,6 +316,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc private func screenParametersChanged() {
+        rejoinSpaces()
         relayout()
         // The screen list is briefly wrong while a Space opens or closes, and a relayout that
         // lands in that window is what parked the bar off screen. One more pass costs nothing.
