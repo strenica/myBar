@@ -14,13 +14,21 @@ final class Settings: ObservableObject {
         static let showTitles = "showTitles"
         static let keepDisplayAwake = "keepDisplayAwake"
         static let iconSize = "iconSize"
-        static let hideInFullscreen = "hideInFullscreen"
+        // Historic key name: renamed in the UI when the rule widened from "fullscreen" to
+        // "anything drawn over the strip". Kept so a stored preference survives the change.
+        static let stepAside = "hideInFullscreen"
     }
 
     private let defaults: UserDefaults
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
+        // Keys left behind by the Dock-strip borrowing that was removed. Nothing reads them any
+        // more, and a stale `reserveSpace = 1` misleads whoever inspects the domain next.
+        for stale in ["reserveSpace", "dockSettingsSaved", "dockSavedAutohide", "dockSavedTilesize"]
+        where defaults.object(forKey: stale) != nil {
+            defaults.removeObject(forKey: stale)
+        }
         defaults.register(defaults: [
             Key.autoHide: false,
             // Accessibility returns windows in front-to-back order, so without this the
@@ -31,9 +39,8 @@ final class Settings: ObservableObject {
             Key.showTitles: true,
             Key.keepDisplayAwake: false,
             Key.iconSize: 16.0,
-            // Off by default: this restarts the Dock, so it is opt-in.
             // On by default: a bar over a fullscreen film is the complaint that produced it.
-            Key.hideInFullscreen: true
+            Key.stepAside: true
         ])
         autoHide = defaults.bool(forKey: Key.autoHide)
         keepOrder = defaults.bool(forKey: Key.keepOrder)
@@ -42,7 +49,7 @@ final class Settings: ObservableObject {
         showTitles = defaults.bool(forKey: Key.showTitles)
         keepDisplayAwake = defaults.bool(forKey: Key.keepDisplayAwake)
         iconSize = defaults.double(forKey: Key.iconSize)
-        hideInFullscreen = defaults.bool(forKey: Key.hideInFullscreen)
+        stepAside = defaults.bool(forKey: Key.stepAside)
     }
 
     @Published var autoHide: Bool {
@@ -71,12 +78,11 @@ final class Settings: ObservableObject {
         didSet { defaults.set(iconSize, forKey: Key.iconSize) }
     }
 
-    /// Squat in the strip the Dock reserves, so maximized windows stop at the bar instead of
-    /// hiding their bottom edge under it. Restores the user's Dock settings when off.
-
-    /// Step aside while an application fills the display, and come back when it does not.
-    @Published var hideInFullscreen: Bool {
-        didSet { defaults.set(hideInFullscreen, forKey: Key.hideInFullscreen) }
+    /// Stand down while a window is drawn over the bar's strip, and come back when it is clear.
+    /// Only the Dock can reserve screen space, so this is how the bar keeps out of the way of a
+    /// film, a fullscreen Space, or a window zoomed to the bottom edge.
+    @Published var stepAside: Bool {
+        didSet { defaults.set(stepAside, forKey: Key.stepAside) }
     }
 
     /// Also hold off display sleep while the wake state is on (`caffeinate -d` as well as `-i`).

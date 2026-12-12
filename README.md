@@ -46,7 +46,7 @@ Changes apply as you make them.
 | Setting | Default | Effect |
 | --- | --- | --- |
 | Auto-hide | off | Slides the bar off the bottom edge, leaving one pixel as a hot edge to summon it. |
-| Hide in fullscreen | on | Steps aside while a window fills the screen and returns when you leave. Nothing else is touched: the Dock keeps its own settings. Browsers resize their window instead of switching Space, so this is read from the window server three times a second. |
+| Step aside when covered | on | Stands down while any window is drawn over the bar's strip — a film, a full-screen browser tab, a window zoomed to the bottom edge — and returns when the strip is clear. Nothing else is touched: the Dock keeps its own settings. Browsers resize their window instead of switching Space, so this is read from the window server three times a second. |
 | Height | 40 pt | Bar height. |
 | Keep window order fixed | on | Off, buttons follow window stacking, so the window you click jumps to the start. |
 | Show window titles | on | Off, buttons are icon-only and shrink to the icon. |
@@ -101,8 +101,9 @@ then needs its permission re-granted after each build.
 ./scripts/test.sh
 ```
 
-Covers the ordering rules: a focused window must not move, a new window is appended, a closed
-one leaves the others in place.
+Covers the ordering rules — a focused window must not move, a new window is appended, a closed one
+leaves the others in place — and the rule that takes the bar off the screen: anything drawn over its
+strip wins, while a window that stops at the strip's top edge does not.
 
 ## Maximized windows and the bar
 
@@ -117,8 +118,13 @@ reserving it long after the Dock has been told to hide: measured with the Dock r
 toggling "Automatically hide and show the Dock" in System Settings. Twice that turned into a stuck
 desktop — a dead strip no window could use, the bar parked at `x = -1319` with a fragment of it on
 screen, and the Dock's own placement out of step with the screen. So myBar does not touch the Dock at
-all any more: no borrowing, no restarts, no writes to `com.apple.dock`. A zoom still runs under the
-bar, and the bar steps aside for anything that fills the screen.
+all any more: no borrowing, no restarts, no writes to `com.apple.dock`.
+
+What is left is a single rule, and it needs no reservation: the bar stands down while anything is
+drawn over the strip it occupies, and comes back when the strip is clear. A fullscreen Space, a
+browser's video fullscreen (which is only a window resize) and a window zoomed to the bottom edge all
+count. Where the Dock happens to reserve its own strip, a zoom stops above the bar and the bar stays —
+so the same rule gives the good outcome on both kinds of display.
 
 ## Known limits
 

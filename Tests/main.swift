@@ -62,31 +62,31 @@ _ = late.apply([window(1, 10)])
 check("a newly launched app goes after the running one",
       late.apply([window(9, 30), window(1, 10)]).map(\.id), [1, 9])
 
-// The bar hides when an application fills the display. What separates a fullscreen window from a
-// window zoomed with a double-click is the reserved strip: the zoom stops at it, fullscreen goes
-// past it to the bottom of the display.
-print("fullscreen")
+// The bar stands down while anything is drawn over its strip. Only the Dock can reserve bottom
+// screen space, so a window that reaches the bottom edge wins, and the rule has to treat a
+// window dragged over the edge the same as a film: the bar must not sit on top of either.
+print("occlusion")
 let display = CGRect(x: 0, y: 0, width: 1470, height: 956)
-let reserved = CGRect(x: 0, y: 40, width: 1470, height: 883)   // with a 40 pt bar reserved
-let unreserved = CGRect(x: 0, y: 0, width: 1470, height: 923)  // no strip: menu bar only
+let bar = CGRect(x: 0, y: 0, width: 1470, height: 40)                       // the bar's strip
+let zoomedToStrip = CGRect(x: 0, y: 40, width: 1470, height: 883)           // Dock reserved below
+let fullscreen = CGRect(x: 0, y: 0, width: 1470, height: 956)
 
-check("a fullscreen window that reaches past the reserved strip counts",
-      Fullscreen.isFullscreen(window: CGRect(x: 0, y: 0, width: 1470, height: 923),
-                              screenFrame: display, usable: reserved))
-check("a window zoomed to the reserved strip does not",
-      !Fullscreen.isFullscreen(window: reserved, screenFrame: display, usable: reserved))
-check("a window covering the whole display counts",
-      Fullscreen.isFullscreen(window: display, screenFrame: display, usable: reserved))
+check("a fullscreen window covers the strip",
+      Occlusion.occludes(bar, windows: [fullscreen]))
+check("a fullscreen Space, whose window stops at the menu bar, covers it too",
+      Occlusion.occludes(bar, windows: [CGRect(x: 0, y: 0, width: 1470, height: 923)]))
+check("a window zoomed to the reserved strip leaves the bar alone",
+      !Occlusion.occludes(bar, windows: [zoomedToStrip]))
+check("a window dragged over the bottom edge takes the bar off the screen",
+      Occlusion.occludes(bar, windows: [CGRect(x: 120, y: -200, width: 600, height: 300)]))
+check("a window resting exactly on the strip's top edge does not",
+      !Occlusion.occludes(bar, windows: [CGRect(x: 0, y: 40, width: 400, height: 300)]))
+check("a window in the middle of the display does not",
+      !Occlusion.occludes(bar, windows: [CGRect(x: 100, y: 300, width: 600, height: 400)]))
 check("a window on another display does not",
-      !Fullscreen.isFullscreen(window: CGRect(x: 1470, y: 0, width: 1920, height: 1080),
-                               screenFrame: display, usable: reserved))
-check("a small window in the corner does not",
-      !Fullscreen.isFullscreen(window: CGRect(x: 100, y: 0, width: 600, height: 400),
-                               screenFrame: display, usable: reserved))
-check("without a strip, a zoom is not mistaken for fullscreen",
-      !Fullscreen.isFullscreen(window: unreserved, screenFrame: display, usable: unreserved))
-check("without a strip, a window covering everything still counts",
-      Fullscreen.isFullscreen(window: display, screenFrame: display, usable: unreserved))
+      !Occlusion.occludes(bar, windows: [CGRect(x: 1470, y: 0, width: 1920, height: 1080)]))
+check("a hidden window is not in the list, and an empty list clears the bar",
+      !Occlusion.occludes(bar, windows: []))
 
 if failures == 0 {
     print("all tests passed")

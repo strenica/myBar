@@ -23,12 +23,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let model = BarModel()
     private var panel: TaskPanel?
     private var isShown = false
-    /// Parked off screen because an application is filling the display, so the bar must not
-    /// cover it. Separate from `isShown`, which records whether the bar is meant to be visible.
-    private var isFullscreenHidden = false
-    /// Counts fullscreen changes so the delayed work that takes the bar off the screen cannot fire
+    /// Off the screen entirely because a window is drawn over the strip the bar occupies. Separate
+    /// from `isShown`, which records whether the bar is meant to be visible.
+    private var isSteppedAside = false
+    /// Counts occlusion changes so the delayed work that takes the bar off the screen cannot fire
     /// after the bar is wanted again — a quick in-and-out used to leave the bar invisible.
-    private var fullscreenGeneration = 0
+    private var occlusionGeneration = 0
     /// The display the bar lives on, by display id, resolved once at launch.
     ///
     /// The "main" screen is the display of the key window, and while an application sits in a
@@ -37,7 +37,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// screen and the Dock showing through. A display id does not have that problem.
     private var barDisplayID: NSNumber?
     private var pendingHide: DispatchWorkItem?
-    private var fullscreenTimer: Timer?
+    private var occlusionTimer: Timer?
     private var cancellables = Set<AnyCancellable>()
     private let settings = Settings.shared
 
@@ -54,7 +54,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         )
 
         show()
-        startFullscreenWatch()
+        startOcclusionWatch()
         // The subscription below skips its first value, so the launch-time hide has to be
         // requested here or an auto-hiding bar would stay visible until the pointer left it.
         if settings.autoHide { scheduleHide(after: 2.5) }
@@ -74,10 +74,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             .store(in: &cancellables)
 
-        settings.$hideInFullscreen
+        settings.$stepAside
             .dropFirst()
             .removeDuplicates()
-            .sink { [weak self] _ in self?.updateFullscreen() }
+            .sink { [weak self] _ in self?.updateOcclusion() }
             .store(in: &cancellables)
 
         // Ordering lives in the model, so flipping it needs a refresh rather than a redraw.
@@ -102,26 +102,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return screen
     }
 
-    /// Temporary: what this process believes the screens are.
-    private func dumpScreens(_ tag: String) {
-        let key = NSDeviceDescriptionKey("NSScreenNumber")
-        var line = "\(tag): "
-        for (i, s) in NSScreen.screens.enumerated() {
-            let id = (s.deviceDescription[key] as? NSNumber)?.stringValue ?? "?"
-            line += "[#\(i) id=\(id) frame=\(s.frame) visible=\(s.visibleFrame)] "
-        }
-        line += " main=\(String(describing: NSScreen.main?.frame)) chosen=\(String(describing: barScreen()?.frame)) panel=\(String(describing: panel?.frame))\n"
-        let url = URL(fileURLWithPath: "/Users/prep/Library/Caches/mybar-check/screens-from-app.txt")
-        if let handle = try? FileHandle(forWritingTo: url) {
-            handle.seekToEndOfFile(); handle.write(Data(line.utf8)); try? handle.close()
-        } else {
-            try? line.write(to: url, atomically: true, encoding: .utf8)
-        }
-    }
-
     private func buildPanel() {
         guard let screen = barScreen() else { return }
-        dumpScreens("launch")
         let panel = TaskPanel(contentRect: Geometry.shownFrame(on: screen))
 
         let container = BarContainerView()
@@ -141,21 +123,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func show() {
         pendingHide?.cancel()
         isShown = true
-        // A fullscreen window owns the screen; `updateFullscreen` brings the bar back when it
-        // is gone.
-        guard !isFullscreenHidden, let panel, let screen = barScreen() else { return }
+        // A window owns the strip; `updateOcclusion` brings the bar back once it is clear.
+        guard !isSteppedAside, let panel, let screen = barScreen() else { return }
         panel.setFrame(Geometry.shownFrame(on: screen), display: true)
-        // A fade that was cut short by a quick fullscreen toggle would otherwise leave the bar
-        // semi-transparent for good.
+        // A fade that was cut short would otherwise leave the bar semi-transparent for good.
         panel.alphaValue = 1
         panel.orderFrontRegardless()
-        dumpScreens("show")
         model.isPaused = false
         model.refresh()
     }
 
     private func hide() {
-        guard settings.autoHide, !isFullscreenHidden,
+        guard settings.autoHide, !isSteppedAside,
               let panel, let screen = barScreen() else { return }
         isShown = false
         model.isPaused = true
@@ -168,7 +147,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard settings.autoHide else { return }
         pendingHide?.cancel()
         let work = DispatchWorkItem { [weak self] in
-            guard let self, !self.isFullscreenHidden, let panel = self.panel else { return }
+            guard let self, !self.isSteppedAside, let panel = self.panel else { return }
             if !panel.frame.contains(NSEvent.mouseLocation) { self.hide() }
         }
         pendingHide = work
@@ -179,70 +158,66 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Nothing to put back: myBar does not touch the Dock any more.
     }
 
-    // MARK: fullscreen
+    // MARK: occlusion
 
-    /// Watches for a window filling the display. Native fullscreen changes Space and posts a
-    /// notification, but a browser's video fullscreen is only a window resize, so the window
-    /// server has to be asked. That round trip measures 1.4-2.3 ms, and every tick pays it: at
-    /// 1 s the cost sat inside the noise of the existing poll, at 0.4 s it measured 0.6% of a core.
-    /// 0.3 s is what makes the bar leave the moment a film fills the screen; measured here, a
-    /// minute of running at 0.3 s cost the same 1.5% of a core as 0.5 s did, so the extra scans
-    /// are cheaper than the poll they ride on.
-    private func startFullscreenWatch() {
-        let timer = Timer(timeInterval: 0.3, repeats: true) { [weak self] _ in self?.updateFullscreen() }
+    /// Watches for a window reaching into the bar's strip. Native fullscreen changes Space and
+    /// posts a notification, but a browser's video fullscreen is only a window resize, and a
+    /// window dragged over the edge posts nothing at all, so the window server has to be asked.
+    /// That round trip measures 1.4-2.3 ms, and every tick pays it: at 1 s the cost sat inside the
+    /// noise of the existing poll, at 0.4 s it measured 0.6% of a core. 0.3 s is what makes the
+    /// bar leave the moment a film fills the screen; measured here, a minute of running at 0.3 s
+    /// cost the same 1.5% of a core as 0.5 s did, so the extra scans are cheaper than the poll
+    /// they ride on.
+    private func startOcclusionWatch() {
+        let timer = Timer(timeInterval: 0.3, repeats: true) { [weak self] _ in self?.updateOcclusion() }
         RunLoop.main.add(timer, forMode: .common)
-        fullscreenTimer = timer
+        occlusionTimer = timer
 
         // Latency only: a native fullscreen Space and an app switch both change what covers the
-        // screen, and waiting up to a second for that looks like the bar lagging.
+        // strip, and waiting up to a third of a second for that looks like the bar lagging.
         let center = NSWorkspace.shared.notificationCenter
         for name in [NSWorkspace.activeSpaceDidChangeNotification,
                      NSWorkspace.didActivateApplicationNotification] {
             center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
-                self?.updateFullscreen()
+                self?.updateOcclusion()
             }
         }
-        // Launching while something is already full screen must not flash the bar on top of it.
-        updateFullscreen()
+        // Launching while something already covers the strip must not flash the bar on top of it.
+        updateOcclusion()
     }
 
-    private func updateFullscreen() {
+    private func updateOcclusion() {
         guard let panel else { return }
         // Nothing to do while the feature is off, and no scan either: it is a few milliseconds
-        // of window-server traffic per second that a user who turned it off should not pay. A
-        // hidden Dock still has to be handed back, so that keeps the check alive until it is.
-        guard settings.hideInFullscreen || isFullscreenHidden else { return }
+        // of window-server traffic per second that a user who turned it off should not pay. A bar
+        // that is already off the screen keeps the check alive so it can come back.
+        guard settings.stepAside || isSteppedAside else { return }
 
         let screen = barScreen()
-        let usable = screen?.visibleFrame
         let covered: Bool
-        if let screen, let usable, settings.hideInFullscreen {
-            covered = Fullscreen.isFullscreen(screen, usable: usable)
+        if let screen, settings.stepAside {
+            covered = Occlusion.occludes(Geometry.shownFrame(on: screen))
         } else {
             covered = false
         }
 
-        if covered != isFullscreenHidden {
-            isFullscreenHidden = covered
-            fullscreenGeneration &+= 1
-            let generation = fullscreenGeneration
+        if covered != isSteppedAside {
+            isSteppedAside = covered
+            occlusionGeneration &+= 1
+            let generation = occlusionGeneration
 
             if covered {
-                // Out of the way entirely: an auto-hidden bar would otherwise leave its hot edge on
-                // the film's bottom edge.
+                // Out of the way entirely, hot edge included: an auto-hidden bar left in place
+                // would put its one-point sliver on the bottom of the picture.
                 pendingHide?.cancel()
                 model.isPaused = true
-                // The bar stays opaque over the strip until the fresh Dock has slid away: for about
-                // a tenth of a second it shows itself with all its icons before the auto-hide takes
-                // over, which would otherwise land straight on the film. Measured: the flash starts
-                // ~0.08 s after the kill and lasts ~0.15 s.
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.26) { [weak self, weak panel] in
-                    guard let self, let panel, self.fullscreenGeneration == generation else { return }
-                    self.fade(panel, to: 0) {
-                        guard self.fullscreenGeneration == generation else { return }
-                        panel.orderOut(nil)
-                        panel.alphaValue = 1
-                    }
+                // Straight out, no hold: the bar must not sit on a picture for a moment longer
+                // than the poll that noticed it. The fade is short enough to read as a
+                // transition and long enough that the order-out is not a blink.
+                fade(panel, to: 0) { [weak self, weak panel] in
+                    guard let self, let panel, self.occlusionGeneration == generation else { return }
+                    panel.orderOut(nil)
+                    panel.alphaValue = 1
                 }
             } else if isShown {
                 // Snapped back in rather than faded: a window fading up from zero shows its own
@@ -271,13 +246,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Re-applies the current frame, for a height change or a display change.
     private func relayout() {
-        guard !isFullscreenHidden, let panel, let screen = barScreen() else { return }
+        guard !isSteppedAside, let panel, let screen = barScreen() else { return }
         panel.setFrame(isShown ? Geometry.shownFrame(on: screen) : Geometry.hiddenFrame(on: screen), display: true)
-        dumpScreens("relayout")
     }
 
     @objc private func screenParametersChanged() {
-        dumpScreens("changed")
         relayout()
         // The screen list is briefly wrong while a Space opens or closes, and a relayout that
         // lands in that window is what parked the bar off screen. One more pass costs nothing.

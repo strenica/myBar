@@ -46,7 +46,7 @@ struct BarView: View {
                     Button("Settings…") { SettingsWindowController.shared.present() }
                     Toggle("Auto-hide", isOn: $settings.autoHide)
                     Toggle("Window titles", isOn: $settings.showTitles)
-                    Toggle("Hide in fullscreen", isOn: $settings.hideInFullscreen)
+                    Toggle("Step aside when covered", isOn: $settings.stepAside)
                     Divider()
                     Button("Quit myBar") { NSApp.terminate(nil) }
                 }

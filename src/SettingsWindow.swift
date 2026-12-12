@@ -6,7 +6,9 @@ import SwiftUI
 final class SettingsWindowController: NSWindowController, NSWindowDelegate {
     static let shared = SettingsWindowController()
 
-    private static let size = NSSize(width: 460, height: 430)
+    // Matches the frame SettingsView asks for; the hosting view would resize the window to it
+    // anyway, so leaving a different number here only misleads.
+    private static let size = NSSize(width: 460, height: 490)
 
     private init() {
         let window = NSWindow(
