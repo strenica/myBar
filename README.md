@@ -54,10 +54,10 @@ under Privacy & Security → Accessibility. Without the grant the bar has nothin
 ./scripts/login-item.sh remove
 ```
 
-It writes `~/Library/LaunchAgents/dev.mybar.app.plist`, which runs
-`/usr/bin/open -a <this folder>/myBar.app` at login. There is no KeepAlive: quitting the bar from
-its own menu leaves it quit. The agent holds the absolute path, so **move or rename this folder and
-run `install` again**. The build pins its deployment target (`-target arm64-apple-macos14.0`)
+It writes `~/Library/LaunchAgents/dev.mybar.app.plist`, which runs the binary inside this folder at
+login. launchd supervises it: a crash brings the bar back a few seconds later, while quitting from
+the bar's own menu (a clean exit) leaves it quit. The agent holds the absolute path, so **move or
+rename this folder and run `install` again**. The build pins its deployment target (`-target arm64-apple-macos14.0`)
 because a binary whose minimum macOS is newer than the system is silently unlaunchable — `open`
 fails with error -10825, even though the executable still runs from a terminal.
 
