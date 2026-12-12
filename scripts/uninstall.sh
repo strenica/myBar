@@ -1,0 +1,184 @@
+#!/usr/bin/env bash
+# Takes myBar off this Mac and puts the Dock back.
+#
+# Uninstalling a bar is not one file. A LaunchAgent starts it, a settings domain holds what it looked
+# like, a snapshot holds what the Dock looked like before it was hidden, a built app is what runs, and
+# a self-signed certificate is what the Accessibility grant survives rebuilds on. This is the one
+# command that knows all of them.
+#
+# What it cannot do is revoke the Accessibility grant. TCC has no supported command line, and the
+# database that holds it must not be edited by hand, so the script opens the pane where the row is
+# and says what to click.
+#
+#   ./scripts/uninstall.sh                stop the bar, remove the login item, put the Dock back the
+#                                         way myBar found it, delete the settings and the snapshot
+#   ./scripts/uninstall.sh --stock-dock    the same, but give the Dock macOS's own defaults —
+#                                         visible, 64 pt tiles, no reveal delay — instead of the
+#                                         state saved before the Dock was first hidden
+#   ./scripts/uninstall.sh --all           the same, and delete the built myBar.app, the certificate
+#                                         and the signing keypair as well
+#   ./scripts/uninstall.sh --dry-run       print every step and change nothing
+#
+# The repository is never touched, with or without --all: it holds the source, and deleting the
+# source of a program is not something an uninstaller should decide. Nothing here needs sudo — every
+# path is inside the user's own home or the login keychain.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+LABEL="dev.mybar.app"
+DOMAIN="gui/$(id -u)"
+PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
+SUPPORT="$HOME/Library/Application Support/myBar"
+SIGNING="$HOME/.mybar-signing"
+KEYCHAIN="$HOME/Library/Keychains/login.keychain-db"
+IDENTITY="myBar Self-Signed"
+
+DRY=0
+STOCK_DOCK=0
+REMOVE_ALL=0
+for arg in "$@"; do
+    case "$arg" in
+        --dry-run) DRY=1 ;;
+        --stock-dock) STOCK_DOCK=1 ;;
+        --all) REMOVE_ALL=1 ;;
+        -h|--help)
+            sed -n '2,30p' "$0" | sed 's/^# \{0,1\}//'
+            exit 0
+            ;;
+        *)
+            echo "unknown option: $arg (try --help)" >&2
+            exit 2
+            ;;
+    esac
+done
+
+if [ "$DRY" = 1 ]; then
+    echo "dry run — nothing will be changed."
+    echo
+fi
+
+# Runs a command, or prints it. `rm -rf` and `launchctl` go through here so a dry run cannot touch
+# anything by accident.
+run() {
+    if [ "$DRY" = 1 ]; then
+        printf '  would: %s\n' "$*"
+    else
+        "$@"
+    fi
+}
+
+say() { echo "$*"; }
+
+# MARK: the bar itself
+
+if launchctl print "$DOMAIN/$LABEL" >/dev/null 2>&1; then
+    say "stopping the bar and unloading the agent"
+    run launchctl bootout "$DOMAIN/$LABEL"
+elif pgrep -f "myBar.app/Contents/MacOS/myBar" >/dev/null 2>&1; then
+    # Started by hand rather than by launchd; Quit leaves it running, so it has to be signalled.
+    say "stopping a bar that launchd did not start"
+    if [ "$DRY" = 1 ]; then
+        printf '  would: pkill -f %s\n' "myBar.app/Contents/MacOS/myBar"
+    else
+        pkill -f "myBar.app/Contents/MacOS/myBar" || true
+    fi
+else
+    say "the bar is not running and the agent is not loaded"
+fi
+
+if [ -f "$PLIST" ]; then
+    say "removing the login item"
+    run rm -f "$PLIST"
+else
+    say "no login item to remove"
+fi
+
+# MARK: the Dock
+
+if [ "$STOCK_DOCK" = 1 ]; then
+    say "putting the Dock back to macOS's defaults"
+    if [ "$DRY" = 1 ]; then
+        printf '  would: defaults write com.apple.dock autohide -bool false\n'
+        printf '  would: defaults write com.apple.dock tilesize -int 64\n'
+        printf '  would: defaults delete com.apple.dock autohide-delay\n'
+        printf '  would: defaults delete com.apple.dock autohide-time-modifier\n'
+        printf '  would: killall Dock\n'
+    else
+        defaults write com.apple.dock autohide -bool false
+        defaults write com.apple.dock tilesize -int 64
+        defaults delete com.apple.dock autohide-delay 2>/dev/null || true
+        defaults delete com.apple.dock autohide-time-modifier 2>/dev/null || true
+        killall Dock 2>/dev/null || true
+    fi
+elif [ -f "$SUPPORT/dock-backup.sh" ]; then
+    say "putting the Dock back the way myBar found it"
+    run ./scripts/show-dock.sh
+else
+    say "no Dock snapshot: leaving the Dock alone"
+    say "  (if it is still hidden, ./scripts/show-dock.sh brings it back, or run this with --stock-dock)"
+fi
+
+# MARK: settings and leftovers
+
+say "deleting the settings domain"
+if [ "$DRY" = 1 ]; then
+    printf '  would: defaults delete %s\n' "$LABEL"
+else
+    defaults delete "$LABEL" 2>/dev/null || true
+fi
+
+if [ -d "$SUPPORT" ]; then
+    say "removing $SUPPORT"
+    run rm -rf "$SUPPORT"
+fi
+
+# MARK: the app, the certificate, the keypair
+
+if [ "$REMOVE_ALL" = 1 ]; then
+    if [ -d myBar.app ]; then
+        say "deleting the built app"
+        run rm -rf myBar.app
+    fi
+
+    if [ -f "$SIGNING/cert.pem" ]; then
+        # No -d: make-signing-identity.sh trusts it in the user domain, not the admin one.
+        say "removing the certificate's trust setting"
+        run security remove-trusted-cert "$SIGNING/cert.pem"
+    fi
+
+    if security find-identity -v -p codesigning 2>/dev/null | grep -q "$IDENTITY"; then
+        say "deleting the signing identity from the login keychain"
+        say "  (this one may ask for the keychain password)"
+        run security delete-identity -c "$IDENTITY" "$KEYCHAIN"
+    else
+        say "no signing identity to delete"
+    fi
+
+    if [ -d "$SIGNING" ]; then
+        say "removing the signing keypair"
+        run rm -rf "$SIGNING"
+    fi
+else
+    say "keeping the built app, the certificate and the keypair — add --all to remove them"
+fi
+
+say ""
+
+# MARK: what is left
+
+cat <<'LEFT'
+Still to do by hand, because no supported command line reaches it:
+
+  Accessibility   System Settings → Privacy & Security → Accessibility.
+                  Select myBar and press −. The entry stays in the list until it is removed there,
+                  even after the app is gone — macOS keeps the grant and shows a row for a process
+                  that no longer exists.
+
+Nothing else was written outside this folder: the bar keeps no launch daemon, no helper, no
+system extension and no privileged helper, and it never edited com.apple.dock itself.
+
+LEFT
+
+if [ "$DRY" = 1 ]; then
+    echo "dry run — the commands above were printed, not run."
+fi

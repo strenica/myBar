@@ -89,6 +89,30 @@ rename this folder and run `install` again**. The build pins its deployment targ
 because a binary whose minimum macOS is newer than the system is silently unlaunchable — `open`
 fails with error -10825, even though the executable still runs from a terminal.
 
+## Uninstall
+
+```bash
+./scripts/uninstall.sh --dry-run              # print every step, change nothing
+./scripts/uninstall.sh                        # stop it, remove the login item, restore the Dock
+./scripts/uninstall.sh --stock-dock           # ... with macOS's own Dock defaults, not the snapshot
+./scripts/uninstall.sh --all                  # ... and delete the app, the certificate and the keypair
+```
+
+What a bar leaves behind is not one file: a LaunchAgent starts it, the settings domain holds what it
+looked like, a snapshot holds what the Dock looked like before it was hidden, a built app is what
+runs, and a self-signed certificate is what the Accessibility grant survives rebuilds on. The script
+handles all of them, and it never touches this folder — the source is the one thing an uninstaller
+should not decide to delete.
+
+By default the Dock goes back to **what it was before myBar first hid it**, from
+`~/Library/Application Support/myBar/dock-backup.sh`. `--stock-dock` ignores that and writes macOS's
+own values instead: visible, 64 pt tiles, no reveal delay. If no snapshot exists, the script leaves
+the Dock alone and says so — the way back is `./scripts/show-dock.sh`.
+
+One step is always manual, because no supported command line reaches it: **the Accessibility grant**.
+Open System Settings → Privacy & Security → Accessibility, select myBar and press −. The row stays
+in that list until it is removed there, even after the app is gone.
+
 ## The real Dock
 
 The Dock draws in the same strip as the bar, so take it off the screen:
@@ -284,3 +308,11 @@ aside. Either way the app keeps no code path that touches `com.apple.dock`.
 | `src/Settings.swift` | Persisted preferences |
 | `src/SettingsView.swift` | The settings form |
 | `src/SettingsWindow.swift` | The settings window |
+| `src/Tray.swift` | Which running applications have no window, and belong in the tray |
+| `src/LastWindow.swift` | Which of them to quit when the last window closes |
+| `src/Occlusion.swift` | What covers the strip, the cover modes, what counts as fullscreen, and the pids the window server is drawing |
+| `src/Zoom.swift` | The double-click rule: what counts as a title bar, the frame a zoom should produce, the AX flip |
+| `src/ZoomTap.swift` | The event tap that takes the double-click, on its own thread |
+| `src/Caffeine.swift` | The cup's power assertions |
+| `src/SystemAccess.swift` | The system's Reduce Motion, Reduce Transparency and Increase Contrast switches |
+| `src/Access.swift` | Contrast and the defaults a colour is read from |
