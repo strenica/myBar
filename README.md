@@ -17,6 +17,8 @@ highlighted and minimized ones dimmed.
 - A cup at the right end keeps the Mac awake: click it to toggle, right-click for 5, 10, 15,
   20, 30 or 60 minutes, or until you turn it off. The minutes left show beside it.
 - Visible all the time by default; auto-hide is optional.
+- A window zoomed with a title-bar double-click stops at the bar instead of running under it
+  (see [The real Dock](#the-real-dock)).
 - Steps aside while a window fills the screen — a film, a browser tab gone full screen — and
   comes back when you leave.
 - No Dock icon, no menu bar. Right-click the empty part of the bar for settings and Quit.
@@ -40,16 +42,33 @@ under Privacy & Security → Accessibility. Without the grant the bar has nothin
 
 ## The real Dock
 
-macOS gives the Dock the bottom strip and will not let another app reserve it, so the Dock draws in
-the same place as the bar: its tiles show through the material, and a click on the bar's empty area
-can land on them. To take the Dock off the screen:
+macOS reserves screen space for the Dock and the menu bar and for nothing else, and a window lays
+itself out against that reserved frame. So the only way a zoom can be made to stop at the bar's top
+edge is to have a Dock of the bar's height underneath it — that is what the bar uses:
+
+```bash
+./scripts/small-dock.sh
+```
+
+It reads the bar's height, sets the Dock's tiles so macOS reserves the same strip, and restarts the
+Dock once. Measured on a 40 pt bar: the reservation becomes 40 pt (`visibleFrame` `0,40 1470x883`),
+so a zoom stops on the bar's top edge. The bar is drawn opaque, so the Dock sitting there is invisible
+behind it.
+
+Make the setting once and leave it alone. The Dock only re-reads its preferences when it restarts, and
+a strip that is taken and then told to hide can stay reserved with no window able to use it, which
+takes a logout or a toggle in System Settings to clear. That is why neither the app nor the script
+toggles the Dock per window or per full-screen transition.
+
+If you would rather have no Dock on the screen at all — at the cost of zoomed windows running to the
+bottom edge, where the bar then stands down instead of staying:
 
 ```bash
 ./scripts/hide-dock.sh
 ```
 
 It turns on auto-hide with a reveal delay long enough that touching the bottom edge never brings the
-Dock back, then restarts the Dock once. The settings it found are saved to
+Dock back, then restarts the Dock once. Both scripts save the settings they found to
 `~/Library/Application Support/myBar/dock-backup.sh` on the first run, and
 
 ```bash
@@ -57,8 +76,10 @@ Dock back, then restarts the Dock once. The settings it found are saved to
 ```
 
 puts them back and restarts the Dock again. No saved copy means the macOS defaults: visible, 64 pt
-tiles, no delay. myBar itself never reads or writes `com.apple.dock` — only these two scripts do, and
-only when you run them.
+tiles, no delay. myBar itself never reads or writes `com.apple.dock` — only these scripts do, and only
+when you run them. The Dock has to stay at the bottom edge and on the display the bar is on: that is
+the only place macOS reserves, and Cmd+Tab, Mission Control, Spaces and the minimize target stay with
+Dock.app no matter what.
 
 ## Settings
 
@@ -68,7 +89,7 @@ Changes apply as you make them.
 | Setting | Default | Effect |
 | --- | --- | --- |
 | Auto-hide | off | Slides the bar off the bottom edge, leaving one pixel as a hot edge to summon it. |
-| Step aside when covered | on | Stands down while any window is drawn over the bar's strip — a film, a full-screen browser tab, a window zoomed to the bottom edge — and returns when the strip is clear. Nothing else is touched: the Dock keeps its own settings. Browsers resize their window instead of switching Space, so this is read from the window server three times a second. |
+| Step aside when covered | on | Stands down while any window is drawn over the bar's strip — a film, a full-screen browser tab, a window zoomed to the bottom edge on a display where nothing is reserved — and returns when the strip is clear. Nothing else is touched: the Dock keeps its own settings. Browsers resize their window instead of switching Space, so this is read from the window server three times a second. |
 | Height | 40 pt | Bar height. |
 | Keep window order fixed | on | Off, buttons follow window stacking, so the window you click jumps to the start. |
 | Show window titles | on | Off, buttons are icon-only and shrink to the icon. |
@@ -91,20 +112,6 @@ To print the window list the way the app sees it (useful when the bar looks wron
 open -n ./myBar.app --env MYBAR_DUMP=/tmp/mybar.txt --args --dump
 cat /tmp/mybar.txt
 ```
-
-## Getting the real Dock out of the way
-
-myBar does not and cannot replace the Dock — it only draws over it, so the two overlap at the
-bottom edge. The system Dock has to be hidden separately:
-
-```bash
-defaults write com.apple.dock autohide -bool true
-killall Dock
-```
-
-`autohide-delay` / `autohide-time-modifier` make it slower to appear if you want to hide it more
-aggressively. Note that Cmd+Tab, Mission Control, Spaces and the minimize target stay with
-Dock.app regardless.
 
 ## Signing
 
@@ -129,24 +136,30 @@ strip wins, while a window that stops at the strip's top edge does not.
 
 ## Maximized windows and the bar
 
-The bar floats over other windows, so a window zoomed with a title-bar double-click uses the whole
-screen and its bottom edge ends up behind the bar. macOS gives no way for a third-party app to
-reserve screen space: `NSScreen.visibleFrame` belongs to the Dock and the menu bar, and nothing else.
+A window zoomed with a title-bar double-click lays itself out against the frame macOS reserves for
+the Dock and the menu bar, and no third-party app can add to that frame. So the bar does not push
+windows around: it lives inside a strip of the Dock's making (`scripts/small-dock.sh`), and a zoom
+stops on its top edge.
 
-myBar used to borrow the Dock's strip for that — set the Dock to stay visible at the bar's height
-and draw over it — and it is not survivable on macOS 26. Once the strip is taken, macOS keeps
-reserving it long after the Dock has been told to hide: measured with the Dock running and
-`autohide = 1`, the reservation stayed at 42 pt through repeated restarts, and it only clears by
-toggling "Automatically hide and show the Dock" in System Settings. Twice that turned into a stuck
-desktop — a dead strip no window could use, the bar parked at `x = -1319` with a fragment of it on
-screen, and the Dock's own placement out of step with the screen. So myBar does not touch the Dock at
-all any more: no borrowing, no restarts, no writes to `com.apple.dock`.
+Measured on macOS 26 with a 40 pt bar: the reservation is 40 pt (`visibleFrame` `0,40 1470x883`), and
+a real title-bar double-click on a Terminal window landed it at `0,33 1469x874` — bottom edge at
+y=49, above the strip, with the bar still on screen.
 
-What is left is a single rule, and it needs no reservation: the bar stands down while anything is
-drawn over the strip it occupies, and comes back when the strip is clear. A fullscreen Space, a
-browser's video fullscreen (which is only a window resize) and a window zoomed to the bottom edge all
-count. Where the Dock happens to reserve its own strip, a zoom stops above the bar and the bar stays —
-so the same rule gives the good outcome on both kinds of display.
+Resizing the window out of the bar afterwards does not work, and was measured: a window that is
+already zoomed refuses the new size (Helium/Chromium accepted the write and stayed 923 pt tall
+through every sample for three seconds), while a plain resize of the same window holds. Browsing
+code that tries again is wasted effort.
+
+Where nothing is reserved — a second display, or the Dock hidden with `scripts/hide-dock.sh` — the
+same zoom runs to the bottom edge, and the bar stands down instead of staying, which is the
+**Step aside when covered** setting. A fullscreen Space and a browser's video fullscreen (a window
+resize with no Space of its own) always behave that way, reservation or not.
+
+Earlier versions had the app itself borrow the Dock's strip, restarting the Dock to claim it and to
+give it back. That is the part that is not survivable: a strip that is taken and then told to hide
+stays reserved, twice leaving a dead strip no window could use and the bar parked at `x = -1319`.
+So the app still keeps no code path that touches `com.apple.dock`; the strip is set once by a script,
+which never toggles it per window or per full-screen transition.
 
 ## Known limits
 

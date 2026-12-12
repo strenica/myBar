@@ -52,7 +52,10 @@ struct BarView: View {
                 }
         }
         .background {
-            Rectangle().fill(.ultraThinMaterial)
+            // Opaque on purpose. A Dock is kept alive at the bar's height so macOS reserves this
+            // strip and zoomed windows stop at its top edge; a material would show that Dock's
+            // tiles through the bar instead of hiding it.
+            Rectangle().fill(Color(nsColor: .windowBackgroundColor))
         }
         .overlay(alignment: .top) {
             Rectangle().fill(.separator).frame(height: 1)
