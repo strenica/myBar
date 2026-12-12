@@ -50,6 +50,7 @@ struct SettingsView: View {
 
             Section("About") {
                 caption("myBar lists one button per window. Changes apply as you make them.")
+                caption("The real Dock can be hidden with scripts/hide-dock.sh and brought back with scripts/show-dock.sh.")
             }
         }
         .formStyle(.grouped)

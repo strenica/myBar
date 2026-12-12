@@ -38,6 +38,28 @@ open ./myBar.app
 On first launch the bar shows a permission row: click **Open Settings**, then switch myBar on
 under Privacy & Security → Accessibility. Without the grant the bar has nothing to list.
 
+## The real Dock
+
+macOS gives the Dock the bottom strip and will not let another app reserve it, so the Dock draws in
+the same place as the bar: its tiles show through the material, and a click on the bar's empty area
+can land on them. To take the Dock off the screen:
+
+```bash
+./scripts/hide-dock.sh
+```
+
+It turns on auto-hide with a reveal delay long enough that touching the bottom edge never brings the
+Dock back, then restarts the Dock once. The settings it found are saved to
+`~/Library/Application Support/myBar/dock-backup.sh` on the first run, and
+
+```bash
+./scripts/show-dock.sh
+```
+
+puts them back and restarts the Dock again. No saved copy means the macOS defaults: visible, 64 pt
+tiles, no delay. myBar itself never reads or writes `com.apple.dock` — only these two scripts do, and
+only when you run them.
+
 ## Settings
 
 Click the gear at the right end of the bar, or right-click the bar and choose **Settings…**.
