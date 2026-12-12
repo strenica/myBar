@@ -130,6 +130,7 @@ screen of settings, so the table below says which page each one is on.
 | Bar | Double-click stops at the bar | on | Takes the title-bar double-click before the window zooms, and gives the window the frame a zoom would have if the screen ended at the bar. Only the double-click: the green button and edge-drag tiling still run to the screen edge, where the bar steps aside. Needs Accessibility, which the bar already needs. |
 | Bar | When a window covers the bar | Stay on top | **Stay on top** draws the bar over whatever slides onto it — a window dragged down, a green-button zoom, an edge-tiled window. **Step aside** takes the bar off the screen instead and brings it back when the strip is clear. Either way something that fills the whole display still takes it away: a full-screen Space, or a browser's video fullscreen. |
 | Bar | Show the cup | on | Off, the bar ends at the gear and the Mac can sleep on its own. |
+| Bar | Show the gear | on | Off, the gear is gone too. With both hidden the bar is buttons only — right-click it for Settings… and Quit. |
 | Appearance | Height | 40 pt | Bar height. |
 | Appearance | Colour | system | The bar's own colour. Empty means the system's window colour, which follows light and dark mode. |
 | Appearance | Background opacity | 100 % | Below 100 % the windows behind the bar show through it. |
@@ -148,6 +149,10 @@ screen of settings, so the table below says which page each one is on.
 | Access | Use the system's accessibility settings | on | Follows Reduce Motion (no slide when buttons change places), Reduce Transparency (the bar is opaque) and Increase Contrast. |
 | Pins | Pinned colour | blue | The colour a pinned application is drawn in, picked with a colour wheel. The list under it shows what is pinned, with a Remove button. |
 | Sleep | Keep the display awake too | on | While the cup is on, the screen stays on. Off, the Mac stays awake but the display still sleeps on its own timer. |
+
+**Restore the defaults** is on the About page. It asks first, then puts every setting on these pages
+back the way it shipped. Pinned applications, the arrangement of the bar and the window frames the
+double-click remembers are kept — they are content, not settings.
 
 Settings persist in the app's defaults domain:
 
