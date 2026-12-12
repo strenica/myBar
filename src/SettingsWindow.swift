@@ -8,7 +8,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
 
     // Matches the frame SettingsView asks for; the hosting view would resize the window to it
     // anyway, so leaving a different number here only misleads.
-    private static let size = NSSize(width: 460, height: 560)
+    private static let size = NSSize(width: 660, height: 470)
 
     private init() {
         let window = NSWindow(
