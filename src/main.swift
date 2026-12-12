@@ -77,7 +77,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             .store(in: &cancellables)
 
-        settings.$stepAside
+        settings.$cover
             .dropFirst()
             .removeDuplicates()
             .sink { [weak self] _ in self?.updateOcclusion() }
@@ -205,15 +205,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func updateOcclusion() {
         guard let panel else { return }
-        // Nothing to do while the feature is off, and no scan either: it is a few milliseconds
-        // of window-server traffic per second that a user who turned it off should not pay. A bar
-        // that is already off the screen keeps the check alive so it can come back.
-        guard settings.stepAside || isSteppedAside else { return }
-
         let screen = barScreen()
         let covered: Bool
-        if let screen, settings.stepAside {
-            covered = Occlusion.occludes(Geometry.shownFrame(on: screen))
+        if let screen {
+            covered = Occlusion.takesBarAway(Geometry.shownFrame(on: screen),
+                                             windows: Occlusion.candidateWindows(),
+                                             fullscreen: Occlusion.takesTopStrip(display: screen.frame),
+                                             mode: settings.cover)
         } else {
             covered = false
         }

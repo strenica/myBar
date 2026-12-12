@@ -17,6 +17,8 @@ highlighted and minimized ones dimmed.
 - A cup at the right end keeps the Mac awake: click it to toggle, right-click for 5, 10, 15,
   20, 30 or 60 minutes, or until you turn it off. The minutes left show beside it.
 - Visible all the time by default; auto-hide is optional.
+- A window that slides over the bar goes underneath it, or takes the bar off the screen instead —
+  your choice, with a background-opacity slider if you want the window to show through.
 - A window zoomed with a title-bar double-click stops at the bar instead of running under it
   (see [Maximized windows and the bar](#maximized-windows-and-the-bar)).
 - Steps aside while a window fills the screen — a film, a browser tab gone full screen — and
@@ -89,7 +91,8 @@ Changes apply as you make them.
 | --- | --- | --- |
 | Auto-hide | off | Slides the bar off the bottom edge, leaving one pixel as a hot edge to summon it. |
 | Double-click stops at the bar | on | Takes the title-bar double-click before the window zooms, and gives the window the frame a zoom would have if the screen ended at the bar. Only the double-click: the green button and edge-drag tiling still run to the screen edge, where the bar steps aside. Needs Accessibility, which the bar already needs. |
-| Step aside when covered | on | Stands down while any window is drawn over the bar's strip — a film, a full-screen browser tab, a window zoomed to the bottom edge on a display where nothing is reserved — and returns when the strip is clear. Nothing else is touched: the Dock keeps its own settings. Browsers resize their window instead of switching Space, so this is read from the window server three times a second. |
+| When a window covers the bar | Stay on top | **Stay on top** draws the bar over whatever slides onto it — a window dragged down, a green-button zoom, an edge-tiled window. **Step aside** takes the bar off the screen instead and brings it back when the strip is clear. Either way something that fills the whole display still takes it away: a full-screen Space, or a browser's video fullscreen. Read from the window server three times a second. |
+| Background opacity | 100 % | Below 100 % the windows behind the bar show through it. |
 | Height | 40 pt | Bar height. |
 | Keep window order fixed | on | Off, buttons follow window stacking, so the window you click jumps to the start. |
 | Show window titles | on | Off, buttons are icon-only and shrink to the icon. |
@@ -130,11 +133,11 @@ then needs its permission re-granted after each build.
 ./scripts/test.sh
 ```
 
-39 cases over the three rules that are decidable without a window server: the ordering rules (a
+48 cases over the four rules that are decidable without a window server: the ordering rules (a
 focused window must not move, a new window is appended, a closed one leaves the others in place), the
-occlusion rule (anything drawn over the strip takes the bar off the screen, while a window that stops
-at the strip's top edge does not), and the double-click rule (what counts as a title bar, what is left
-to the application, and the frame a zoom should produce).
+occlusion rule (what is drawn over the strip, and what counts as a fullscreen display), the cover mode
+(which of the two takes the bar away), and the double-click rule (what counts as a title bar, what is
+left to the application, and the frame a zoom should produce).
 
 ## Maximized windows and the bar
 
@@ -153,9 +156,9 @@ edge — and the second double-click put it back at `275,155 920x436`.
 Two deliberate limits. Only the double-click is taken: the green button and edge-drag tiling still run
 to the screen edge, and a window the application zoomed itself is left alone — its own double-click
 toggles it back, and a window that has zoomed refuses to be resized anyway. Those windows cover the
-strip until they are toggled back, and the bar stands down while they do (**Step aside when covered**),
-as it does for a fullscreen Space and a browser's video fullscreen, which are a window resize with no
-Space of its own.
+strip until they are toggled back. With **When a window covers the bar** left on *Stay on top* the bar
+stays drawn over such a window; on *Step aside* it leaves the screen. A full-screen Space and a
+browser's video fullscreen take the bar away in both modes, since they fill the display.
 
 Turn the tap off with **Double-click stops at the bar**; myBar then zooms like macOS does and stands
 aside. Either way the app keeps no code path that touches `com.apple.dock`.

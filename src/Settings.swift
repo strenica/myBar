@@ -14,9 +14,11 @@ final class Settings: ObservableObject {
         static let showTitles = "showTitles"
         static let keepDisplayAwake = "keepDisplayAwake"
         static let iconSize = "iconSize"
-        // Historic key name: renamed in the UI when the rule widened from "fullscreen" to
-        // "anything drawn over the strip". Kept so a stored preference survives the change.
-        static let stepAside = "hideInFullscreen"
+        static let cover = "coverMode"
+        static let barOpacity = "barOpacity"
+        // Historic: "step aside when covered" as a boolean, under its first name. Read once to
+        // migrate, then removed — two ways to say the same thing is how settings drift apart.
+        static let legacyStepAside = "hideInFullscreen"
         static let doubleClickZoom = "doubleClickZoom"
     }
 
@@ -30,6 +32,15 @@ final class Settings: ObservableObject {
         where defaults.object(forKey: stale) != nil {
             defaults.removeObject(forKey: stale)
         }
+        // The old boolean said "step aside while covered". Anything that was covered by a window
+        // stood down; now the default is to draw over it, and the boolean decides the migration.
+        if defaults.object(forKey: Key.cover) == nil {
+            let steppedAside = (defaults.object(forKey: Key.legacyStepAside) as? Bool) ?? false
+            defaults.set(steppedAside ? CoverMode.stepAside.rawValue : CoverMode.stayOnTop.rawValue,
+                         forKey: Key.cover)
+        }
+        defaults.removeObject(forKey: Key.legacyStepAside)
+
         defaults.register(defaults: [
             Key.autoHide: false,
             // Accessibility returns windows in front-to-back order, so without this the
@@ -40,8 +51,10 @@ final class Settings: ObservableObject {
             Key.showTitles: true,
             Key.keepDisplayAwake: false,
             Key.iconSize: 16.0,
-            // On by default: a bar over a fullscreen film is the complaint that produced it.
-            Key.stepAside: true,
+            // Draw over a window that slides onto the bar, rather than disappearing under it.
+            // A fullscreen Space and a video fullscreen still take the bar away.
+            Key.cover: CoverMode.stayOnTop.rawValue,
+            Key.barOpacity: 1.0,
             // Also on by default: without it a title-bar double-click zooms a window over the bar.
             Key.doubleClickZoom: true
         ])
@@ -52,7 +65,8 @@ final class Settings: ObservableObject {
         showTitles = defaults.bool(forKey: Key.showTitles)
         keepDisplayAwake = defaults.bool(forKey: Key.keepDisplayAwake)
         iconSize = defaults.double(forKey: Key.iconSize)
-        stepAside = defaults.bool(forKey: Key.stepAside)
+        cover = CoverMode(rawValue: defaults.string(forKey: Key.cover) ?? "") ?? .stayOnTop
+        barOpacity = defaults.double(forKey: Key.barOpacity)
         doubleClickZoom = defaults.bool(forKey: Key.doubleClickZoom)
     }
 
@@ -82,11 +96,14 @@ final class Settings: ObservableObject {
         didSet { defaults.set(iconSize, forKey: Key.iconSize) }
     }
 
-    /// Stand down while a window is drawn over the bar's strip, and come back when it is clear.
-    /// Only the Dock can reserve screen space, so this is how the bar keeps out of the way of a
-    /// film, a fullscreen Space, or a window zoomed to the bottom edge.
-    @Published var stepAside: Bool {
-        didSet { defaults.set(stepAside, forKey: Key.stepAside) }
+    /// What the bar does while a window is drawn over its strip.
+    @Published var cover: CoverMode {
+        didSet { defaults.set(cover.rawValue, forKey: Key.cover) }
+    }
+
+    /// Opacity of the bar's background. Below 1 the windows behind it show through.
+    @Published var barOpacity: Double {
+        didSet { defaults.set(barOpacity, forKey: Key.barOpacity) }
     }
 
     /// Take the title-bar double-click before the window zooms, so it stops at the bar instead of

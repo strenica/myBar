@@ -10,8 +10,20 @@ struct SettingsView: View {
             Section("Bar") {
                 Toggle("Auto-hide", isOn: $settings.autoHide)
                 caption("Hides the bar until the pointer reaches the bottom edge of the screen.")
-                Toggle("Step aside when covered", isOn: $settings.stepAside)
-                caption("Stands down while any window is drawn over the bar's strip — a film, a full-screen browser tab, a window zoomed to the bottom edge — and comes back when the strip is clear. macOS only lets the Dock reserve bottom screen space, so a window that reaches the edge wins. Where the Dock does reserve its strip, a zoom stops above the bar and the bar stays. Read from the window server three times a second.")
+                Picker("When a window covers the bar", selection: $settings.cover) {
+                    Text("Stay on top").tag(CoverMode.stayOnTop)
+                    Text("Step aside").tag(CoverMode.stepAside)
+                }
+                caption("Stay on top draws the bar over whatever slides onto it. Step aside takes it off the screen instead. Either way something that fills the whole display — a full-screen Space or a film — takes the bar away. Read from the window server three times a second.")
+                HStack(spacing: 8) {
+                    Text("Background opacity")
+                    Slider(value: $settings.barOpacity, in: 0.5...1, step: 0.05)
+                    Text("\(Int((settings.barOpacity * 100).rounded())) %")
+                        .monospacedDigit()
+                        .foregroundStyle(.secondary)
+                        .frame(width: 44, alignment: .trailing)
+                }
+                caption("Below 100 % the windows behind the bar show through it, window titles included.")
                 Toggle("Double-click stops at the bar", isOn: $settings.doubleClickZoom)
                 caption("Takes the title-bar double-click before the window zooms, and gives the window the frame a zoom would have if the screen ended at the bar. Only the double-click: the green button and edge-drag tiling still run to the screen edge, and the bar steps aside for those.")
                 Picker("Height", selection: $settings.barHeight) {

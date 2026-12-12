@@ -88,6 +88,31 @@ check("a window on another display does not",
 check("a hidden window is not in the list, and an empty list clears the bar",
       !Occlusion.occludes(bar, windows: []))
 
+print("staying on top")
+let slid = CGRect(x: 100, y: 0, width: 800, height: 500)                     // over the strip, below the top
+check("a window slid over the bar does not take it away",
+      !Occlusion.takesBarAway(bar, windows: [slid], fullscreen: false, mode: .stayOnTop))
+check("the same window does take it away when stepping aside",
+      Occlusion.takesBarAway(bar, windows: [slid], fullscreen: false, mode: .stepAside))
+check("a window that stops at the bar leaves it alone either way",
+      !Occlusion.takesBarAway(bar, windows: [zoomedToStrip], fullscreen: false, mode: .stayOnTop)
+      && !Occlusion.takesBarAway(bar, windows: [zoomedToStrip], fullscreen: false, mode: .stepAside))
+check("a fullscreen Space still takes the bar away",
+      Occlusion.takesBarAway(bar, windows: [], fullscreen: true, mode: .stayOnTop))
+check("a video fullscreen still takes it away",
+      Occlusion.takesBarAway(bar, windows: [fullscreen], fullscreen: true, mode: .stayOnTop))
+check("an empty display in either mode leaves the bar on screen",
+      !Occlusion.takesBarAway(bar, windows: [], fullscreen: false, mode: .stayOnTop)
+      && !Occlusion.takesBarAway(bar, windows: [], fullscreen: false, mode: .stepAside))
+
+print("the top of the display")
+check("a window across the menu bar's strip is what fullscreen looks like",
+      Occlusion.reachesTopOfDisplay(CGRect(x: 0, y: 923, width: 1470, height: 33), display: display))
+check("a window that fills the work area stops below it",
+      !Occlusion.reachesTopOfDisplay(CGRect(x: 0, y: 0, width: 1470, height: 923), display: display))
+check("a narrow window at the top is not fullscreen",
+      !Occlusion.reachesTopOfDisplay(CGRect(x: 0, y: 923, width: 700, height: 33), display: display))
+
 print("double-click zoom")
 // Cocoa coordinates: the bar sits on the bottom edge, the menu bar takes the top 33 pt.
 let zoomVisible = CGRect(x: 0, y: 0, width: 1470, height: 923)

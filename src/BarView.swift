@@ -46,16 +46,18 @@ struct BarView: View {
                     Button("Settings…") { SettingsWindowController.shared.present() }
                     Toggle("Auto-hide", isOn: $settings.autoHide)
                     Toggle("Window titles", isOn: $settings.showTitles)
-                    Toggle("Step aside when covered", isOn: $settings.stepAside)
+                    Picker("When covered", selection: $settings.cover) {
+                        Text("Stay on top").tag(CoverMode.stayOnTop)
+                        Text("Step aside").tag(CoverMode.stepAside)
+                    }
                     Divider()
                     Button("Quit myBar") { NSApp.terminate(nil) }
                 }
         }
         .background {
-            // Opaque on purpose. A Dock is kept alive at the bar's height so macOS reserves this
-            // strip and zoomed windows stop at its top edge; a material would show that Dock's
-            // tiles through the bar instead of hiding it.
-            Rectangle().fill(Color(nsColor: .windowBackgroundColor))
+            // Solid by default: a window slid under the bar must not read through it. The opacity
+            // is a setting for anyone who wants that anyway.
+            Rectangle().fill(Color(nsColor: .windowBackgroundColor).opacity(settings.barOpacity))
         }
         .overlay(alignment: .top) {
             Rectangle().fill(.separator).frame(height: 1)
