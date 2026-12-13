@@ -16,10 +16,9 @@ final class ZoomTap: NSObject {
     /// The main display's top edge, to turn a click into Cocoa coordinates.
     private var mainMaxY: CGFloat = 0
 
-    private var port: CFMachPort?
-    private var thread: Thread?
-    private var running = false
     private let ownPID = ProcessInfo.processInfo.processIdentifier
+    /// Whether the rule is switched on. Read on the tap thread, written from the main thread.
+    private var enabled = true
 
     /// A frame a window had before myBar maximized it.
     ///
@@ -32,6 +31,10 @@ final class ZoomTap: NSObject {
         let frame: CGRect
         let at: Date
     }
+
+    /// Guards `saved`: this tap's own thread writes it, and the mover's tap reads it through
+    /// `zoomByChord`.
+    private let savedLock = NSLock()
 
     /// Frames to go back to on the second double-click, by window identity. `CFHash` of the AX
     /// window element, the same id the bar diffs on.
@@ -52,61 +55,35 @@ final class ZoomTap: NSObject {
         state.unlock()
     }
 
-    // MARK: lifetime
-
-    func start() {
-        guard !running else { return }
+    override init() {
+        super.init()
         loadSaved()
-        running = true
-        let thread = Thread { [weak self] in self?.run() }
-        thread.name = "myBar double-click tap"
-        thread.qualityOfService = .userInteractive
-        self.thread = thread
-        thread.start()
     }
 
-    func stop() {
-        guard running else { return }
-        running = false
-        if let port { CGEvent.tapEnable(tap: port, enable: false) }
-        if let thread { perform(#selector(stopLoop), on: thread, with: nil as Any?, waitUntilDone: false) }
-    }
+    // MARK: the switch
 
-    @objc private func stopLoop() {
-        CFRunLoopStop(CFRunLoopGetCurrent())
-    }
-
-    private func run() {
-        let mask = (1 << CGEventType.leftMouseDown.rawValue) | (1 << CGEventType.leftMouseUp.rawValue)
-        guard let port = CGEvent.tapCreate(
-            tap: .cgSessionEventTap,
-            place: .headInsertEventTap,
-            options: .defaultTap,
-            eventsOfInterest: CGEventMask(mask),
-            callback: zoomTapCallback,
-            userInfo: Unmanaged.passUnretained(self).toOpaque()
-        ) else {
-            // No tap means myBar falls back to the old behaviour: the application zooms itself, its
-            // window covers the bar, and the occlusion rule takes the bar off the screen.
-            running = false
-            return
-        }
-        self.port = port
-        let source = CFMachPortCreateRunLoopSource(nil, port, 0)
-        CFRunLoopAddSource(CFRunLoopGetCurrent(), source, .commonModes)
-        CGEvent.tapEnable(tap: port, enable: true)
-        CFRunLoopRun()
+    /// On or off, from the main thread. The tap itself belongs to `MouseTap`; a rule that is off just
+    /// passes everything.
+    func setEnabled(_ on: Bool) {
+        state.lock()
+        enabled = on
+        state.unlock()
     }
 
     // MARK: the decision
 
-    fileprivate func handle(type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
+    func handle(type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
         let pass = Unmanaged.passUnretained(event)
-
-        switch type {
-        case .tapDisabledByTimeout, .tapDisabledByUserInput:
-            if let port { CGEvent.tapEnable(tap: port, enable: true) }
+        state.lock()
+        let enabled = self.enabled
+        state.unlock()
+        guard enabled else {
+            swallowingUp = false
             return pass
+        }
+
+        fputs("zoom: type=\(type.rawValue) enabled=\(enabled) state=\(event.getIntegerValueField(.mouseEventClickState)) at \(event.location)\n", stderr)
+        switch type {
         case .leftMouseUp:
             if swallowingUp {
                 swallowingUp = false
@@ -115,16 +92,12 @@ final class ZoomTap: NSObject {
             return pass
         case .leftMouseDown:
             guard event.getIntegerValueField(.mouseEventClickState) == 2 else { return pass }
-            state.lock()
-            let regions = self.regions
-            let top = self.mainMaxY
-            state.unlock()
             // The display the click is on decides which bar the window is cut at; a click on a screen
             // with no bar of its own (the setting is off) is left to the application.
-            guard let index = Zoom.display(containing: event.location,
-                                           displays: regions.map(\.display),
-                                           mainMaxY: top) else { return pass }
-            let target = regions[index].target
+            guard let target = targetFrame(for: event.location) else {
+                fputs("zoom: no target\n", stderr)
+                return pass
+            }
             guard let probe = AX.hitTest(at: event.location) else { return pass }
             var pid: pid_t = 0
             AXUIElementGetPid(probe.window, &pid)
@@ -132,33 +105,76 @@ final class ZoomTap: NSObject {
             // the element, so for the settings window it ran AppKit's window code *here*, on the tap
             // thread, and trapped in the window-server transaction — the bar died mid-double-click.
             guard pid != ownPID else { return pass }
+            fputs("zoom: role=\(probe.hit.role) window=\(probe.hit.window) claims=\(Zoom.claims(probe.hit)) pid=\(pid) own=\(ownPID)\n", stderr)
             guard Zoom.claims(probe.hit) else { return pass }
-            let key = UInt(CFHash(probe.window))
-            // A window id outlives the window it was given to; a different process is a miss.
-            if let entry = saved[key], entry.pid != pid { saved.removeValue(forKey: key) }
-            let decision = Zoom.decide(current: probe.hit.window, target: target,
-                                       hasSaved: saved[key] != nil)
-            if decision == .pass {
-                // Larger than the bar's frame: usually the application's own zoom, which it refuses
-                // to resize — but a window that is merely larger than the strip does take the frame,
-                // and leaving it there is the complaint that started this. Write the frame, and only
-                // swallow the click if the window actually moved; otherwise the application gets it,
-                // which is how its own zoom is undone.
-                guard Zoom.isLargerThanTarget(probe.hit.window, target: target) else { return pass }
-                AX.setFrame(target, of: probe.window)
-                guard let moved = AX.frame(of: probe.window),
-                      Zoom.isMaximized(moved, target: target) else { return pass }
-                swallowingUp = true
-                remember(probe.hit.window, key: key, pid: pid)
-                return nil
-            }
+            // The remembered frames are shared with the mover's chord-held double-click, which runs
+            // on another thread, so every look at `saved` happens under this lock.
+            savedLock.lock()
+            let took = zoom(probe: probe, target: target, pid: pid)
+            savedLock.unlock()
+            guard took else { return pass }
             swallowingUp = true
-            apply(decision, to: probe.window, current: probe.hit.window,
-                  target: target, key: key, pid: pid)
             return nil
         default:
             return pass
         }
+    }
+
+    /// The frame a zoom should produce for the bar on the display `point` is on, or nil when that
+    /// display has no bar of its own.
+    private func targetFrame(for point: CGPoint) -> CGRect? {
+        state.lock()
+        let regions = self.regions
+        let top = self.mainMaxY
+        state.unlock()
+        guard let index = Zoom.display(containing: point, displays: regions.map(\.display),
+                                       mainMaxY: top) else { return nil }
+        return regions[index].target
+    }
+
+    /// The rule and the memory together: maximize, restore, hold, or leave the window to the
+    /// application. The caller holds `savedLock`. Returns whether the click was taken.
+    ///
+    /// One implementation for both callers — this tap's title-bar double-click and the mover's
+    /// chord-held one — because two copies of the remembered frames would drift, and the frame to put
+    /// back is the whole feature.
+    private func zoom(probe: (hit: ZoomHit, window: AXUIElement), target: CGRect, pid: pid_t) -> Bool {
+        let key = UInt(CFHash(probe.window))
+        // A window id outlives the window it was given to; a different process is a miss.
+        if let entry = saved[key], entry.pid != pid { saved.removeValue(forKey: key) }
+        let decision = Zoom.decide(current: probe.hit.window, target: target,
+                                   hasSaved: saved[key] != nil)
+        if decision == .pass {
+            // Larger than the bar's frame: usually the application's own zoom, which it refuses
+            // to resize — but a window that is merely larger than the strip does take the frame,
+            // and leaving it there is the complaint that started this. Write the frame, and only
+            // take the click if the window actually moved; otherwise the application gets it,
+            // which is how its own zoom is undone.
+            guard Zoom.isLargerThanTarget(probe.hit.window, target: target) else { return false }
+            AX.setFrame(target, of: probe.window)
+            guard let moved = AX.frame(of: probe.window),
+                  Zoom.isMaximized(moved, target: target) else { return false }
+            remember(probe.hit.window, key: key, pid: pid)
+            return true
+        }
+        apply(decision, to: probe.window, current: probe.hit.window,
+              target: target, key: key, pid: pid)
+        return true
+    }
+
+    // MARK: for the mover
+
+    /// A chord-held double-click on a window, asked for by `WindowMoveTap` when the pointer is not on a
+    /// title bar: a title-bar double-click is already this tap's own, and the same click taken twice
+    /// would zoom and then unzoom. Returns whether the click was taken.
+    ///
+    /// Called on the mover's tap thread, so it takes the memory lock itself.
+    func zoomByChord(at point: CGPoint, probe: (hit: ZoomHit, window: AXUIElement), pid: pid_t) -> Bool {
+        guard pid != 0, pid != ownPID else { return false }
+        guard let target = targetFrame(for: point) else { return false }
+        savedLock.lock()
+        defer { savedLock.unlock() }
+        return zoom(probe: probe, target: target, pid: pid)
     }
 
     /// Maximize to the strip, or put back the frame the window had before myBar maximized it.
@@ -226,10 +242,4 @@ final class ZoomTap: NSObject {
             UserDefaults.standard.set(raw, forKey: ZoomTap.savedKey)
         }
     }
-}
-
-private let zoomTapCallback: CGEventTapCallBack = { _, type, event, userInfo in
-    guard let userInfo else { return Unmanaged.passUnretained(event) }
-    let tap = Unmanaged<ZoomTap>.fromOpaque(userInfo).takeUnretainedValue()
-    return tap.handle(type: type, event: event)
 }

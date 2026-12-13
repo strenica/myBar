@@ -65,14 +65,20 @@ enum MoveReach: String, CaseIterable, Identifiable {
 /// decision is the part worth pinning down, and it can be tested without a window server, an
 /// event tap or a permission.
 enum WindowMove {
-    /// Whether this mouse-down is taken from the application.
+    /// Whether this mouse-down starts a drag.
+    ///
+    /// Never the second click of a pair: a double-click is the double-click rule's — always on a title
+    /// bar, and with the chord held anywhere else on the window — and a drag that began on the second
+    /// click of one would have nothing to drag by. Without this the mover grabbed the second click of a
+    /// chorded double-click on a title bar, and the zoom never saw it.
     ///
     /// `own` is the bar's own process id, and the check is the crash in `ZoomTap` again: an
     /// Accessibility write is carried out by the process that owns the element, so writing a frame
     /// to one of our own windows runs AppKit's window code on the tap thread and traps. The bar's
     /// panels are windows of this process, so a chord held over the bar stays with the bar.
-    static func claims(flags: CGEventFlags, chord: MoveChord, reach: MoveReach,
+    static func claims(clickState: Int64, flags: CGEventFlags, chord: MoveChord, reach: MoveReach,
                        hit: ZoomHit, pid: pid_t, own: pid_t) -> Bool {
+        guard clickState != 2 else { return false }
         guard pid != 0, pid != own else { return false }
         guard chord.tests(flags) else { return false }
         guard hit.window.width > 0, hit.window.height > 0 else { return false }
@@ -80,6 +86,24 @@ enum WindowMove {
         case .content: return true
         case .titleBar: return Zoom.claims(hit)
         }
+    }
+
+    /// Whether a chord-held mouse-down is answered with the double-click rule — zoom to the bar, and
+    /// the same chord again to put it back — instead of starting a drag.
+    ///
+    /// Only the second click of a pair, only when the rule is switched on, and never on a title bar:
+    /// `ZoomTap` claims title-bar double-clicks itself, so taking the same click twice would zoom and
+    /// then unzoom. `reach` decides it too — *title bar only* means the chord touches nothing else,
+    /// double-click included.
+    static func zoomsOnDoubleClick(clickState: Int64, flags: CGEventFlags, chord: MoveChord,
+                                   reach: MoveReach, zoomEnabled: Bool, hit: ZoomHit,
+                                   pid: pid_t, own: pid_t) -> Bool {
+        guard zoomEnabled, clickState == 2 else { return false }
+        guard pid != 0, pid != own else { return false }
+        guard hit.window.width > 0, hit.window.height > 0 else { return false }
+        guard chord.tests(flags) else { return false }
+        guard reach == .content, !Zoom.claims(hit) else { return false }
+        return true
     }
 
     /// Where the window goes while the pointer is at `point`.
@@ -121,10 +145,17 @@ final class WindowMoveTap: NSObject {
     private let state = NSLock()
     private var chord: MoveChord = .optionShift
     private var reach: MoveReach = .content
+    /// Whether a chord-held double-click is the double-click rule's. Follows `doubleClickZoom`: a
+    /// zoom the user turned off is off for the chord too.
+    private var zoomsDoubleClicks = true
+    /// Whether the module is switched on. Read on the tap thread, written from the main thread.
+    private var enabled = false
 
-    private var port: CFMachPort?
-    private var thread: Thread?
-    private var running = false
+    /// The double-click rule itself, asked for when a chord-held double-click lands away from a title
+    /// bar. Set once, before `start()`, by the delegate: it is the same rule and the same remembered
+    /// frames as the title-bar double-click, so both answers cannot disagree.
+    var zoomByChord: ((CGPoint, (hit: ZoomHit, window: AXUIElement), pid_t) -> Bool)?
+
     private let ownPID = ProcessInfo.processInfo.processIdentifier
 
     /// The drag in progress. Only ever touched on the tap thread.
@@ -134,84 +165,37 @@ final class WindowMoveTap: NSObject {
     /// until the pointer comes up.
     private var swallowing = false
 
-    func update(chord: MoveChord, reach: MoveReach) {
+    func update(chord: MoveChord, reach: MoveReach, zoomsDoubleClicks: Bool, enabled: Bool) {
         state.lock()
         self.chord = chord
         self.reach = reach
+        self.zoomsDoubleClicks = zoomsDoubleClicks
+        self.enabled = enabled
         state.unlock()
-    }
-
-    // MARK: lifetime
-
-    func start() {
-        guard !running else { return }
-        running = true
-        let thread = Thread { [weak self] in self?.run() }
-        thread.name = "myBar window move tap"
-        thread.qualityOfService = .userInteractive
-        self.thread = thread
-        thread.start()
-    }
-
-    func stop() {
-        guard running else { return }
-        running = false
-        if let port { CGEvent.tapEnable(tap: port, enable: false) }
-        if let thread { perform(#selector(stopLoop), on: thread, with: nil as Any?, waitUntilDone: false) }
-    }
-
-    @objc private func stopLoop() {
-        CFRunLoopStop(CFRunLoopGetCurrent())
-    }
-
-    private func run() {
-        // A tap that was switched off partway through a drag leaves the grab behind, and every
-        // later mouse-down would look like a drag already running. Cleared here, on the tap thread,
-        // before this tap can be handed anything.
-        grab = nil
-        swallowing = false
-        let mask = (1 << CGEventType.leftMouseDown.rawValue)
-            | (1 << CGEventType.leftMouseDragged.rawValue)
-            | (1 << CGEventType.leftMouseUp.rawValue)
-        guard let port = CGEvent.tapCreate(
-            tap: .cgSessionEventTap,
-            place: .headInsertEventTap,
-            options: .defaultTap,
-            eventsOfInterest: CGEventMask(mask),
-            callback: windowMoveTapCallback,
-            userInfo: Unmanaged.passUnretained(self).toOpaque()
-        ) else {
-            // No tap without the Accessibility grant. The switch stays on and nothing moves: the
-            // same trade the double-click makes, and the settings page says where the grant lives.
-            running = false
-            return
-        }
-        self.port = port
-        let source = CFMachPortCreateRunLoopSource(nil, port, 0)
-        CFRunLoopAddSource(CFRunLoopGetCurrent(), source, .commonModes)
-        CGEvent.tapEnable(tap: port, enable: true)
-        CFRunLoopRun()
     }
 
     // MARK: the gesture
 
-    fileprivate func handle(type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
+    func handle(type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
         let pass = Unmanaged.passUnretained(event)
-
-        switch type {
-        case .tapDisabledByTimeout, .tapDisabledByUserInput:
-            // A drag in flight ends with the tap. A grab left behind would make every later
-            // mouse-down look like a drag already in progress and pass every one of them on.
+        state.lock()
+        let enabled = self.enabled
+        state.unlock()
+        guard enabled else {
+            // A grab from before the switch went off would make the next mouse-down look like a drag
+            // already in progress. Cleared here, on the thread that reads it.
             grab = nil
             swallowing = false
-            if let port { CGEvent.tapEnable(tap: port, enable: true) }
             return pass
+        }
 
+        switch type {
         case .leftMouseDown:
             guard grab == nil else { return pass }
             state.lock()
             let chord = self.chord
             let reach = self.reach
+            let zoomsDoubleClicks = self.zoomsDoubleClicks
             state.unlock()
             guard chord.tests(event.flags) else { return pass }
             // The hit test walks the application's tree — a web page nests dozens deep — so it
@@ -220,8 +204,20 @@ final class WindowMoveTap: NSObject {
             guard let probe = AX.hitTest(at: event.location) else { return pass }
             var pid: pid_t = 0
             AXUIElementGetPid(probe.window, &pid)
-            guard WindowMove.claims(flags: event.flags, chord: chord, reach: reach,
-                                    hit: probe.hit, pid: pid, own: ownPID) else { return pass }
+            let clickState = event.getIntegerValueField(.mouseEventClickState)
+            // A chord-held double-click away from a title bar is the double-click rule's, not a drag.
+            if WindowMove.zoomsOnDoubleClick(clickState: clickState, flags: event.flags, chord: chord,
+                                             reach: reach, zoomEnabled: zoomsDoubleClicks,
+                                             hit: probe.hit, pid: pid, own: ownPID),
+               let zoomByChord, zoomByChord(event.location, probe, pid) {
+                // The click pair is ours: the second down has gone to the rule, so the up that
+                // follows belongs to nobody and is swallowed with it.
+                swallowing = true
+                return nil
+            }
+            guard WindowMove.claims(clickState: clickState, flags: event.flags, chord: chord,
+                                    reach: reach, hit: probe.hit, pid: pid, own: ownPID)
+            else { return pass }
             grab = Grab(window: probe.window, frame: probe.hit.window,
                         point: event.location, written: probe.hit.window.origin)
             // The down being swallowed is the click that would have brought this window forward,
@@ -262,10 +258,4 @@ final class WindowMoveTap: NSObject {
             return pass
         }
     }
-}
-
-private let windowMoveTapCallback: CGEventTapCallBack = { _, type, event, userInfo in
-    guard let userInfo else { return Unmanaged.passUnretained(event) }
-    let tap = Unmanaged<WindowMoveTap>.fromOpaque(userInfo).takeUnretainedValue()
-    return tap.handle(type: type, event: event)
 }

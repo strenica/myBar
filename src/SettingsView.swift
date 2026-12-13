@@ -306,6 +306,7 @@ struct SettingsView: View {
                 Toggle("On", isOn: $settings.windowMove)
                     .disabled(!Feature.windowMove.isUnlocked)
                 caption(Feature.windowMove.summary)
+                caption("A double-click with the chord held gets the title-bar zoom anywhere on the window, and the second one puts it back. It follows the double-click switch on the Bar page, and Title bar only leaves it to the title bar.")
                 Picker("Hold", selection: $settings.windowMoveChord) {
                     ForEach(MoveChord.allCases) { chord in
                         Text(chord.title).tag(chord)

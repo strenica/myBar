@@ -212,15 +212,18 @@ check("every chord survives the trip through the defaults",
 
 let middle = ZoomHit(role: "AXGroup", ancestors: [], point: CGPoint(x: 500, y: 400), window: windowBox)
 func takes(_ hit: ZoomHit, _ chord: MoveChord = .optionShift, _ reach: MoveReach = .content,
-           pid: pid_t = 900) -> Bool {
-    WindowMove.claims(flags: chordFlags, chord: chord, reach: reach, hit: hit, pid: pid, own: 4242)
+           pid: pid_t = 900, clickState: Int64 = 1) -> Bool {
+    WindowMove.claims(clickState: clickState, flags: chordFlags, chord: chord, reach: reach,
+                      hit: hit, pid: pid, own: 4242)
 }
 check("anywhere in the window is grabbed when the reach is the whole window", takes(middle))
 check("the title bar only refuses the middle of the window", !takes(middle, .optionShift, .titleBar))
 check("the title bar only takes the band the double-click rule already knows", takes(hit("AXGroup", dy: 12), .optionShift, .titleBar))
 check("a click without the chord belongs to the application",
-      !WindowMove.claims(flags: [.maskShift], chord: .optionShift, reach: .content,
+      !WindowMove.claims(clickState: 1, flags: [.maskShift], chord: .optionShift, reach: .content,
                          hit: middle, pid: 900, own: 4242))
+check("the second click of a pair never starts a drag, on a title bar or anywhere else",
+      !takes(middle, clickState: 2) && !takes(hit("AXGroup", dy: 12), clickState: 2))
 check("the bar never grabs its own windows", !takes(middle, pid: 4242))
 check("a window that has no pid is not grabbed", !takes(middle, pid: 0))
 check("a hit with no window behind it is not grabbed",
@@ -245,6 +248,28 @@ check("the position is measured from the grab, so a half point the pointer moved
 check("one big move is the same place as two small ones from the same grab",
       WindowMove.moved(grabbedBox, from: CGPoint(x: 500, y: 300), to: CGPoint(x: 520, y: 300))
       .minX == WindowMove.moved(grabbedBox, from: CGPoint(x: 500, y: 300), to: CGPoint(x: 510, y: 300)).minX + 10)
+
+// A chord-held double-click anywhere on a window is the double-click rule's — the same frame, the same
+// memory of what to put back — except on a title bar, where ZoomTap has already taken the click.
+func zoomsDoubleClick(_ hit: ZoomHit, clickState: Int64 = 2, chord: MoveChord = .optionShift,
+                      reach: MoveReach = .content, zoomEnabled: Bool = true,
+                      flags: CGEventFlags = chordFlags, pid: pid_t = 900) -> Bool {
+    WindowMove.zoomsOnDoubleClick(clickState: clickState, flags: flags, chord: chord, reach: reach,
+                                  zoomEnabled: zoomEnabled, hit: hit, pid: pid, own: 4242)
+}
+check("a chord double-click in the content belongs to the zoom rule", zoomsDoubleClick(middle))
+check("only the second click of the pair zooms, the first is a grab", !zoomsDoubleClick(middle, clickState: 1))
+check("a title bar stays the double-click tap's, so the click is not taken twice",
+      !zoomsDoubleClick(hit("AXGroup", dy: 12)))
+check("with the double-click rule switched off the chord does not zoom",
+      !zoomsDoubleClick(middle, zoomEnabled: false))
+check("title bar only keeps the chord off the content, double-click included",
+      !zoomsDoubleClick(middle, reach: .titleBar))
+check("the chord is still required for the zoom",
+      !zoomsDoubleClick(middle, flags: [.maskAlternate]))
+check("the bar does not zoom its own windows", !zoomsDoubleClick(middle, pid: 4242))
+check("a hit with no window behind it is not zoomed",
+      !zoomsDoubleClick(ZoomHit(role: "AXGroup", ancestors: [], point: CGPoint(x: 500, y: 400), window: .zero)))
 
 print("pins and the order of the bar")
 let textEdit = "com.example.textedit"

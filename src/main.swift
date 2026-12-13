@@ -60,10 +60,9 @@ private final class Strip {
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private let model = BarModel()
-    private let zoom = ZoomTap()
-    /// The window mover's own tap: its own thread, and its own decision about what a drag is, so a
-    /// change to one feature never reaches into the other.
-    private let move = WindowMoveTap()
+    /// The one session tap, with both mouse rules behind it: the title-bar double-click and the window
+    /// mover. See `MouseTap` for why there is only one.
+    private let mouse = MouseTap()
     private var strips: [Strip] = []
     /// The display the bar lives on, by display id, resolved once at launch.
     ///
@@ -91,9 +90,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         showAll()
         startOcclusionWatch()
         updateZoomTarget()
-        if settings.doubleClickZoom { zoom.start() }
         updateMove()
-        if Feature.windowMove.isUnlocked, settings.windowMove { move.start() }
         // The subscription below skips its first value, so the launch-time hide has to be
         // requested here or an auto-hiding bar would stay visible until the pointer left it.
         if settings.autoHide { for strip in strips { scheduleHide(strip, after: 2.5) } }
@@ -126,16 +123,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             .store(in: &cancellables)
 
+        // One tap serves both rules, so either switch is a reason to reconsider whether the tap should
+        // exist at all — and which of the two rules it should run.
         settings.$doubleClickZoom
             .dropFirst()
             .removeDuplicates()
-            .sink { [weak self] enabled in
-                guard let self else { return }
-                if enabled {
-                    self.updateZoomTarget()
-                    self.zoom.start()
-                } else {
-                    self.zoom.stop()
+            .sink { [weak self] _ in
+                DispatchQueue.main.async {
+                    self?.updateZoomTarget()
+                    self?.updateMove()
                 }
             }
             .store(in: &cancellables)
@@ -143,15 +139,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         settings.$windowMove
             .dropFirst()
             .removeDuplicates()
-            .sink { [weak self] enabled in
-                guard let self else { return }
-                if enabled, Feature.windowMove.isUnlocked {
-                    self.updateMove()
-                    self.move.start()
-                } else {
-                    self.move.stop()
-                }
-            }
+            .sink { [weak self] _ in DispatchQueue.main.async { self?.updateMove() } }
             .store(in: &cancellables)
 
         // The chord and the reach are read off the tap thread for every mouse event, so a change to
@@ -163,6 +151,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .store(in: &cancellables)
 
         settings.$windowMoveReach
+            .dropFirst()
+            .removeDuplicates()
+            .sink { [weak self] _ in DispatchQueue.main.async { self?.updateMove() } }
+            .store(in: &cancellables)
+
+        // `doubleClickZoom` decides whether the chord double-clicks at all, so the mover hears about it
+        // as well as the tap that does the title-bar half.
+        settings.$doubleClickZoom
             .dropFirst()
             .removeDuplicates()
             .sink { [weak self] _ in DispatchQueue.main.async { self?.updateMove() } }
@@ -476,17 +472,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // at y = 0, which is 167 points above where it belongs.
         let top = NSScreen.screens.first(where: { $0.frame.origin == .zero })?.frame.maxY
             ?? NSScreen.main?.frame.maxY ?? 0
-        zoom.update(regions: strips.map { strip in
+        mouse.zoom.update(regions: strips.map { strip in
             let cocoa = Zoom.maximized(visible: strip.screen.visibleFrame,
                                        strip: Geometry.shownFrame(on: strip.screen))
             return (strip.screen.frame, Zoom.accessibility(cocoa, screenMaxY: top))
         }, mainMaxY: top)
     }
 
-    /// Hand the window mover the chord and the reach its tap thread should read on the next
-    /// mouse-down.
+    /// Hand the two rules what they should read on the next mouse event, and start or stop the tap that
+    /// carries them: it exists while either rule wants it.
     private func updateMove() {
-        move.update(chord: settings.windowMoveChord, reach: settings.windowMoveReach)
+        let mover = Feature.windowMove.isUnlocked && settings.windowMove
+        mouse.move.update(chord: settings.windowMoveChord, reach: settings.windowMoveReach,
+                          zoomsDoubleClicks: settings.doubleClickZoom, enabled: mover)
+        mouse.zoom.setEnabled(settings.doubleClickZoom)
+        if settings.doubleClickZoom || mover {
+            mouse.start()
+        } else {
+            mouse.stop()
+        }
     }
 
     /// Re-applies the current frame, for a height change or a display change.
