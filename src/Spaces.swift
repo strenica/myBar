@@ -65,6 +65,18 @@ enum Spaces {
 
     private static var windowIDs: [WindowKey: CGWindowID] = [:]
 
+    /// Put one of the bar's own panels into a Space.
+    ///
+    /// `canJoinAllSpaces` is not durable: add or remove a Space and the panel comes back a member of
+    /// the Spaces it had at that moment — measured `[1]` while the display had `[1, 4]`, which is a bar
+    /// that is missing on the desktop the user switched to. Setting the collection behaviour again is
+    /// what usually repairs it; this is the belt to that braces, and the window server takes it for our
+    /// own windows.
+    static func join(_ window: CGWindowID, to space: UInt64?) {
+        guard let space, space != 0, window != 0 else { return }
+        _ = CGSAddWindowsToSpaces(CGSMainConnectionID(), [window] as CFArray, [space] as CFArray)
+    }
+
     /// Whether a window belongs on the bar while the filter is on.
     ///
     /// - drawn: the window server is drawing it, so it is on the Space in front (or another display's)
@@ -183,6 +195,10 @@ private func CGSMainConnectionID() -> UInt32
 
 @_silgen_name("CGSGetActiveSpace")
 private func CGSGetActiveSpace(_ connection: UInt32) -> UInt64
+
+@_silgen_name("CGSAddWindowsToSpaces")
+private func CGSAddWindowsToSpaces(_ connection: UInt32, _ windows: CFArray,
+                                   _ spaces: CFArray) -> Int32
 
 @_silgen_name("CGSCopySpacesForWindows")
 private func CGSCopySpacesForWindows(_ connection: UInt32, _ mask: UInt32,

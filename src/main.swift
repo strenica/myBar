@@ -411,9 +411,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// window of ours on them at all. Setting the behaviour again is what makes the window server
     /// re-add it; the empty value in between is what makes it notice.
     private func rejoinSpaces() {
+        // The Space in front, whatever display it belongs to: a panel belongs to every Space, so adding
+        // it to the one the user is looking at is what puts a lapsed member back where it is needed.
+        let space = Spaces.active()
         for strip in strips where !strip.isSteppedAside {
             strip.panel.collectionBehavior = []
             strip.panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle]
+            Spaces.join(CGWindowID(strip.panel.windowNumber), to: space)
         }
     }
 
