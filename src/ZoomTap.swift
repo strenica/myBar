@@ -8,11 +8,11 @@ import ApplicationServices
 /// (measured), while a window that never zoomed takes it. The tap runs on its own thread so the
 /// Accessibility round trip that decides every double-click cannot wait behind the main thread.
 final class ZoomTap: NSObject {
-    /// Where a maximized window should end up, and the display that frame belongs to. Written from
-    /// the main thread when the bar is laid out, read from the tap thread.
+    /// Where a maximized window should end up, per display: a window is cut at the edge of the bar
+    /// that lives on the display it is on. Written from the main thread when the bars are laid out,
+    /// read from the tap thread.
     private let state = NSLock()
-    private var target: CGRect?
-    private var display: CGRect = .zero
+    private var regions: [(display: CGRect, target: CGRect)] = []
 
     private var port: CFMachPort?
     private var thread: Thread?
@@ -41,11 +41,11 @@ final class ZoomTap: NSObject {
 
     // MARK: geometry
 
-    /// The strip is fixed for the session; a window zoomed by myBar stops at its top edge.
-    func update(display: CGRect, target: CGRect) {
+    /// The strips are fixed for the session; a window zoomed by myBar stops at the top edge of the
+    /// one on its own display. One entry per screen that has a bar.
+    func update(regions: [(display: CGRect, target: CGRect)]) {
         state.lock()
-        self.display = display
-        self.target = target
+        self.regions = regions
         state.unlock()
     }
 
@@ -113,10 +113,12 @@ final class ZoomTap: NSObject {
         case .leftMouseDown:
             guard event.getIntegerValueField(.mouseEventClickState) == 2 else { return pass }
             state.lock()
-            let display = self.display
-            let target = self.target
+            let regions = self.regions
             state.unlock()
-            guard let target, display.contains(event.location) else { return pass }
+            // The display the click is on decides which bar the window is cut at; a click on a screen
+            // with no bar of its own (the setting is off) is left to the application.
+            guard let target = regions.first(where: { $0.display.contains(event.location) })?.target
+            else { return pass }
             guard let probe = AX.hitTest(at: event.location) else { return pass }
             var pid: pid_t = 0
             AXUIElementGetPid(probe.window, &pid)

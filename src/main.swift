@@ -30,19 +30,36 @@ application.delegate = delegate
 application.setActivationPolicy(.accessory)
 application.run()
 
+/// One display's bar: its panel, the drag that lives in it, and whether it is showing.
+///
+/// One of these per screen when the user asked for a bar on every display; one in total otherwise.
+/// The pieces that belong to a screen live here, the pieces that belong to the application (the
+/// window list, the ordering, the double-click tap) stay on the delegate and are shared.
+private final class Strip {
+    let screen: NSScreen
+    let panel: TaskPanel
+    let drag: DragControl
+    /// Whether the bar is meant to be visible here — auto-hide and a window over the strip are the
+    /// two things that take it away, and they are remembered separately.
+    var isShown = true
+    /// Off the screen entirely because a window is drawn over the strip this bar occupies.
+    var isSteppedAside = false
+    var pendingHide: DispatchWorkItem?
+    /// Which cover transition this strip is in, so a fade that has been overtaken cannot order it
+    /// out afterwards.
+    var generation = 0
+
+    init(screen: NSScreen, panel: TaskPanel) {
+        self.screen = screen
+        self.panel = panel
+        self.drag = DragControl()
+    }
+}
+
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private let model = BarModel()
-    /// The drag of a button along the bar. Its own object so a mouse move re-renders nothing.
-    private let drag = DragControl()
     private let zoom = ZoomTap()
-    private var panel: TaskPanel?
-    private var isShown = false
-    /// Off the screen entirely because a window is drawn over the strip the bar occupies. Separate
-    /// from `isShown`, which records whether the bar is meant to be visible.
-    private var isSteppedAside = false
-    /// Counts occlusion changes so the delayed work that takes the bar off the screen cannot fire
-    /// after the bar is wanted again — a quick in-and-out used to leave the bar invisible.
-    private var occlusionGeneration = 0
+    private var strips: [Strip] = []
     /// The display the bar lives on, by display id, resolved once at launch.
     ///
     /// The "main" screen is the display of the key window, and while an application sits in a
@@ -50,14 +67,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// it put the bar at `x = -1309` after a fullscreen Space closed, with only a fragment of it on
     /// screen and the Dock showing through. A display id does not have that problem.
     private var barDisplayID: NSNumber?
-    private var pendingHide: DispatchWorkItem?
     private var occlusionTimer: Timer?
     private var cancellables = Set<AnyCancellable>()
     private let settings = Settings.shared
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
-        buildPanel()
+        buildStrips()
         if !AX.trusted { AX.requestTrust() }
 
         NotificationCenter.default.addObserver(
@@ -67,13 +83,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             object: nil
         )
 
-        show()
+        showAll()
         startOcclusionWatch()
         updateZoomTarget()
         if settings.doubleClickZoom { zoom.start() }
         // The subscription below skips its first value, so the launch-time hide has to be
         // requested here or an auto-hiding bar would stay visible until the pointer left it.
-        if settings.autoHide { scheduleHide(after: 2.5) }
+        if settings.autoHide { for strip in strips { scheduleHide(strip, after: 2.5) } }
 
         // Turning auto-hide off must bring a hidden bar back immediately, rather than leaving
         // the panel parked off-screen until the pointer finds the hot edge.
@@ -86,9 +102,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 // not changed yet at this point, so it would refuse to schedule the hide.
                 DispatchQueue.main.async {
                     if enabled {
-                        self.scheduleHide(after: 2.5)
+                        for strip in self.strips { self.scheduleHide(strip, after: 2.5) }
                     } else {
-                        self.show()
+                        self.showAll()
                     }
                 }
             }
@@ -117,6 +133,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             .store(in: &cancellables)
 
+        // One bar per display, or one in total: panels are made and thrown away, so nothing about
+        // this is a redraw.
+        settings.$allDisplays
+            .dropFirst()
+            .removeDuplicates()
+            .sink { [weak self] _ in
+                DispatchQueue.main.async {
+                    guard let self else { return }
+                    self.buildStrips()
+                    self.showAll()
+                    self.updateZoomTarget()
+                    self.updateOcclusion()
+                }
+            }
+            .store(in: &cancellables)
+
         // The bar's height is geometry, not a redraw: the panel frame and the frame a double-click
         // produces are both computed from it, and neither follows from SwiftUI re-rendering. Without
         // this the bar kept its old size and a double-click still filled to the old strip.
@@ -137,10 +169,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .store(in: &cancellables)
     }
 
-    // MARK: panel
+    // MARK: the bars
 
     /// The display the bar belongs to, by id, never whatever the system calls main this instant.
-    private func barScreen() -> NSScreen? {
+    private func primaryScreen() -> NSScreen? {
         let key = NSDeviceDescriptionKey("NSScreenNumber")
         if let barDisplayID,
            let match = NSScreen.screens.first(where: { $0.deviceDescription[key] as? NSNumber == barDisplayID }) {
@@ -152,62 +184,118 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return screen
     }
 
-    private func buildPanel() {
-        guard let screen = barScreen() else { return }
-        let panel = TaskPanel(contentRect: Geometry.shownFrame(on: screen))
-
-        let container = BarContainerView()
-        let hosting = NSHostingView(rootView: BarView(model: model, drag: drag))
-        hosting.frame = container.bounds
-        hosting.autoresizingMask = [.width, .height]
-        container.addSubview(hosting)
-        container.onEnter = { [weak self] in self?.show() }
-        container.onExit = { [weak self] in self?.scheduleHide(after: 0.25) }
-
-        panel.contentView = container
-        drag.start(panel: panel, hosting: hosting, model: model)
-        panel.setFrame(Geometry.hiddenFrame(on: screen), display: false)
-        panel.orderFrontRegardless()
-        self.panel = panel
-        // The hover card is placed against the bar, never against a screen: on a full-screen Space
-        // the screen list has no zero-origin entry and the card ends up off the bottom.
-        Thumbnails.shared.barFrame = { [weak panel] in panel?.frame }
+    /// The displays that get a bar: one, or every screen when the user asked for that.
+    ///
+    /// Left to right, so the same screens always come back in the same order and a rebuild does not
+    /// shuffle the strips.
+    private func barScreens() -> [NSScreen] {
+        if settings.allDisplays {
+            return NSScreen.screens.sorted { $0.frame.minX < $1.frame.minX }
+        }
+        return primaryScreen().map { [$0] } ?? []
     }
 
-    private func show() {
-        pendingHide?.cancel()
-        isShown = true
+    private func displayIDs(_ screens: [NSScreen]) -> [NSNumber] {
+        let key = NSDeviceDescriptionKey("NSScreenNumber")
+        return screens.compactMap { $0.deviceDescription[key] as? NSNumber }
+    }
+
+    /// Throw the panels away and make one per display that should have one.
+    private func buildStrips() {
+        for strip in strips {
+            strip.pendingHide?.cancel()
+            strip.drag.cancel()
+            strip.panel.orderOut(nil)
+            strip.panel.close()
+        }
+        strips.removeAll()
+
+        let screens = barScreens()
+        for screen in screens {
+            let panel = TaskPanel(contentRect: Geometry.shownFrame(on: screen))
+            let container = BarContainerView()
+            let strip = Strip(screen: screen, panel: panel)
+
+            let hosting = NSHostingView(rootView: BarView(model: model, drag: strip.drag))
+            hosting.frame = container.bounds
+            hosting.autoresizingMask = [.width, .height]
+            container.addSubview(hosting)
+            container.onEnter = { [weak self, weak strip] in
+                guard let self, let strip else { return }
+                self.show(strip)
+            }
+            container.onExit = { [weak self, weak strip] in
+                guard let self, let strip else { return }
+                self.scheduleHide(strip, after: 0.25)
+            }
+
+            panel.contentView = container
+            strip.drag.start(panel: panel, hosting: hosting, model: model)
+            panel.setFrame(Geometry.hiddenFrame(on: screen), display: false)
+            panel.orderFrontRegardless()
+            strips.append(strip)
+        }
+
+        // The hover card is placed against the bar the pointer is on, never against a screen: on a
+        // full-screen Space the screen list has no zero-origin entry and the card ends up off the
+        // bottom.
+        Thumbnails.shared.barFrame = { [weak self] in
+            guard let self, !self.strips.isEmpty else { return nil }
+            let pointer = NSEvent.mouseLocation
+            return (self.strips.first { $0.panel.frame.contains(pointer) } ?? self.strips[0]).panel.frame
+        }
+    }
+
+    /// Rebuild only when the set of displays changed: a screen plugged in, a resolution that made a
+    /// display disappear for a moment, a setting flipped.
+    private func rebuildIfNeeded() {
+        guard displayIDs(barScreens()) != displayIDs(strips.map(\.screen)) else { return }
+        buildStrips()
+        showAll()
+    }
+
+    /// Whether anything is on screen: nobody can be looking at a hidden bar, so polling is waste.
+    private func updatePaused() {
+        model.isPaused = !strips.contains { $0.isShown && !$0.isSteppedAside }
+    }
+
+    private func show(_ strip: Strip) {
+        strip.pendingHide?.cancel()
+        strip.isShown = true
         // A window owns the strip; `updateOcclusion` brings the bar back once it is clear.
-        guard !isSteppedAside, let panel, let screen = barScreen() else { return }
-        panel.setFrame(Geometry.shownFrame(on: screen), display: true)
+        guard !strip.isSteppedAside else { return updatePaused() }
+        strip.panel.setFrame(Geometry.shownFrame(on: strip.screen), display: true)
         // A fade that was cut short would otherwise leave the bar semi-transparent for good.
-        panel.alphaValue = 1
-        panel.orderFrontRegardless()
-        model.isPaused = false
+        strip.panel.alphaValue = 1
+        strip.panel.orderFrontRegardless()
+        updatePaused()
         model.refresh()
     }
 
-    private func hide() {
-        guard settings.autoHide, !isSteppedAside,
-              let panel, let screen = barScreen() else { return }
+    private func showAll() {
+        for strip in strips { show(strip) }
+    }
+
+    private func hide(_ strip: Strip) {
+        guard settings.autoHide, !strip.isSteppedAside else { return }
         // A drag cannot survive the bar leaving: the figure would hang in the air over whatever is
         // there and the buttons would stay dimmed.
-        drag.cancel()
-        isShown = false
-        model.isPaused = true
-        panel.setFrame(Geometry.hiddenFrame(on: screen), display: false)
+        strip.drag.cancel()
+        strip.isShown = false
+        strip.panel.setFrame(Geometry.hiddenFrame(on: strip.screen), display: false)
+        updatePaused()
     }
 
     /// Grace period before hiding, so sliding the pointer from the hot edge up into the bar
     /// does not flicker it away.
-    private func scheduleHide(after delay: TimeInterval) {
+    private func scheduleHide(_ strip: Strip, after delay: TimeInterval) {
         guard settings.autoHide else { return }
-        pendingHide?.cancel()
-        let work = DispatchWorkItem { [weak self] in
-            guard let self, !self.isSteppedAside, let panel = self.panel else { return }
-            if !panel.frame.contains(NSEvent.mouseLocation) { self.hide() }
+        strip.pendingHide?.cancel()
+        let work = DispatchWorkItem { [weak self, weak strip] in
+            guard let self, let strip, !strip.isSteppedAside else { return }
+            if !strip.panel.frame.contains(NSEvent.mouseLocation) { self.hide(strip) }
         }
-        pendingHide = work
+        strip.pendingHide = work
         DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
     }
 
@@ -253,48 +341,50 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func updateOcclusion() {
-        guard let panel else { return }
-        let screen = barScreen()
-        var covered = false
-        if let screen {
-            let look = Occlusion.snapshot(display: screen.frame)
-            covered = Occlusion.takesBarAway(Geometry.shownFrame(on: screen),
+        for strip in strips { updateOcclusion(strip) }
+    }
+
+    /// Each display decides for itself: a film filling the second screen does not take the bar off
+    /// the first one, where nothing covers anything.
+    private func updateOcclusion(_ strip: Strip) {
+        let screen = strip.screen
+        let look = Occlusion.snapshot(display: screen.frame)
+        let covered = Occlusion.takesBarAway(Geometry.shownFrame(on: screen),
                                              windows: look.windows,
                                              fullscreen: look.fullscreen,
                                              mode: settings.cover,
                                              stepsAsideForFullScreen: !settings.stayOverFullScreen)
-        }
 
-        if covered != isSteppedAside {
-            isSteppedAside = covered
-            occlusionGeneration &+= 1
-            let generation = occlusionGeneration
+        guard covered != strip.isSteppedAside else { return }
+        strip.isSteppedAside = covered
+        strip.generation &+= 1
+        let generation = strip.generation
 
-            if covered {
-                // Out of the way entirely, hot edge included: an auto-hidden bar left in place
-                // would put its one-point sliver on the bottom of the picture.
-                pendingHide?.cancel()
-                drag.cancel()
-                model.isPaused = true
-                // Straight out, no hold: the bar must not sit on a picture for a moment longer
-                // than the poll that noticed it. The fade is short enough to read as a
-                // transition and long enough that the order-out is not a blink.
-                fade(panel, to: 0) { [weak self, weak panel] in
-                    guard let self, let panel, self.occlusionGeneration == generation else { return }
-                    panel.orderOut(nil)
-                    panel.alphaValue = 1
-                }
-            } else if isShown {
-                // Snapped back in rather than faded: a window fading up from zero shows its own
-                // backing for a frame, and next to a film that frame is a dark band.
-                panel.alphaValue = 1
-                show()
-            } else if let screen {
-                // Still auto-hidden: put the hot edge back where the pointer can find it.
-                panel.alphaValue = 1
-                panel.setFrame(Geometry.hiddenFrame(on: screen), display: false)
-                panel.orderFrontRegardless()
+        if covered {
+            // Out of the way entirely, hot edge included: an auto-hidden bar left in place
+            // would put its one-point sliver on the bottom of the picture.
+            strip.pendingHide?.cancel()
+            strip.drag.cancel()
+            updatePaused()
+            // Straight out, no hold: the bar must not sit on a picture for a moment longer
+            // than the poll that noticed it. The fade is short enough to read as a
+            // transition and long enough that the order-out is not a blink.
+            fade(strip.panel, to: 0) { [weak self, weak strip] in
+                guard let self, let strip, strip.generation == generation else { return }
+                strip.panel.orderOut(nil)
+                strip.panel.alphaValue = 1
             }
+        } else if strip.isShown {
+            // Snapped back in rather than faded: a window fading up from zero shows its own
+            // backing for a frame, and next to a film that frame is a dark band.
+            strip.panel.alphaValue = 1
+            show(strip)
+        } else {
+            // Still auto-hidden: put the hot edge back where the pointer can find it.
+            strip.panel.alphaValue = 1
+            strip.panel.setFrame(Geometry.hiddenFrame(on: screen), display: false)
+            strip.panel.orderFrontRegardless()
+            updatePaused()
         }
     }
 
@@ -306,9 +396,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// window of ours on them at all. Setting the behaviour again is what makes the window server
     /// re-add it; the empty value in between is what makes it notice.
     private func rejoinSpaces() {
-        guard let panel, !isSteppedAside else { return }
-        panel.collectionBehavior = []
-        panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle]
+        for strip in strips where !strip.isSteppedAside {
+            strip.panel.collectionBehavior = []
+            strip.panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle]
+        }
     }
 
     /// A snap in the corner of the eye reads as a glitch; a short fade reads as a transition.
@@ -322,27 +413,36 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    /// Where a double-click should put a window: the bar's own display, cut at the bar's top edge.
+    /// Where a double-click should put a window: the display it is on, cut at that display's bar.
     private func updateZoomTarget() {
-        guard let screen = barScreen() else { return }
-        let cocoa = Zoom.maximized(visible: screen.visibleFrame,
-                                   strip: Geometry.shownFrame(on: screen))
-        // Accessibility frames start at the top of the display, NSScreen's at the bottom.
-        let ax = Zoom.accessibility(cocoa, screenMaxY: screen.frame.maxY)
-        zoom.update(display: screen.frame, target: ax)
+        // Accessibility's origin is the top of the *main* display for every screen, so the flip uses
+        // one height for all of them. Using the window's own screen put a window on a second display
+        // at y = 0, which is 167 points above where it belongs.
+        let top = NSScreen.screens.first(where: { $0.frame.origin == .zero })?.frame.maxY
+            ?? NSScreen.main?.frame.maxY ?? 0
+        zoom.update(regions: strips.map { strip in
+            let cocoa = Zoom.maximized(visible: strip.screen.visibleFrame,
+                                       strip: Geometry.shownFrame(on: strip.screen))
+            return (strip.screen.frame, Zoom.accessibility(cocoa, screenMaxY: top))
+        })
     }
 
     /// Re-applies the current frame, for a height change or a display change.
     private func relayout() {
         // The buttons report their places again after this, and a drag holding the old ones would
         // drop into the wrong slot.
-        drag.cancel()
+        for strip in strips { strip.drag.cancel() }
         updateZoomTarget()
-        guard !isSteppedAside, let panel, let screen = barScreen() else { return }
-        panel.setFrame(isShown ? Geometry.shownFrame(on: screen) : Geometry.hiddenFrame(on: screen), display: true)
+        for strip in strips where !strip.isSteppedAside {
+            strip.panel.setFrame(strip.isShown ? Geometry.shownFrame(on: strip.screen)
+                                               : Geometry.hiddenFrame(on: strip.screen),
+                                 display: true)
+        }
     }
 
     @objc private func screenParametersChanged() {
+        // A display plugged in or unplugged is a different set of bars, not a moved one.
+        rebuildIfNeeded()
         rejoinSpaces()
         relayout()
         // The screen list is briefly wrong while a Space opens or closes, and a relayout that
