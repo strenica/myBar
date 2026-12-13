@@ -39,7 +39,9 @@ final class ZoomTap: NSObject {
     /// Frames to go back to on the second double-click, by window identity. `CFHash` of the AX
     /// window element, the same id the bar diffs on.
     private var saved: [UInt: SavedFrame] = [:]
-    private static let savedKey = "doubleClickFrames"
+    /// Where the frames are kept. Read from `SettingsFile` too: they are the one key in the domain
+    /// that is not a setting, so an exported file neither carries nor replaces them.
+    static let savedKey = "doubleClickFrames"
     private static let savedLifetime: TimeInterval = 7 * 24 * 60 * 60
     /// The click that was swallowed has an up still coming; it goes with it.
     private var swallowingUp = false
@@ -82,7 +84,6 @@ final class ZoomTap: NSObject {
             return pass
         }
 
-        fputs("zoom: type=\(type.rawValue) enabled=\(enabled) state=\(event.getIntegerValueField(.mouseEventClickState)) at \(event.location)\n", stderr)
         switch type {
         case .leftMouseUp:
             if swallowingUp {
@@ -94,10 +95,7 @@ final class ZoomTap: NSObject {
             guard event.getIntegerValueField(.mouseEventClickState) == 2 else { return pass }
             // The display the click is on decides which bar the window is cut at; a click on a screen
             // with no bar of its own (the setting is off) is left to the application.
-            guard let target = targetFrame(for: event.location) else {
-                fputs("zoom: no target\n", stderr)
-                return pass
-            }
+            guard let target = targetFrame(for: event.location) else { return pass }
             guard let probe = AX.hitTest(at: event.location) else { return pass }
             var pid: pid_t = 0
             AXUIElementGetPid(probe.window, &pid)
@@ -105,7 +103,6 @@ final class ZoomTap: NSObject {
             // the element, so for the settings window it ran AppKit's window code *here*, on the tap
             // thread, and trapped in the window-server transaction — the bar died mid-double-click.
             guard pid != ownPID else { return pass }
-            fputs("zoom: role=\(probe.hit.role) window=\(probe.hit.window) claims=\(Zoom.claims(probe.hit)) pid=\(pid) own=\(ownPID)\n", stderr)
             guard Zoom.claims(probe.hit) else { return pass }
             // The remembered frames are shared with the mover's chord-held double-click, which runs
             // on another thread, so every look at `saved` happens under this lock.
@@ -199,7 +196,12 @@ final class ZoomTap: NSObject {
     // MARK: remembering
 
     private func remember(_ frame: CGRect, key: UInt, pid: pid_t) {
-        if saved.count > 100 { saved.removeAll() }
+        // At the cap the oldest frame goes rather than all of them: emptying the store made every
+        // window the bar had maximized forget where it came from, so the next double-click had
+        // nothing to put back and held instead.
+        if saved.count >= 100, let oldest = saved.min(by: { $0.value.at < $1.value.at })?.key {
+            saved.removeValue(forKey: oldest)
+        }
         saved[key] = SavedFrame(pid: pid, frame: frame, at: Date())
         storeSaved()
     }

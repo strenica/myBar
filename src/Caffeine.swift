@@ -20,8 +20,23 @@ final class Caffeine: ObservableObject {
     private var ticker: Timer?
     /// The label the view was last told about, so the ticker stays quiet while the minute does not move.
     private var lastPublished: String?
+    private var watching: AnyCancellable?
 
-    private init() {}
+    private init() {
+        // Which assertions to hold is decided where they are made, so a switch flipped while the cup
+        // is filled has to make them again — without this the display half does nothing until the cup
+        // is turned off and on, which is a control that lies about what it did.
+        watching = Settings.shared.$keepDisplayAwake
+            .dropFirst()
+            .removeDuplicates()
+            .sink { [weak self] _ in
+                // `@Published` fires in `willSet`; one turn later the value read is the new one.
+                DispatchQueue.main.async {
+                    guard let self, self.isActive else { return }
+                    self.start(seconds: self.endsAt.map { max(1, $0.timeIntervalSinceNow) })
+                }
+            }
+    }
 
     /// "9m", or nil when the wake state has no end.
     var remainingLabel: String? {

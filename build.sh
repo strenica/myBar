@@ -7,22 +7,31 @@ APP="myBar.app"
 BIN="$APP/Contents/MacOS/myBar"
 IDENTITY="myBar Self-Signed"
 
+# Checked before anything is deleted or compiled: this build cannot succeed without the file, and
+# failing after `rm -rf` and a full compile leaves no app at all for the login agent to restart.
+if [ ! -f Resources/myBar.icns ]; then
+    echo "Resources/myBar.icns is missing — run ./scripts/make-icon.sh" >&2
+    exit 1
+fi
+
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 
 # The deployment target is pinned, not inherited: this toolchain's default is newer than the OS
 # it runs on (it defaults to macOS 28.0 on a 27.2 machine), and LaunchServices refuses to launch a
 # binary whose minimum is above the system — `open` fails with -10825 and the bar never starts.
-TARGET="$(uname -m)-apple-macos14.0"
-swiftc -O -swift-version 5 -target "$TARGET" -o "$BIN" src/*.swift
+# The floor is read from Info.plist so the binary's minimum and the bundle's LSMinimumSystemVersion
+# cannot disagree — a binary built for a newer system is one LaunchServices refuses to open.
+TARGET="$(uname -m)-apple-macos$(plutil -extract LSMinimumSystemVersion raw Info.plist)"
+# -whole-module-optimization: byte for byte the same behaviour, but the driver's default is one
+# frontend job per file, each of which parses and typechecks all thirty-six. It also lets -O inline
+# across files.
+# -Xlinker -x keeps the private symbol table out of the binary. Nothing here is debugged from it —
+# there is no dSYM — and it was 51 % of the file. The cost: a crash log shows addresses instead of
+# names.
+swiftc -O -whole-module-optimization -Xlinker -x -swift-version 5 -target "$TARGET" -o "$BIN" src/*.swift
 cp Info.plist "$APP/Contents/Info.plist"
-# The icon is drawn by scripts/make-icon.sh, not exported from a design tool. A bundle without it still
-# runs, with the generic application icon everywhere — which is why the build says so rather than
-# carrying on quietly.
-if [ ! -f Resources/myBar.icns ]; then
-    echo "Resources/myBar.icns is missing — run ./scripts/make-icon.sh" >&2
-    exit 1
-fi
+# The icon is drawn by scripts/make-icon.sh, not exported from a design tool.
 cp Resources/myBar.icns "$APP/Contents/Resources/myBar.icns"
 
 # Signing with the certificate keeps the designated requirement identity-based, so the

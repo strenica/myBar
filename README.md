@@ -112,8 +112,8 @@ One command, from a clone to a bar at the bottom of the screen:
 
 It builds when `myBar.app` is missing or older than the sources, installs the login item (which
 starts it), takes the real Dock off the screen, and checks that the bar is running. `--keep-dock`
-leaves the Dock where it is, `--no-launch` sets it up without starting it, `--force-build` rebuilds
-regardless.
+leaves the Dock where it is, `--no-launch` skips the extra open and the running check — the login
+item it installs starts the bar at once — and `--force-build` rebuilds regardless.
 
 ## Build and run
 
@@ -283,24 +283,24 @@ page holds one screen of settings, so the table below says which page each one i
 | Access | Minimum button width | 28 pt | Icon-only buttons are at least this wide, for a pointer that lands less precisely. Never narrower than the icon. |
 | Access | Use the system's accessibility settings | on | Follows Reduce Motion (no slide when buttons change places), Reduce Transparency (the bar is opaque) and Increase Contrast. |
 | Modules | Move windows by dragging | off | Hold the chord and drag a window to move it. The window follows the pointer by the distance the pointer travels, its size never changes, and it is measured from the frame it had when the drag started, so an application that rounds the position it is given does not make it drift. A chord-held double-click gets the title-bar zoom anywhere on the window, and the second one puts it back. A drag without the chord still belongs to the application. Needs the Accessibility grant the bar already uses, and nothing else. A window in a full-screen Space, or one whose application refuses to be moved, stays where it is. |
-| Modules | Hold | Option + Shift | Four switches — Control, Option, Shift, Command — and the chord is whichever of them are on. Any combination works; the last one on cannot be switched off, because a chord with no modifiers would take every drag in every application. Option alone is taken inside window content already: a rectangular selection in Terminal, a duplicate in Figma, Illustrator and Photoshop. Command is the most spoken for — Command-drag moves a file instead of copying it in Finder — which is why it is not the default. A chord saved by an earlier version as one of three names is migrated on first launch. |
+| Modules | Control / Option / Shift / Command | Option + Shift | Four switches — Control, Option, Shift, Command — and the chord is whichever of them are on. Any combination works; the last one on cannot be switched off, because a chord with no modifiers would take every drag in every application. Option alone is taken inside window content already: a rectangular selection in Terminal, a duplicate in Figma, Illustrator and Photoshop. Command is the most spoken for — Command-drag moves a file instead of copying it in Finder — which is why it is not the default. A chord saved by an earlier version as one of three names is migrated on first launch. |
 | Modules | Grab | Anywhere in the window | **Anywhere in the window** (Alt-drag as Windows and Linux have it), or **Title bar only** — the same top band the double-click rule recognises — to leave the content of every window alone. Title bar only also leaves the chord double-click to the title bar, where the double-click rule is on it anyway. |
 | Modules | Switch windows with Option-Tab | off | Hold Option, tap Tab: a panel of the windows on this screen, on this desktop, in front-window-first bar order. Tab again to move, Shift-Tab to go back, release Option to switch, Escape to stay. Needs the same Accessibility grant as the bar, and nothing else. |
 | Modules | Trigger | Option + Tab | **Option + Tab** or **Command + Tab**. Command-Tab is macOS's own and cannot be taken from it on 26/27: the system's panel opens first, so both appear. Option-Tab is claimed by nothing, so it needs no suppressing. |
 | Modules | Layout | List | **List** — icon, title and application per row, stacked — **Cards** — one card per window, left to right, icon above the title — **Icons** — large icons in one row, with the selected window named underneath — **Grid** — the same icons wrapped into rows of five — or **Previews** — each window's picture with its title underneath and the application's own icon in the picture's top-left corner, the shape Alt-Tab has on Windows, one ScreenCaptureKit frame per window at the size the tile draws, captured after the panel opens (the icon fills the whole tile, centred, until the picture arrives, and stands in for good if Screen Recording is off). A drawing, not a behaviour: the keys work the same in every one. The panel is sized to the layout and to the screen it opens on, and windows that do not fit are on the next page. |
 | Modules | Order | As they come | **As they come** — the window in front, then the rest in the order their applications are running — or **Most recent** — the application you were last in, then the one before that, each application's windows with the window in front first. macOS keeps no history of its own, so the order is recorded from the bar's launch: every activation, and every switch the panel makes. |
 | Modules | Entries | Every window | **Every window** — two windows of one application are two entries — or **One per application**, each with the number of windows it stands for. Choosing an application's entry raises that application exactly as its window's entry would. |
-
 | Pins | Pinned colour | blue | The colour a pinned application is drawn in, picked with a colour wheel. The list under it shows what is pinned, with a Remove button. |
 | Sleep | Keep the display awake too | on | While the cup is on, the screen stays on. Off, the Mac stays awake but the display still sleeps on its own timer. |
 
 The About page shows the icon, the version, the settings file and the two reset buttons.
 **Stop every interception** is on the About page, above **Restore the defaults**: one click turns off window
-moving, the switcher and the double-click tap, and the bar keeps drawing. Nothing the bar does lives
-outside its own preferences domain, so this and Quit come to the same thing — Quit also takes the bar off
-the screen. Measured: after the button, a chord drag moves nothing, a title-bar double-click gets the
-application's own zoom (923 pt, not cut at the bar) and the switcher's chord opens nothing, with the bar
-still running.
+moving, the switcher and the double-click tap, and the bar keeps drawing. Nothing the bar leaves
+behind lives outside its own preferences domain — the one thing it changes elsewhere is the system's
+command-tab binding, which switching the switcher off puts straight back — so this and Quit come to
+the same thing — Quit also takes the bar off the screen. Measured: after the button, a chord drag
+moves nothing, a title-bar double-click gets the application's own zoom (923 pt, not cut at the bar)
+and the switcher's chord opens nothing, with the bar still running.
 
 **Restore the defaults** is on the About page. It asks first, then puts every setting on these pages
 back the way it shipped. Pinned applications, the arrangement of the bar and the window frames the
@@ -345,7 +345,7 @@ then needs its permission re-granted after each build.
 ./scripts/test.sh
 ```
 
-218 cases over the rules that are decidable without a window server: the ordering rules (a focused
+258 cases over the rules that are decidable without a window server: the ordering rules (a focused
 window must not move, a new window is appended, a closed one leaves the others in place), the occlusion
 rule (what is drawn over the strip, and what counts as a fullscreen display), the cover mode (which of
 the two takes the bar away, and that a full-screen Space takes it away unless the user asked to stay), the double-click rule (what counts as a title bar, what is left to the
@@ -436,6 +436,7 @@ aside. Either way the app keeps no code path that touches `com.apple.dock`.
 | File | Purpose |
 | --- | --- |
 | `src/main.swift` | Entry point, `--dump` mode, panel lifetime, show/hide, settings reactions |
+| `src/Quit.swift` | Unloading the login agent before the process stops, so Quit sticks |
 | `src/Panel.swift` | The non-activating `NSPanel`, its tracking area, geometry |
 | `src/AX.swift` | Accessibility window enumeration and the focus/minimize/close actions |
 | `src/BarModel.swift` | Polling and workspace notifications, diffing the window list |
@@ -457,11 +458,13 @@ aside. Either way the app keeps no code path that touches `com.apple.dock`.
 | `Resources/myBar.icns` | The icon the bundle carries: a strip at the bottom edge with three equal window tiles, the focused one in the accent blue |
 | `src/Tray.swift` | Which running applications have no window, and belong in the tray |
 | `src/Spaces.swift` | Which desktop a window is on, and what the bar does about it |
+| `src/Bars.swift` | Which screen a window is on, and what a bar per display shows |
 | `src/LastWindow.swift` | Which of them to quit when the last window closes |
 | `src/Occlusion.swift` | What covers the strip, the cover modes, what counts as fullscreen, and the pids the window server is drawing |
 | `src/Zoom.swift` | The double-click rule: what counts as a title bar, the frame a zoom should produce, the AX flip |
 | `src/MouseTap.swift` | The session event tap for the mouse: the mover, then the double-click rule |
-| `src/KeyTap.swift` | The HID event tap for keys: the only level ahead of the system's own shortcuts |
+| `src/KeyTap.swift` | The session event tap for keys: the switcher's keys, ahead of the application and in front of the session's own panels |
+| `src/SystemHotKey.swift` | The system's command-tab binding, off while the switcher owns that chord |
 | `src/Switcher.swift` | Command-Tab: which windows are on this screen, which is selected, and the panel that shows them |
 | `src/SwitchStyle.swift` | The five layouts as arithmetic: how big a tile is, how many fit, and what the panel comes out as |
 | `src/SwitchOrder.swift` | Which order the entries come in, and what one entry stands for — the two arrangements, as pure functions |
@@ -472,4 +475,4 @@ aside. Either way the app keeps no code path that touches `com.apple.dock`.
 | `src/Features.swift` | The optional modules, and the one place a licence would be asked |
 | `src/Caffeine.swift` | The cup's power assertions |
 | `src/SystemAccess.swift` | The system's Reduce Motion, Reduce Transparency and Increase Contrast switches |
-| `src/Access.swift` | Contrast and the defaults a colour is read from |
+| `src/Access.swift` | Contrast, opacity, and the ranges titles and icon-only buttons may take |

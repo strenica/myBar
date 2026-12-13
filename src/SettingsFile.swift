@@ -31,20 +31,29 @@ enum SettingsFile {
 
     /// Write the stored domain to `url`, replacing anything already there.
     static func export(to url: URL) throws {
-        let stored = UserDefaults.standard.persistentDomain(forName: domain) ?? [:]
+        var stored = UserDefaults.standard.persistentDomain(forName: domain) ?? [:]
+        // The remembered window frames are keyed on window identities, which mean nothing on another
+        // machine. A file described as every setting, the pins and the arrangement should not carry
+        // them either.
+        stored.removeValue(forKey: ZoomTap.savedKey)
         let data = try PropertyListSerialization.data(fromPropertyList: stored, format: .xml, options: 0)
         try data.write(to: url, options: .atomic)
     }
 
     /// Replace the stored domain with the contents of `url`.
     ///
-    /// The caller reloads `Settings` afterwards; this writes the store, not the live object.
+    /// The caller reloads `Settings` afterwards; this writes the store, not the live object. The
+    /// remembered frames are the one thing it does not replace: this Mac's are the ones that put its
+    /// windows back, and restoring the defaults keeps them too.
     static func restore(from url: URL) throws {
         let data = try Data(contentsOf: url)
         let plist = try PropertyListSerialization.propertyList(from: data, options: [], format: nil)
-        guard let stored = plist as? [String: Any] else { throw Failure.notADomain }
+        guard var stored = plist as? [String: Any] else { throw Failure.notADomain }
         let defaults = UserDefaults.standard
+        let frames = defaults.object(forKey: ZoomTap.savedKey)
+        stored.removeValue(forKey: ZoomTap.savedKey)
         defaults.removePersistentDomain(forName: domain)
         defaults.setPersistentDomain(stored, forName: domain)
+        if let frames { defaults.set(frames, forKey: ZoomTap.savedKey) }
     }
 }

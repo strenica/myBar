@@ -283,6 +283,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Throw the panels away and make one per display that should have one.
     private func buildStrips() {
+        // The card belongs to a button of a panel that is about to stop existing.
+        Thumbnails.shared.cancel()
         for strip in strips {
             strip.pendingHide?.cancel()
             strip.drag.cancel()
@@ -343,7 +345,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         model.isPaused = !strips.contains { $0.isShown && !$0.isSteppedAside }
     }
 
-    private func show(_ strip: Strip) {
+    private func show(_ strip: Strip, refreshing: Bool = true) {
         strip.pendingHide?.cancel()
         strip.isShown = true
         // A window owns the strip; `updateOcclusion` brings the bar back once it is clear.
@@ -355,18 +357,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         updatePaused()
         // Kept as it was: a pointer arriving on the bar reads the list now, so a window closed in the
         // last fraction of a poll is already gone from the row when the pointer gets there.
-        model.refresh()
+        if refreshing { model.refresh() }
     }
 
+    /// The row is the application's, not a panel's, so a rebuild pays for one window list however many
+    /// displays there are: reading it once per strip ran the whole Accessibility pass twice on two
+    /// screens, on the main thread, while the new panels waited to be drawn.
     private func showAll() {
-        for strip in strips { show(strip) }
+        for strip in strips { show(strip, refreshing: false) }
+        model.refresh()
     }
 
     private func hide(_ strip: Strip) {
         guard settings.autoHide, !strip.isSteppedAside else { return }
         // A drag cannot survive the bar leaving: the figure would hang in the air over whatever is
-        // there and the buttons would stay dimmed.
+        // there and the buttons would stay dimmed. The card belongs to a button that has just gone.
         strip.drag.cancel()
+        Thumbnails.shared.cancel()
         strip.isShown = false
         strip.panel.setFrame(Geometry.hiddenFrame(on: strip.screen), display: false)
         updatePaused()
@@ -464,12 +471,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             // would put its one-point sliver on the bottom of the picture.
             strip.pendingHide?.cancel()
             strip.drag.cancel()
+            // The card would otherwise float over the window that just covered the bar: it is at a
+            // level of its own and joins every Space.
+            Thumbnails.shared.cancel()
             updatePaused()
             // Straight out, no hold: the bar must not sit on a picture for a moment longer
             // than the poll that noticed it. The fade is short enough to read as a
             // transition and long enough that the order-out is not a blink.
-            fade(strip.panel, to: 0) { [weak self, weak strip] in
-                guard let self, let strip, strip.generation == generation else { return }
+            fade(strip.panel, to: 0) { [weak strip] in
+                guard let strip else { return }
+                guard strip.generation == generation else {
+                    // Overtaken by a newer transition, which owns the alpha — unless the bar came
+                    // back, where the fade we started can still have carried it towards zero behind
+                    // the new frame and left it up but invisible.
+                    if !strip.isSteppedAside { strip.panel.alphaValue = 1 }
+                    return
+                }
                 strip.panel.orderOut(nil)
                 strip.panel.alphaValue = 1
             }
@@ -573,6 +590,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func restoreOnTermination() {
         let source = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
         source.setEventHandler {
+            // The queued frame writes go with the process otherwise, and the frame a second
+            // double-click would put back is the thing that makes the rule survive a restart.
+            ZoomTap.flushSaved()
             SystemHotKey.setEnabled(SystemHotKey.appSwitcher, true)
             exit(0)
         }

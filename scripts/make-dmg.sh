@@ -23,7 +23,7 @@ OPEN_AFTER=0
 for arg in "$@"; do
     case "$arg" in
         --open) OPEN_AFTER=1 ;;
-        -h|--help) sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        -h|--help) sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) echo "unknown option: $arg (try --help)" >&2; exit 2 ;;
     esac
 done
@@ -33,7 +33,7 @@ VOLUME="myBar $VERSION"
 DMG="dist/myBar-$VERSION.dmg"
 
 # The image carries a signed app, so build first when the bundle is missing or stale.
-if [ ! -d myBar.app ] || [ -n "$(find src Info.plist -newer myBar.app 2>/dev/null | head -1)" ]; then
+if [ ! -d myBar.app ] || [ -n "$(find src Resources Info.plist build.sh -newer myBar.app 2>/dev/null | head -1)" ]; then
     ./build.sh
 fi
 codesign --verify --strict myBar.app >/dev/null 2>&1 || {
@@ -91,10 +91,18 @@ cat > "$PLIST" <<PLIST
 PLIST
 
 launchctl bootout "$DOMAIN/$LABEL" 2>/dev/null || true
+# Retried, and the failure is reported: the old loop ended on `sleep`, so six failures still printed
+# that the bar now starts at login.
+loaded=""
 for _ in 1 2 3 4 5 6; do
-    launchctl bootstrap "$DOMAIN" "$PLIST" 2>/dev/null && break
+    if launchctl bootstrap "$DOMAIN" "$PLIST" 2>/dev/null; then loaded=yes; break; fi
     sleep 0.5
 done
+if [ -z "$loaded" ]; then
+    echo "could not load the login agent. Run: launchctl bootstrap $DOMAIN $PLIST" >&2
+    read -r -p "Press return to close."
+    exit 1
+fi
 echo "myBar now starts at login and after a crash."
 echo "Undo: launchctl bootout $DOMAIN/$LABEL; rm \"$PLIST\""
 echo

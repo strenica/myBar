@@ -43,34 +43,26 @@ enum Occlusion {
 
     /// Whether a window belongs to the system rather than to an application covering the bar.
     static func isSystem(_ owner: String) -> Bool {
+        // The second lookup is a spelling of the first — a localised Notification Centre panel,
+        // which used to read as fullscreen and take the bar away for good. Guarded on the substring
+        // so an ordinary window does not pay a String rewrite 3.3 times a second, per window.
         systemOwners.contains(owner)
-            || systemOwners.contains(owner.replacingOccurrences(of: "Centre", with: "Center"))
+            || (owner.contains("Centre")
+                && systemOwners.contains(owner.replacingOccurrences(of: "Centre", with: "Center")))
     }
 
-    /// A window's rectangle in Cocoa's coordinates, for every window that could cover the bar.
+    /// One look at the window server, enough for every bar.
     ///
-    /// The window server measures y downwards from the top of the main display, so the
-    /// conversion needs that display's height. It is picked by its zero origin rather than taken
-    /// from `NSScreen.main`, which during a fullscreen Space is that Space's phantom screen.
-    /// What the bar needs from the window server, in one look: the windows that could cover it, and
-    /// whether an application holds the top of the display. Each call is a round trip, and the check
-    /// runs on a timer, so both answers come out of the same list.
+    /// The list is the only expensive call in this file, and it was being made once per display per
+    /// tick — twice a tick on a Mac with two screens. The two answers it holds both come from that
+    /// one copy: the windows that could cover a strip, and whether an application holds the top of
+    /// each display. `Spaces.drawn()` keeps a pass of its own; see there for why the ids being drawn
+    /// cannot come from here.
     ///
     /// A transparent window is not drawn, so it is left out of `windows`; but it still says where
     /// an application thinks it is, so it counts for `fullscreen`. A fullscreen Space leaves only
     /// that trace — an invisible window (alpha 0, layer 26) across the menu bar's strip, where no
     /// window may otherwise sit. A window that just fills the work area stops below that strip.
-    static func snapshot(display: CGRect) -> (windows: [CGRect], fullscreen: Bool) {
-        let look = look(displays: [display])
-        return (look.windows, look.fullscreen.first ?? false)
-    }
-
-    /// One look at the window server, enough for every bar and for the Space filter.
-    ///
-    /// The list is the only expensive call in this file, and it was being made once per display per
-    /// tick — twice a tick on a Mac with two screens — plus once more by `Spaces.drawn()` on the poll.
-    /// The three answers all come from the same copy: the windows that could cover a strip, whether
-    /// an application holds the top of each display, and the ids being drawn at all.
     struct Look {
         let windows: [CGRect]
         let fullscreen: [Bool]
@@ -118,10 +110,13 @@ enum Occlusion {
     }
 
     /// App windows in Cocoa coordinates, with their opacity.
+    ///
+    /// The window server measures y downwards from the top of the main display, so the conversion
+    /// needs that display's height. It is picked by its zero origin rather than taken from
+    /// `NSScreen.main`, which during a fullscreen Space is that Space's phantom screen.
     private static func appWindowRects(_ raw: [[String: Any]]) -> [(rect: CGRect, alpha: Double)] {
         let ownPID = ProcessInfo.processInfo.processIdentifier
-        let reference = NSScreen.screens.first { $0.frame.origin == .zero } ?? NSScreen.screens.first
-        let referenceMaxY = reference?.frame.maxY ?? 0
+        let referenceMaxY = Bars.mainMaxY
         var result: [(rect: CGRect, alpha: Double)] = []
 
         for info in raw {

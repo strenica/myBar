@@ -509,54 +509,16 @@ final class Settings: ObservableObject {
     /// Pinned applications and the arrangement of the bar are the user's own content rather than
     /// settings, so they are kept — as are the window frames `ZoomTap` remembers, which are not a
     /// setting at all.
+    ///
+    /// Deleting the keys is what puts a setting back: with nothing in the domain the registered
+    /// defaults answer, so `registered` stays the one list of what a default is. Setting each
+    /// property to its own literal, as this used to, was a second list that could disagree with the
+    /// first — and did so silently, because nothing reads it.
     func restoreDefaults() {
-        let d = Self.registered
-        func bool(_ key: String, _ fallback: Bool) -> Bool { d[key] as? Bool ?? fallback }
-        func number(_ key: String, _ fallback: Double) -> Double { d[key] as? Double ?? fallback }
-        func text(_ key: String, _ fallback: String) -> String { d[key] as? String ?? fallback }
-
-        autoHide = bool(Key.autoHide, false)
-        keepOrder = bool(Key.keepOrder, true)
-        showTitles = bool(Key.showTitles, true)
-        keepDisplayAwake = bool(Key.keepDisplayAwake, true)
-        doubleClickZoom = bool(Key.doubleClickZoom, true)
-        windowMove = bool(Key.windowMove, false)
-        switcher = bool(Key.switcher, false)
-        switcherChord = SwitchChord(rawValue: text(Key.switcherChord, "")) ?? .optionTab
-        switcherStyle = SwitchStyle(rawValue: text(Key.switcherStyle, "")) ?? .list
-        switcherOrder = SwitchOrder(rawValue: text(Key.switcherOrder, "")) ?? .asTheyCome
-        switcherEntries = SwitchEntry(rawValue: text(Key.switcherEntries, "")) ?? .window
-        groupByApp = bool(Key.groupByApp, true)
-        showCup = bool(Key.showCup, true)
-        showGear = bool(Key.showGear, true)
-        clickToMinimize = bool(Key.clickToMinimize, true)
-        showTray = bool(Key.showTray, true)
-        trayIncludesFinder = bool(Key.trayIncludesFinder, false)
-        trayCollapsed = bool(Key.trayCollapsed, false)
-        quitWhenLastWindowCloses = bool(Key.quitWhenLastWindowCloses, false)
-        showThumbnails = bool(Key.showThumbnails, false)
-        thumbnailDelay = number(Key.thumbnailDelay, 0.6)
-        stayOverFullScreen = bool(Key.stayOverFullScreen, false)
-        highContrast = bool(Key.highContrast, false)
-        largeControls = bool(Key.largeControls, false)
-        followSystemAccessibility = bool(Key.followSystemAccessibility, true)
-        currentSpaceOnly = bool(Key.currentSpaceOnly, false)
-        allDisplays = bool(Key.allDisplays, false)
-        perDisplayRows = bool(Key.perDisplayRows, true)
-        barHeight = number(Key.barHeight, 40)
-        maxButtonWidth = number(Key.maxButtonWidth, 190)
-        iconSize = number(Key.iconSize, 16)
-        barOpacity = number(Key.barOpacity, 1)
-        cornerRadius = number(Key.cornerRadius, 5)
-        buttonSpacing = number(Key.buttonSpacing, 4)
-        titleSize = number(Key.titleSize, 11)
-        minButtonWidth = number(Key.minButtonWidth, 28)
-        windowMoveModifiers = d[Key.windowMoveModifiers] as? Int ?? Int(MoveChord.optionShift.flags.rawValue)
-        windowMoveReach = MoveReach(rawValue: text(Key.windowMoveReach, "")) ?? .content
-        cover = CoverMode(rawValue: text(Key.cover, "")) ?? .stayOnTop
-        pinColour = text(Key.pinColour, PinColour.fallback)
-        barColour = text(Key.barColour, "")
-        accentColour = text(Key.accentColour, "")
+        for key in Self.registered.keys where key != Key.pinnedApps && key != Key.barOrder {
+            defaults.removeObject(forKey: key)
+        }
+        reload()
     }
 
     /// Also hold off display sleep while the wake state is on (`caffeinate -d` as well as `-i`).

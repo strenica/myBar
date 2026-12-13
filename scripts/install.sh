@@ -23,7 +23,7 @@ for arg in "$@"; do
         --keep-dock) KEEP_DOCK=1 ;;
         --no-launch) NO_LAUNCH=1 ;;
         --force-build) FORCE_BUILD=1 ;;
-        -h|--help) sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        -h|--help) sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) echo "unknown option: $arg (try --help)" >&2; exit 2 ;;
     esac
 done
@@ -36,7 +36,7 @@ needs_build() {
     # Newer source, newer script, or a changed Info.plist: anything that ends up inside the bundle or
     # decides how it is built.
     local newer
-    newer=$(find src Tests Info.plist build.sh -newer myBar.app 2>/dev/null | head -1)
+    newer=$(find src Resources Info.plist build.sh -newer myBar.app 2>/dev/null | head -1)
     [ -n "$newer" ]
 }
 

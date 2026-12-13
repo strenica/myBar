@@ -22,6 +22,11 @@ enum AX {
         return ask(element, &number) == .success ? number : nil
     }
 
+    /// Whether the exact pairing is available at all. False means every picture is back to the
+    /// frame-and-title guess, which is the failure the tests cannot otherwise see: `windowNumber`
+    /// answers `nil` for a window and for a macOS that stopped exporting the symbol alike.
+    static var pairsExactly: Bool { windowNumberFunction != nil }
+
     private typealias WindowNumber = @convention(c) (AXUIElement, UnsafeMutablePointer<CGWindowID>) -> AXError
 
     private static let windowNumberFunction: WindowNumber? = {
@@ -245,23 +250,34 @@ extension TaskWindow {
 
     private static func buildWindowless(covered: Set<pid_t>, pinned: Set<String>,
                                         includeFinder: Bool) -> [TrayApp] {
-        let candidates = runningApplications().map { app in
-            Tray.Candidate(pid: app.processIdentifier,
-                           bundle: app.bundleIdentifier,
-                           isRegular: app.activationPolicy == .regular)
+        // One pass over the cached facts, not three property reads per application: `pid`,
+        // `bundleIdentifier` and `activationPolicy` on a fresh `NSRunningApplication` are each a
+        // synchronous LaunchServices round trip, and `facts` already holds all three.
+        let apps = runningApplications()
+        var candidates: [Tray.Candidate] = []
+        candidates.reserveCapacity(apps.count)
+        var byPID: [pid_t: NSRunningApplication] = [:]
+        byPID.reserveCapacity(apps.count)
+        for app in apps {
+            let known = facts(for: app)
+            byPID[known.pid] = app
+            candidates.append(Tray.Candidate(pid: known.pid, bundle: known.bundleID,
+                                             isRegular: known.isRegular))
         }
         let chosen = Tray.visible(candidates,
                                   covered: covered,
                                   pinned: pinned,
                                   own: getpid(),
                                   includeFinder: includeFinder)
-        let byPID = Dictionary(uniqueKeysWithValues: runningApplications().map { ($0.processIdentifier, $0) })
         return chosen.compactMap { pid in
             guard let app = byPID[pid] else { return nil }
+            // The name comes from the same cache; only the icon is a real read, and only for the
+            // handful of applications the tray actually shows.
+            var known = facts(for: app)
             return TrayApp(id: pid,
-                           name: app.localizedName ?? "?",
-                           bundleID: app.bundleIdentifier,
-                           icon: app.icon)
+                           name: known.name ?? "?",
+                           bundleID: known.bundleID,
+                           icon: icon(for: app, facts: &known))
         }
         .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
@@ -334,8 +350,10 @@ extension TaskWindow {
         kAXSizeAttribute
     ]
 
-    static func list() -> [TaskWindow] {
-        guard AX.trusted else { return [] }
+    static func list(trusted: Bool = AX.trusted) -> [TaskWindow] {
+        // The answer is already known by the caller that polls; asking the system again is a second
+        // TCC call per tick for something that cannot have changed inside it.
+        guard trusted else { return [] }
         let workspace = NSWorkspace.shared
         let frontmost = workspace.frontmostApplication
 
@@ -383,7 +401,7 @@ extension TaskWindow {
 
                 result.append(TaskWindow(
                     id: id,
-                    pid: app.processIdentifier,
+                    pid: facts.pid,
                     bundleID: facts.bundleID,
                     title: title.isEmpty ? facts.name ?? "Untitled" : title,
                     appName: facts.name ?? "?",

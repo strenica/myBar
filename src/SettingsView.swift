@@ -13,7 +13,11 @@ struct SettingsView: View {
     @StateObject private var nav = Navigation()
     @ObservedObject private var access = SystemAccess.shared
 
+    /// The size the window is made: the one number the window and the view both use.
+    static let size = CGSize(width: 660, height: 540)
+
     private static let heights: [Double] = [32, 36, 40, 44, 48, 56]
+    private static let delays: [Double] = [0.2, 0.4, 0.6, 1.0]
 
     var body: some View {
         HStack(spacing: 0) {
@@ -22,7 +26,7 @@ struct SettingsView: View {
             detail
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .frame(width: 660, height: 540)
+        .frame(width: Self.size.width, height: Self.size.height)
     }
 
     // MARK: sidebar
@@ -59,7 +63,7 @@ struct SettingsView: View {
                 RoundedRectangle(cornerRadius: 6)
                     .fill(selected ? Color.accentColor : Color.clear)
             )
-            .foregroundStyle(selected ? .white : .primary)
+            .foregroundStyle(selected ? Color(nsColor: .alternateSelectedControlTextColor) : .primary)
             .contentShape(RoundedRectangle(cornerRadius: 6))
         }
         .buttonStyle(.plain)
@@ -133,7 +137,11 @@ struct SettingsView: View {
         Form {
             Section("The bar") {
                 Picker("Height", selection: $settings.barHeight) {
-                    ForEach(Self.heights, id: \.self) { height in
+                    // A height that came in with an exported file and is not one of these still has to
+                    // show: otherwise the popup reads blank while the bar draws at that height.
+                    ForEach(Self.heights.contains(settings.barHeight) ? Self.heights
+                                                                      : Self.heights + [settings.barHeight],
+                            id: \.self) { height in
                         Text("\(Int(height)) pt").tag(height)
                     }
                 }
@@ -176,10 +184,12 @@ struct SettingsView: View {
                 caption("A small picture of the window above the bar, after the pointer has rested on its button. The picture needs the Screen Recording permission; without it the preview still names the window, so the setting does something either way.")
                 if settings.showThumbnails {
                     Picker("After", selection: $settings.thumbnailDelay) {
-                        Text("0.2 s").tag(0.2)
-                        Text("0.4 s").tag(0.4)
-                        Text("0.6 s").tag(0.6)
-                        Text("1 s").tag(1.0)
+                        ForEach(Self.delays.contains(settings.thumbnailDelay) ? Self.delays
+                                                                              : Self.delays + [settings.thumbnailDelay],
+                                id: \.self) { delay in
+                            Text(delay == delay.rounded() ? "\(Int(delay)) s" : String(format: "%.1f s", delay))
+                                .tag(delay)
+                        }
                     }
                     Button("Screen Recording settings…") {
                         if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture") {
@@ -448,9 +458,9 @@ struct SettingsView: View {
             }
             Section("Reset") {
                 Button("Stop every interception") { stopIntercepting() }
-                caption("The bar keeps drawing, and stops watching the keyboard and the mouse: window moving, the switcher and the double-click tap all go off. Nothing outside this Mac's own preferences was ever changed, so this and Quit are the same thing said twice — Quit takes the bar off the screen as well.")
+                caption("The bar keeps drawing, and stops watching the keyboard and the mouse: window moving, the switcher and the double-click tap all go off. Nothing outside this Mac's own preferences is left changed — the one thing that is not a preference is the system's command-tab binding, and switching the switcher off above puts it straight back — so this and Quit are the same thing said twice, and Quit takes the bar off the screen as well.")
                 Button("Restore the defaults…") { confirmRestore() }
-                caption("Puts every setting on these pages back the way it shipped. Pinned applications, the arrangement of the bar and the window frames remembered for the double-click are kept.")
+                caption("Puts every setting on these pages back the way it shipped. " + Self.restoreKeeps)
             }
             Section("The Dock") {
                 caption("The real Dock is configured by scripts, never by this app: scripts/hide-dock.sh takes it off the screen, scripts/show-dock.sh brings it back, scripts/small-dock.sh keeps it as a reserved strip instead.")
@@ -493,8 +503,6 @@ struct SettingsView: View {
         }
     }
 
-    /// Asked before it happens: the button cannot be undone, and a settings window that quietly
-    /// throws away a carefully arranged bar is worse than no button.
     /// Everything the bar does with an event tap, off in one click. Its settings are left alone, so
     /// turning one back on is a switch, not a re-setup.
     private func stopIntercepting() {
@@ -503,10 +511,12 @@ struct SettingsView: View {
         settings.doubleClickZoom = false
     }
 
+    /// Asked before it happens: the button cannot be undone, and a settings window that quietly
+    /// throws away a carefully arranged bar is worse than no button.
     private func confirmRestore() {
         let alert = NSAlert()
         alert.messageText = "Restore every setting to its default?"
-        alert.informativeText = "Pinned applications, the arrangement of the bar and the window frames remembered for the double-click are kept."
+        alert.informativeText = Self.restoreKeeps
         alert.addButton(withTitle: "Restore")
         alert.addButton(withTitle: "Cancel")
         alert.alertStyle = .warning
@@ -514,6 +524,9 @@ struct SettingsView: View {
             settings.restoreDefaults()
         }
     }
+
+    /// What a restore keeps, said once: the caption and the alert above are the same promise.
+    private static let restoreKeeps = "Pinned applications, the arrangement of the bar and the window frames remembered for the double-click are kept."
 
     private func caption(_ text: String) -> some View {
         Text(text)
@@ -530,6 +543,9 @@ struct SettingsView: View {
     private static func name(for bundle: String) -> String {
         if let known = resolvedNames[bundle] { return known }
         guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundle) else {
+            // The miss is cached too: a pin whose application has been moved or deleted was asked
+            // about again on every render, which is the round trip this is here to avoid.
+            resolvedNames[bundle] = bundle
             return bundle
         }
         let name = FileManager.default.displayName(atPath: url.path)

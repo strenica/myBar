@@ -85,6 +85,14 @@ final class BarModel: ObservableObject {
                     || name == NSWorkspace.didTerminateApplicationNotification {
                     TaskWindow.runningApplicationsChanged()
                 }
+                // A window that went away with the Space was not closed. Accessibility reports the
+                // desktop in front and nothing else, so without this a Space switch reads as every
+                // application on the desktop you just left having lost its last window — and the
+                // quit rule would act on that. One poll of amnesia, the same as a pause.
+                if name == NSWorkspace.activeSpaceDidChangeNotification {
+                    self?.previouslyShown = []
+                    self?.pendingQuit.removeAll()
+                }
                 self?.scheduleRefresh()
             })
         }
@@ -152,7 +160,7 @@ final class BarModel: ObservableObject {
             return
         }
 
-        var next = TaskWindow.list()
+        var next = TaskWindow.list(trusted: nowTrusted)
         // Accessibility already leaves out the windows of the other desktops, but it is not the only
         // word: a window the window server puts on another desktop gets no button, and one nothing can
         // place keeps the button it had.
@@ -316,10 +324,7 @@ final class BarModel: ObservableObject {
         guard Settings.shared.perDisplayRows, let display else { return items }
         let windows = items.flatMap(\.windows)
         let screens = NSScreen.screens
-        let mine = windows.filter { window in
-            guard let owner = Bars.display(of: window.frame, screens: screens) else { return true }
-            return owner == display
-        }
+        let mine = windows.filter { Bars.onDisplay($0.frame, display, screens: screens) }
         guard mine.count != windows.count else { return items }
         return entries(for: mine, order: currentOrder)
     }

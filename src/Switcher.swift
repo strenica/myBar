@@ -148,8 +148,9 @@ final class Switcher {
     private static let shotLifetime: TimeInterval = 2
     /// The ids a capture is on its way for, so two presses do not ask twice.
     private var capturing: Set<UInt> = []
-    /// The batch, cancelled when the bar quits and never when the panel hides: a picture that arrives a
-    /// moment late is one the next press does not have to wait for.
+    /// The batch in flight, so switching the module off can cancel what it was going to keep. Never
+    /// cancelled when the panel merely hides: a picture that arrives a moment late is one the next
+    /// press does not have to wait for.
     private var shots: Task<Void, Never>?
 
     private static let tab: Int64 = 48
@@ -166,7 +167,16 @@ final class Switcher {
         self.chord = chord
         state.unlock()
         guard !enabled || chord != hadChord else { return }
-        DispatchQueue.main.async { self.hide(commit: false) }
+        DispatchQueue.main.async {
+            self.hide(commit: false)
+            guard !enabled else { return }
+            // Off is not the same as hidden: the frames are megabytes and nothing is drawing them.
+            self.shots?.cancel()
+            self.shots = nil
+            self.pictures.removeAll()
+            self.shotAt.removeAll()
+            self.model.pictures = [:]
+        }
     }
 
     /// The chord as it stands, read under the lock so the tap thread and the settings agree.
@@ -292,11 +302,12 @@ final class Switcher {
             await MainActor.run { [weak self] in
                 guard let self else { return }
                 self.capturing.subtract(ids)
+                // Every id asked about is stamped, picture or not. A window that can never be captured
+                // — refused, unpairable, or no Screen Recording permission — was otherwise asked for
+                // again on every press, enumeration and all, for as long as the session lasted.
                 let at = Date()
-                for (id, image) in images {
-                    self.pictures[id] = image
-                    self.shotAt[id] = at
-                }
+                for (id, image) in images { self.pictures[id] = image }
+                for id in ids { self.shotAt[id] = at }
                 self.trimPictures()
                 self.model.pictures = self.pictures
             }
@@ -322,21 +333,19 @@ final class Switcher {
     /// its rows, which is the point — the panel and the bar cannot disagree about where a window is.
     private func windowsOnPointerScreen() -> [TaskWindow] {
         let screens = NSScreen.screens
-        let key = NSDeviceDescriptionKey("NSScreenNumber")
-        let display = (pointerScreen()?.deviceDescription[key] as? NSNumber)?.uint32Value
+        let display = pointerScreen().flatMap(Bars.displayID(of:))
         // Only what is on this desktop. A window the window server draws on another Space cannot be
         // switched to from here — focusing it leaves the front application where it was, so the panel
         // would offer a row that does nothing. The bar applies the same filter when "only this desktop"
         // is on, which is what makes the two agree.
-        let mine = Spaces.onActiveSpace(TaskWindow.list()).filter { window in
-            guard let display,
-                  let owner = Bars.display(of: window.frame, screens: screens) else { return true }
-            return owner == display
+        let mine = Spaces.onActiveSpace(TaskWindow.list()).filter {
+            guard let display else { return true }
+            return Bars.onDisplay($0.frame, display, screens: screens)
         }
-        // The window in front anchors the list, so the first press has somewhere to go; the rest keep
-        // the order the bar has. `TaskWindow.list()` is per application, not a z-order, so without
-        // this the anchor would be whatever application launched first.
-        return mine.filter { $0.isFrontmost } + mine.filter { !$0.isFrontmost }
+        // The rest keep the order the bar has; the window in front anchors the list, which
+        // `SwitchArrange.ordered` does — `TaskWindow.list()` is per application, not a z-order, so
+        // without that the anchor would be whatever application launched first.
+        return mine
     }
 
     /// Draw the panel at the size the layout asked for, in the middle of the screen it belongs to.
@@ -419,9 +428,13 @@ private struct SwitcherView: View {
 
     /// Where the selected window sits on this page. The page is derived from the selection, so this
     /// is inside it; the fallback keeps a tile from claiming to be chosen if that ever changes.
+    ///
+    /// Arithmetic rather than a count of `page`, which is a computed property: every tile asked, and
+    /// a full page of previews rebuilt that array — sixty structs and their strings, per tile.
     private var chosen: Int {
         let position = model.index - model.start
-        return page.indices.contains(position) ? position : -1
+        let showing = min(model.layout.shown, max(0, model.windows.count - model.start))
+        return (0..<showing).contains(position) ? position : -1
     }
 
     private var layout: SwitchLayout { model.layout }

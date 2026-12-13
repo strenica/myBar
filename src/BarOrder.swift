@@ -71,7 +71,9 @@ enum BarOrder {
         // A pin the list has never seen goes last rather than in front of buttons that were already
         // there. With one place per window the pin's own key never matches a window's, so a pinned
         // application that is running would get an icon-only launcher beside its windows.
-        let running = Set(windows.compactMap(\.bundleID))
+        // Only one place per window needs it, and that is not the default: the set is an array and
+        // a hundred string retains per layout otherwise, for a value nothing reads.
+        let running: Set<String> = unit == .window ? Set(windows.compactMap(\.bundleID)) : []
         for key in pinned where !(unit == .window && running.contains(key)) {
             if seen.insert(key).inserted { sequence.append(key) }
         }

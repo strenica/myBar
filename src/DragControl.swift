@@ -48,7 +48,20 @@ final class DragControl: ObservableObject {
     @Published private(set) var key: String?
 
     /// Where the buttons are, in bar coordinates. Written by the view on layout; read on mouse-down.
-    var places: [String: PillPlace] = [:]
+    var places: [String: PillPlace] = [:] {
+        didSet {
+            // The drop's own input, flattened once per layout: it was rebuilt, and `BarOrder.drop`
+            // re-grouped and re-sorted it into a dictionary and an array, for every mouse event of a
+            // drag — 120 a second at the top of the gesture.
+            slots = places.values.map { (key: $0.key, frame: $0.frame) }
+            // New frames mean the same x can belong to a different slot.
+            lastX = nil
+        }
+    }
+
+    private var slots: [(key: String, frame: CGRect)] = []
+    /// The last pointer position the drop was asked about.
+    private var lastX: CGFloat?
 
     private weak var model: BarModel?
     private weak var panel: NSWindow?
@@ -127,6 +140,7 @@ final class DragControl: ObservableObject {
             // A stale drag (the bar hidden mid-gesture) must not survive a new press.
             if key != nil { endDrag() }
             lastTarget = nil
+            lastX = nil
             candidate = pressedPlace(at: point).map {
                 (key: $0.key, start: point, frame: $0.frame, click: $0.click)
             }
@@ -135,7 +149,7 @@ final class DragControl: ObservableObject {
             guard let candidate else { return event }
             if key == nil {
                 guard abs(point.x - candidate.start.x) >= threshold else { return event }
-                begin(candidate, at: point)
+                begin(candidate)
             }
             move(to: point.x)
         case .leftMouseUp:
@@ -164,9 +178,10 @@ final class DragControl: ObservableObject {
 
     // MARK: the drag itself
 
-    private func begin(_ candidate: (key: String, start: CGPoint, frame: CGRect, click: () -> Void), at point: CGPoint) {
+    private func begin(_ candidate: (key: String, start: CGPoint, frame: CGRect, click: () -> Void)) {
         key = candidate.key
-        floating = makeFigure(for: frame(of: candidate.key, nearest: candidate.start))
+        // The frame the press landed on, which is the one `pressedPlace` proved holds the point.
+        floating = makeFigure(for: candidate.frame)
     }
 
     /// Which button a press at `point` landed on: the one the pointer is over when SwiftUI has said
@@ -181,29 +196,19 @@ final class DragControl: ObservableObject {
         return places.first { $0.value.frame.contains(point) }?.value
     }
 
-    /// The button of `key` closest to `point` — the one the press landed on, out of an application's
-    /// several buttons.
-    private func frame(of key: String, nearest point: CGPoint) -> CGRect {
-        let candidates = places.values.filter { $0.key == key }.map(\.frame)
-        return candidates.min { distance($0, point) < distance($1, point) }
-            ?? CGRect(x: point.x - 16, y: 0, width: 32, height: 28)
-    }
-
-    private func distance(_ rect: CGRect, _ point: CGPoint) -> CGFloat {
-        abs(rect.midX - point.x) + abs(rect.midY - point.y)
-    }
-
     /// Where the drag last dropped, so a mouse-move inside the same slot does not re-order the bar.
     /// A drag delivers up to 120 events a second and each one ran the whole drop calculation plus a
     /// `barOrder` copy, a `Set` and two array copies in `BarModel.move` to learn it had not moved.
     private var lastTarget: BarOrder.Target?
 
     private func move(to x: CGFloat) {
-        guard let start = candidate?.start else { return }
+        // The slots are flattened once per layout, not once per event, and an event that repeats the
+        // last x cannot produce a different drop or a different figure position.
+        guard let start = candidate?.start, x != lastX else { return }
+        lastX = x
         floating?.frame.origin.x = grabbedOriginX + (x - start.x)
         guard let key, let model else { return }
-        let places = self.places.values.map { (key: $0.key, frame: $0.frame) }
-        let target = BarOrder.drop(forX: x, places: places, dragging: key)
+        let target = BarOrder.drop(forX: x, places: slots, dragging: key)
         guard target != lastTarget else { return }
         lastTarget = target
         switch target {

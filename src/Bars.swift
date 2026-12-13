@@ -65,15 +65,34 @@ enum Bars {
     /// The display a window is on, as the window server numbers displays.
     static func display(of frame: CGRect, screens: [NSScreen]) -> CGDirectDisplayID? {
         guard let index = screen(ofInCocoa: frame, screens: screens) else { return nil }
-        let key = NSDeviceDescriptionKey("NSScreenNumber")
-        return (screens[index].deviceDescription[key] as? NSNumber)?.uint32Value
+        return displayID(of: screens[index])
+    }
+
+    /// Whether a window belongs on the bar for `display`.
+    ///
+    /// `true` when nothing can place it — a minimized window, or one arranged in a gap between
+    /// displays — for the reason the Space filter fails open: a button taken away is a window the
+    /// user cannot reach from the bar at all. One rule, because the panel and the switcher are meant
+    /// to give the same answer about where a window is.
+    static func onDisplay(_ frame: CGRect, _ display: CGDirectDisplayID, screens: [NSScreen]) -> Bool {
+        guard let owner = self.display(of: frame, screens: screens) else { return true }
+        return owner == display
+    }
+
+    /// The display a screen is, as the window server numbers displays.
+    static func displayID(of screen: NSScreen) -> CGDirectDisplayID? {
+        (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value
+    }
+
+    /// The height of the main display: its top edge is the origin of Accessibility's frame of
+    /// reference for every screen.
+    static var mainMaxY: CGFloat {
+        let screens = NSScreen.screens
+        return screens.first(where: { $0.frame.origin == .zero })?.frame.maxY
+            ?? screens.first?.frame.maxY ?? 0
     }
 
     private static func screen(ofInCocoa frame: CGRect, screens: [NSScreen]) -> Int? {
-        // The main display is the one with its origin at zero; its top edge is the origin of
-        // Accessibility's frame of reference for every screen.
-        let top = screens.first(where: { $0.frame.origin == .zero })?.frame.maxY
-            ?? screens.first?.frame.maxY ?? 0
-        return screen(of: cocoa(frame, mainMaxY: top), among: screens.map(\.frame))
+        screen(of: cocoa(frame, mainMaxY: mainMaxY), among: screens.map(\.frame))
     }
 }

@@ -23,21 +23,21 @@ func window(_ id: UInt, _ pid: pid_t, _ bundle: String? = nil) -> TaskWindow {
 
 var failures = 0
 
-func check(_ name: String, _ got: [UInt], _ want: [UInt]) {
+func check(_ name: String, _ got: [UInt], _ want: [UInt], line: Int = #line) {
     if got == want {
         print("  ok    \(name)")
     } else {
         failures += 1
-        print("  FAIL  \(name): got \(got), want \(want)")
+        print("  FAIL  \(name): got \(got), want \(want) (line \(line))")
     }
 }
 
-func check(_ name: String, _ ok: Bool) {
+func check(_ name: String, _ ok: Bool, line: Int = #line) {
     if ok {
         print("  ok    \(name)")
     } else {
         failures += 1
-        print("  FAIL  \(name)")
+        print("  FAIL  \(name) (line \(line))")
     }
 }
 
@@ -64,6 +64,14 @@ var late = StableOrder()
 _ = late.apply([window(1, 10)])
 check("a newly launched app goes after the running one",
       late.apply([window(9, 30), window(1, 10)]).map(\.id), [1, 9])
+
+// Only the window ranks are pruned; an application's rank is kept for the session so it comes back
+// where it was. Pruning the two together is the natural tidy-up, and it reads correct.
+var gone = StableOrder()
+_ = gone.apply([window(1, 10), window(2, 20)])
+_ = gone.apply([window(2, 20)])
+check("an application that comes back keeps the place it had",
+      gone.apply([window(3, 10), window(2, 20)]).map(\.id), [3, 2])
 
 // The bar stands down while anything is drawn over its strip. Only the Dock can reserve bottom
 // screen space, so a window that reaches the bottom edge wins, and the rule has to treat a
@@ -318,8 +326,10 @@ check("letting go of the chord's own modifier is what commits the switch",
       SwitchChord.optionTab.modifier == .maskAlternate && SwitchChord.commandTab.modifier == .maskCommand)
 check("only the system's own chord costs a system binding",
       SwitchChord.commandTab.takesSystemShortcut && !SwitchChord.optionTab.takesSystemShortcut)
-check("both chords survive the trip through the defaults",
-      SwitchChord.allCases.allSatisfy { SwitchChord(rawValue: $0.rawValue) == $0 })
+// The names are what a saved choice is read back through, so they are pinned literally: a case
+// renamed would otherwise fall back to the default and silently reset the setting.
+check("the chord names in the defaults still read",
+      SwitchChord.allCases.map(\.rawValue) == ["optionTab", "commandTab"])
 
 print("the switcher's layouts")
 
@@ -359,8 +369,8 @@ check("and gives up rows the screen cannot hold",
       SwitchStyle.grid.layout(items: 70, limit: wide).shown == 60)
 check("nothing to show is no tiles",
       SwitchStyle.allCases.allSatisfy { $0.layout(items: 0, limit: wide).shown == 0 })
-check("every layout survives its own name",
-      SwitchStyle.allCases.allSatisfy { SwitchStyle(rawValue: $0.rawValue) == $0 })
+check("the layout names in the defaults still read",
+      SwitchStyle.allCases.map(\.rawValue) == ["list", "cards", "icons", "grid", "previews"])
 check("and says what it is",
       SwitchStyle.allCases.allSatisfy { !$0.title.isEmpty && !$0.summary.isEmpty })
 
@@ -385,6 +395,20 @@ check("a non-window has no window number",
       AX.windowNumber(of: AXUIElementCreateSystemWide()) == nil)
 check("and neither does an element made out of an application",
       AX.windowNumber(of: AXUIElementCreateApplication(getpid())) == nil)
+// The two checks above pass whether the symbol is there or not, which is the whole failure mode: on a
+// macOS that stops exporting it every picture silently falls back to the frame-and-title guess.
+check("the private window-number symbol is still there to ask", AX.pairsExactly)
+
+// The recorder the "most recent" order rests on. Every order check hands `ordered` a literal list,
+// so the arithmetic that builds it had never been exercised.
+let recents = RecentApps()
+recents.note("com.b")
+recents.note("com.a")
+check("a recently used application goes to the front", recents.order == ["com.a", "com.b"])
+recents.note("com.b")
+check("activating one again moves it, it does not appear twice", recents.order == ["com.b", "com.a"])
+for i in 0..<30 { recents.note("com.b\(i)") }
+check("and the list is bounded", recents.order.count == 24)
 
 print("the switcher's order and what an entry is")
 
@@ -426,9 +450,9 @@ check("and says how many windows it stands for", folded.map(\.count) == [2, 1])
 check("an application with one window is still one entry",
       SwitchArrange.folded([entry(1, app: "com.a", pid: 10)]).map(\.count) == [1])
 check("folding nothing is nothing", SwitchArrange.folded([]).isEmpty)
-check("every order and entry survives its own name",
-      SwitchOrder.allCases.allSatisfy { SwitchOrder(rawValue: $0.rawValue) == $0 }
-          && SwitchEntry.allCases.allSatisfy { SwitchEntry(rawValue: $0.rawValue) == $0 })
+check("the order and entry names in the defaults still read",
+      SwitchOrder.allCases.map(\.rawValue) == ["asTheyCome", "recent"]
+          && SwitchEntry.allCases.map(\.rawValue) == ["window", "app"])
 check("and says what it is",
       SwitchOrder.allCases.allSatisfy { !$0.title.isEmpty && !$0.summary.isEmpty }
           && SwitchEntry.allCases.allSatisfy { !$0.title.isEmpty && !$0.summary.isEmpty })
@@ -458,13 +482,15 @@ check("a dragged order decides where the buttons are",
                       order: [finder, textEdit], pinned: [], unit: .application).map(\.key) == [finder, textEdit])
 check("an app's windows stay together under its one entry",
       BarOrder.layout(windows: [window(1, 20, finder), window(2, 10, textEdit), window(3, 20, finder)],
-                      order: [finder, textEdit], pinned: [], unit: .application)[0].windows.map(\.id) == [1, 3])
+                      order: [finder, textEdit], pinned: [],
+                      unit: .application).first.map { $0.windows.map(\.id) } == [1, 3])
 
 let withPin = BarOrder.layout(windows: [window(1, 10, textEdit), window(2, 20, finder)],
                               order: [textEdit, terminal, finder], pinned: [terminal], unit: .application)
 check("a pin with no windows holds its place in the middle of the bar",
       withPin.map(\.key) == [textEdit, terminal, finder])
-check("that entry is the application on its own", withPin[1].windows.isEmpty && withPin[1].isPinned)
+check("that entry is the application on its own",
+      withPin.count == 3 && withPin[1].windows.isEmpty && withPin[1].isPinned)
 check("pinning an app does not move it: the order is the only thing that says where a button is",
       BarOrder.layout(windows: [window(2, 20, finder), window(1, 10, textEdit)],
                       order: [finder, textEdit], pinned: [textEdit], unit: .application).map(\.key) == [finder, textEdit])
