@@ -333,6 +333,19 @@ check("a window across both displays is fullscreen on both",
       && Occlusion.reachesTopOfDisplay(CGRect(x: 0, y: 0, width: 2605, height: 956),
                                        display: CGRect(x: 1470, y: 0, width: 1135, height: 789)))
 
+print("which display a click is on")
+let screenFrames = [CGRect(x: 0, y: 0, width: 1470, height: 956),
+                    CGRect(x: 1470, y: 0, width: 1135, height: 789)]
+check("a click on the main display is on the main display",
+      Zoom.display(containing: CGPoint(x: 700, y: 900), displays: screenFrames, mainMaxY: 956) == 0)
+check("a click near the top of a second display is on that display",
+      Zoom.display(containing: CGPoint(x: 2000, y: 210), displays: screenFrames, mainMaxY: 956) == 1)
+check("a click low on a second display is on that display too, not on none",
+      Zoom.display(containing: CGPoint(x: 2000, y: 900), displays: screenFrames, mainMaxY: 956) == 1)
+check("a click below every display is on none",
+      Zoom.display(containing: CGPoint(x: 2000, y: 1000), displays: screenFrames, mainMaxY: 956) == nil
+      && Zoom.display(containing: CGPoint(x: 3000, y: 200), displays: screenFrames, mainMaxY: 956) == nil)
+
 print("the tray")
 let finderApp = Tray.Candidate(pid: 1, bundle: "com.apple.finder", isRegular: true)
 let quickTime = Tray.Candidate(pid: 2, bundle: "com.apple.QuickTimePlayerX", isRegular: true)

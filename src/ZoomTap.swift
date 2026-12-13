@@ -13,6 +13,8 @@ final class ZoomTap: NSObject {
     /// read from the tap thread.
     private let state = NSLock()
     private var regions: [(display: CGRect, target: CGRect)] = []
+    /// The main display's top edge, to turn a click into Cocoa coordinates.
+    private var mainMaxY: CGFloat = 0
 
     private var port: CFMachPort?
     private var thread: Thread?
@@ -43,9 +45,10 @@ final class ZoomTap: NSObject {
 
     /// The strips are fixed for the session; a window zoomed by myBar stops at the top edge of the
     /// one on its own display. One entry per screen that has a bar.
-    func update(regions: [(display: CGRect, target: CGRect)]) {
+    func update(regions: [(display: CGRect, target: CGRect)], mainMaxY: CGFloat) {
         state.lock()
         self.regions = regions
+        self.mainMaxY = mainMaxY
         state.unlock()
     }
 
@@ -114,11 +117,14 @@ final class ZoomTap: NSObject {
             guard event.getIntegerValueField(.mouseEventClickState) == 2 else { return pass }
             state.lock()
             let regions = self.regions
+            let top = self.mainMaxY
             state.unlock()
             // The display the click is on decides which bar the window is cut at; a click on a screen
             // with no bar of its own (the setting is off) is left to the application.
-            guard let target = regions.first(where: { $0.display.contains(event.location) })?.target
-            else { return pass }
+            guard let index = Zoom.display(containing: event.location,
+                                           displays: regions.map(\.display),
+                                           mainMaxY: top) else { return pass }
+            let target = regions[index].target
             guard let probe = AX.hitTest(at: event.location) else { return pass }
             var pid: pid_t = 0
             AXUIElementGetPid(probe.window, &pid)

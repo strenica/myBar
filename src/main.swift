@@ -439,7 +439,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let cocoa = Zoom.maximized(visible: strip.screen.visibleFrame,
                                        strip: Geometry.shownFrame(on: strip.screen))
             return (strip.screen.frame, Zoom.accessibility(cocoa, screenMaxY: top))
-        })
+        }, mainMaxY: top)
     }
 
     /// Re-applies the current frame, for a height change or a display change.

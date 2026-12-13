@@ -108,6 +108,19 @@ enum Zoom {
         return .maximize
     }
 
+    /// Which display a click belongs to.
+    ///
+    /// `CGEvent.location` is in the window server's coordinates, whose origin is the top of the *main*
+    /// display; a display's frame is Cocoa, whose origin is its own bottom left. On the main display
+    /// the two rectangles coincide, which is why comparing them directly looked right — on a second
+    /// display it does not, and any part of that screen outside the first display's vertical range
+    /// matched no display at all, so the click was handed to the application and its own zoom ran over
+    /// the bar.
+    static func display(containing point: CGPoint, displays: [CGRect], mainMaxY: CGFloat) -> Int? {
+        let cocoa = CGPoint(x: point.x, y: mainMaxY - point.y)
+        return displays.firstIndex { $0.contains(cocoa) }
+    }
+
     /// Whether the window sits lower than the frame myBar would give it.
     ///
     /// `decide` passes those clicks to the application, because that is how its own zoom is undone —
