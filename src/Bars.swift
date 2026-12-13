@@ -86,13 +86,17 @@ enum Bars {
 
     /// The height of the main display: its top edge is the origin of Accessibility's frame of
     /// reference for every screen.
-    static var mainMaxY: CGFloat {
-        let screens = NSScreen.screens
-        return screens.first(where: { $0.frame.origin == .zero })?.frame.maxY
+    static var mainMaxY: CGFloat { mainMaxY(of: NSScreen.screens) }
+
+    /// The same answer for a list already in hand. The per-window callers have one, and
+    /// `NSScreen.screens` is a system call — asking it once per window cost more than every AX
+    /// saving in this pass put together.
+    static func mainMaxY(of screens: [NSScreen]) -> CGFloat {
+        screens.first(where: { $0.frame.origin == .zero })?.frame.maxY
             ?? screens.first?.frame.maxY ?? 0
     }
 
     private static func screen(ofInCocoa frame: CGRect, screens: [NSScreen]) -> Int? {
-        screen(of: cocoa(frame, mainMaxY: mainMaxY), among: screens.map(\.frame))
+        screen(of: cocoa(frame, mainMaxY: mainMaxY(of: screens)), among: screens.map(\.frame))
     }
 }

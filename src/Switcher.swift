@@ -603,9 +603,11 @@ private struct SwitcherView: View {
 
     /// The page cut into rows of as many tiles as the layout has columns.
     private var rows: [[Tile]] {
+        // One read of the page: it is a computed property, and the stride asked for it once per row.
+        let current = page
         let columns = max(1, layout.columns)
-        return stride(from: 0, to: page.count, by: columns).map { start in
-            Array(page[start..<min(start + columns, page.count)])
+        return stride(from: 0, to: current.count, by: columns).map { start in
+            Array(current[start..<min(start + columns, current.count)])
         }
     }
 

@@ -50,9 +50,11 @@ final class DragControl: ObservableObject {
     /// Where the buttons are, in bar coordinates. Written by the view on layout; read on mouse-down.
     var places: [String: PillPlace] = [:] {
         didSet {
-            // The drop's own input, flattened once per layout: it was rebuilt, and `BarOrder.drop`
-            // re-grouped and re-sorted it into a dictionary and an array, for every mouse event of a
-            // drag — 120 a second at the top of the gesture.
+            // The drop's own input, flattened once per layout rather than once per mouse event. That
+            // `map` is the part that could be hoisted, and it is about a tenth of what an event
+            // costs: `BarOrder.drop` still groups an entry's buttons into a dictionary and sorts them
+            // by x on every call, which is where the other nine tenths are. Changing that means
+            // changing the rule the drag-landing tests pin, so it was left alone.
             slots = places.values.map { (key: $0.key, frame: $0.frame) }
             // New frames mean the same x can belong to a different slot.
             lastX = nil
