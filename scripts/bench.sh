@@ -9,8 +9,9 @@
 # The budgets below were recorded on 2026-12-13 (macOS 27.2.1, arm64, swiftc 6.4.2) at fd06c25, and
 # are deliberately loose. They catch the regressions this project has actually had — a whole-file
 # symbol table in the binary, a system call per window in a render — not the noise of a busy machine:
-# the same tree has been timed from 6.6 to 6.8 s of build and from 29 to 34 µs of render depending on
-# what else was running. Raise a budget only with a measurement in the commit message.
+# the same tree has been timed from 6.6 to 6.9 s of build and from 28.6 to 35.3 µs of render depending
+# on what else was running, which is why the recorded column says roughly what the render costs rather
+# than a figure. Raise a budget only with a measurement in the commit message.
 #
 # What it does not measure: per-event latency in the event tap, which needs Accessibility and real
 # clicks, and anything on a second display. Those are in HANDOFF.md.
@@ -107,9 +108,9 @@ echo
 row "" "now" "budget" "at fd06c25"
 row "binary" "$(thousands "$BINARY") B" "$(thousands "$BUDGET_BINARY") B" "890,864 B"
 row "bundle" "$(thousands "$BUNDLE") KB" "$(thousands "$BUDGET_BUNDLE") KB" "1,768 KB"
-row "build" "${BUILD} s" "${BUDGET_BUILD} s" "6.6-6.8 s"
+row "build" "${BUILD} s" "${BUDGET_BUILD} s" "6.6-6.9 s"
 row "tests" "${TESTS} s" "${BUDGET_TESTS} s" "3.4-3.8 s"
-row "render / 40" "$(thousands "$RENDER") ns" "$(thousands "$BUDGET_RENDER") ns" "29-34 us"
+row "render / 40" "$(thousands "$RENDER") ns" "$(thousands "$BUDGET_RENDER") ns" "about 30 us"
 echo
 
 over() { awk -v a="$1" -v b="$2" 'BEGIN { exit !(a > b) }'; }

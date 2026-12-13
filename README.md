@@ -390,7 +390,7 @@ or a half point keeps its coordinates, and never a change of size).
 
 Five numbers, measured on this machine at `fd06c25`, with budgets loose enough that only a
 real regression trips them: the binary (890,864 B), the bundle (1,768 KB), a build (6.7 s), the suite
-(3.4 s), and one bar render for forty windows (29-34 µs). It exits non-zero when one is well over, so
+(3.4 s), and one bar render for forty windows (about 30 µs). It exits non-zero when one is well over, so
 it can be run after a change without a second thought. Build and test time are the compiler's, not
 the app's — what the bar costs while it runs is about 0.2 % of a core with the row drawn and a screen
 full of windows, and nothing at all when nothing changes.
