@@ -63,8 +63,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// The one session tap, with both mouse rules behind it: the title-bar double-click and the window
     /// mover. See `MouseTap` for why there is only one.
     private let mouse = MouseTap()
-    /// The Command-Tab switcher, a module of its own: it reads no mouse event and owns no tap. The keys
-    /// it needs arrive through `mouse.keyHandler`, which is transport and nothing more.
+    /// The Command-Tab switcher, a module of its own: it reads no mouse event. The keys it needs come
+    /// from `keys`, which sits at the HID level because that is the only place ahead of the system's
+    /// hotkeys — the mouse rules stay at the session level, where the mouse actually works.
+    private let keys = KeyTap()
     private let switcher = Switcher()
     private var strips: [Strip] = []
     /// The display the bar lives on, by display id, resolved once at launch.
@@ -93,8 +95,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         showAll()
         startOcclusionWatch()
         updateZoomTarget()
-        // The tap delivers keys; what they mean is this module's decision.
-        mouse.keyHandler = { [weak self] type, event in
+        // The key tap delivers; what a key means is this module's decision.
+        keys.handler = { [weak self] type, event in
             self?.switcher.handle(type: type, event: event) ?? Unmanaged.passUnretained(event)
         }
         updateRules()
@@ -502,10 +504,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                           zoomsDoubleClicks: settings.doubleClickZoom, enabled: mover)
         mouse.zoom.setEnabled(settings.doubleClickZoom)
         switcher.setEnabled(switching)
-        if settings.doubleClickZoom || mover || switching {
+        // Two taps, two levels, two reasons: the mouse one sits where a mouse event is still a mouse
+        // event, the key one upstream of the system's hotkeys. Each runs only while a rule of its own
+        // kind wants it.
+        if settings.doubleClickZoom || mover {
             mouse.start()
         } else {
             mouse.stop()
+        }
+        if switching {
+            keys.start()
+        } else {
+            keys.stop()
         }
     }
 

@@ -12,10 +12,6 @@ final class MouseTap: NSObject {
     let zoom: ZoomTap
     let move: WindowMoveTap
 
-    /// Keys, handed on untouched. The tap is transport: it does not know what a key means, and the
-    /// module that does — today the switcher — is not this object's business. Set before `start()`.
-    var keyHandler: ((CGEventType, CGEvent) -> Unmanaged<CGEvent>?)?
-
     private var port: CFMachPort?
     private var thread: Thread?
     private var running = false
@@ -55,18 +51,14 @@ final class MouseTap: NSObject {
     }
 
     private func run() {
-        // Keys are in the mask because a module needs them before anything else does — ⌘⇥ has to be
-        // taken before Dock.app sees it, and a session tap is the only place that can happen. What a
-        // key means is `keyHandler`'s business, not the tap's.
         let mask = (1 << CGEventType.leftMouseDown.rawValue)
             | (1 << CGEventType.leftMouseDragged.rawValue)
             | (1 << CGEventType.leftMouseUp.rawValue)
-            | (1 << CGEventType.keyDown.rawValue)
-            | (1 << CGEventType.keyUp.rawValue)
-            | (1 << CGEventType.flagsChanged.rawValue)
         // No tap without the Accessibility grant. Both rules then fall back: the application zooms
         // its own window over the bar, and a chord drag belongs to whatever the window's owner makes
         // of it. The settings page says where the grant lives.
+        // The session level, for the mouse. Keys live in `KeyTap`, which has to sit at the HID level
+        // to be ahead of the system's hotkeys — a different level, so a different tap.
         guard let created = CGEvent.tapCreate(
             tap: .cgSessionEventTap,
             place: .headInsertEventTap,
@@ -96,15 +88,6 @@ final class MouseTap: NSObject {
         case .tapDisabledByTimeout, .tapDisabledByUserInput:
             if let port { CGEvent.tapEnable(tap: port, enable: true) }
             return pass
-        default:
-            break
-        }
-
-        // Keys go to whoever asked for them, and to nothing else.
-        switch type {
-        case .keyDown, .keyUp, .flagsChanged:
-            guard let keyHandler else { return pass }
-            return keyHandler(type, event)
         default:
             break
         }
