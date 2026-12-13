@@ -171,7 +171,10 @@ final class ZoomTap: NSObject {
         case .restore:
             guard let back = saved.removeValue(forKey: key) else { return }
             storeSaved()
-            AX.setFrame(back.frame, of: window)
+            // The remembered frame can itself reach under the bar — it was the application's own zoom,
+            // or a window last used before this display had a bar — and putting it back verbatim made
+            // the second double-click look like it had ignored the limit.
+            AX.setFrame(Zoom.restored(back.frame, limit: target), of: window)
         case .hold, .pass:
             return
         }

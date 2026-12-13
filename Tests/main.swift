@@ -333,6 +333,18 @@ check("a window across both displays is fullscreen on both",
       && Occlusion.reachesTopOfDisplay(CGRect(x: 0, y: 0, width: 2605, height: 956),
                                        display: CGRect(x: 1470, y: 0, width: 1135, height: 789)))
 
+print("putting a window back")
+let barCut = CGRect(x: 1470, y: 197, width: 1135, height: 727)   // bottom on the iPad bar's top edge
+check("a frame that already stops at the bar is put back untouched",
+      Zoom.restored(CGRect(x: 1600, y: 300, width: 800, height: 400), limit: barCut)
+        == CGRect(x: 1600, y: 300, width: 800, height: 400))
+check("a remembered frame that reaches under the bar is cut at it",
+      Zoom.restored(CGRect(x: 1470, y: 197, width: 1135, height: 759), limit: barCut)
+        == CGRect(x: 1470, y: 197, width: 1135, height: 727))
+check("a remembered frame below the bar's edge keeps its width and its top",
+      Zoom.restored(CGRect(x: 1500, y: 800, width: 600, height: 156), limit: barCut)
+        == CGRect(x: 1500, y: 800, width: 600, height: 124))
+
 print("which display a click is on")
 let screenFrames = [CGRect(x: 0, y: 0, width: 1470, height: 956),
                     CGRect(x: 1470, y: 0, width: 1135, height: 789)]

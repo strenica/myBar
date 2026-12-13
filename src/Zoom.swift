@@ -121,6 +121,19 @@ enum Zoom {
         return displays.firstIndex { $0.contains(cocoa) }
     }
 
+    /// A frame to put back, kept clear of the bar.
+    ///
+    /// What myBar remembers is the frame the window had before it was maximized, and that frame can
+    /// itself reach under the strip: the application's own zoom did, a window last used before this
+    /// display had a bar did. Restored verbatim, the second double-click visibly broke the one rule the
+    /// bar makes — the bottom now stops at the bar's top edge instead.
+    static func restored(_ frame: CGRect, limit: CGRect) -> CGRect {
+        guard frame.maxY > limit.maxY else { return frame }
+        var cut = frame
+        cut.size.height = max(1, limit.maxY - frame.minY)
+        return cut
+    }
+
     /// Whether the window sits lower than the frame myBar would give it.
     ///
     /// `decide` passes those clicks to the application, because that is how its own zoom is undone —
