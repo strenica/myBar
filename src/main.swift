@@ -68,6 +68,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// hotkeys — the mouse rules stay at the session level, where the mouse actually works.
     private let keys = KeyTap()
     private let switcher = Switcher()
+    /// Whether the key tap is at the HID level, so a change of chord can replace it.
+    private var keyTapIsHID: Bool?
     private var strips: [Strip] = []
     /// The display the bar lives on, by display id, resolved once at launch.
     ///
@@ -503,7 +505,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         mouse.move.update(chord: settings.windowMoveChord, reach: settings.windowMoveReach,
                           zoomsDoubleClicks: settings.doubleClickZoom, enabled: mover)
         mouse.zoom.setEnabled(settings.doubleClickZoom)
-        switcher.setEnabled(switching)
+        switcher.configure(enabled: switching, chord: settings.switcherChord)
         // Two taps, two levels, two reasons: the mouse one sits where a mouse event is still a mouse
         // event, the key one upstream of the system's hotkeys. Each runs only while a rule of its own
         // kind wants it.
@@ -512,10 +514,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         } else {
             mouse.stop()
         }
-        if switching {
-            keys.start()
-        } else {
+        // The key tap's level is the chord's: the system's own chord has to be taken at the HID level
+        // (where nothing can be measured), and any other chord is read at the session level, where the
+        // probes still reach it. A change of level is a new tap.
+        let wantsHID = settings.switcherChord.needsHID
+        if switching, keyTapIsHID != wantsHID {
             keys.stop()
+            keys.start(at: wantsHID ? .cghidEventTap : .cgSessionEventTap)
+            keyTapIsHID = wantsHID
+        } else if !switching, keyTapIsHID != nil {
+            keys.stop()
+            keyTapIsHID = nil
         }
     }
 

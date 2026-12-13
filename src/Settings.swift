@@ -28,6 +28,7 @@ final class Settings: ObservableObject {
         static let windowMoveChord = "windowMoveChord"
         static let windowMoveReach = "windowMoveReach"
         static let switcher = "switcher"
+        static let switcherChord = "switcherChord"
         static let pinnedApps = "pinnedApps"
         static let pinColour = "pinColour"
         static let barOrder = "barOrder"
@@ -125,7 +126,10 @@ final class Settings: ObservableObject {
             Key.windowMoveModifiers: Int(MoveChord.optionShift.flags.rawValue),
             Key.windowMoveReach: MoveReach.content.rawValue,
             // Off: it takes ⌘⇥ away from the Dock, and nobody should discover that by accident.
-            Key.switcher: false
+            Key.switcher: false,
+            // Option-Tab, not Command-Tab: the system's own chord cannot be taken away from it here,
+            // and a second panel on every press is worse than an unfamiliar chord.
+            Key.switcherChord: SwitchChord.optionTab.rawValue
 ]
 
     private let defaults: UserDefaults
@@ -173,6 +177,7 @@ final class Settings: ObservableObject {
             ?? Int(MoveChord.optionShift.flags.rawValue)
         windowMoveReach = MoveReach(rawValue: defaults.string(forKey: Key.windowMoveReach) ?? "") ?? .content
         switcher = defaults.object(forKey: Key.switcher) as? Bool ?? false
+        switcherChord = SwitchChord(rawValue: defaults.string(forKey: Key.switcherChord) ?? "") ?? .optionTab
         let storedPins = defaults.stringArray(forKey: Key.pinnedApps) ?? []
         pinnedApps = storedPins
         pinColour = defaults.string(forKey: Key.pinColour) ?? PinColour.fallback
@@ -232,6 +237,7 @@ final class Settings: ObservableObject {
             ?? Int(MoveChord.optionShift.flags.rawValue)
         windowMoveReach = MoveReach(rawValue: defaults.string(forKey: Key.windowMoveReach) ?? "") ?? .content
         switcher = defaults.object(forKey: Key.switcher) as? Bool ?? false
+        switcherChord = SwitchChord(rawValue: defaults.string(forKey: Key.switcherChord) ?? "") ?? .optionTab
         pinnedApps = defaults.stringArray(forKey: Key.pinnedApps) ?? []
         pinColour = defaults.string(forKey: Key.pinColour) ?? PinColour.fallback
         barOrder = defaults.stringArray(forKey: Key.barOrder) ?? pinnedApps
@@ -321,9 +327,15 @@ final class Settings: ObservableObject {
         set { windowMoveModifiers = Int(newValue.flags.rawValue) }
     }
 
-    /// Whether ⌘⇥ opens the bar's own window panel instead of the Dock's application one.
+    /// Whether the switcher's chord opens the bar's own window panel.
     @Published var switcher: Bool {
         didSet { defaults.set(switcher, forKey: Key.switcher) }
+    }
+
+    /// Which chord that is. Option-Tab by default: Command-Tab is macOS's own and cannot be taken from
+    /// it on this system, so both panels would appear.
+    @Published var switcherChord: SwitchChord {
+        didSet { defaults.set(switcherChord.rawValue, forKey: Key.switcherChord) }
     }
 
     /// How much of a window the chord grabs.
@@ -479,6 +491,7 @@ final class Settings: ObservableObject {
         doubleClickZoom = bool(Key.doubleClickZoom, true)
         windowMove = bool(Key.windowMove, false)
         switcher = bool(Key.switcher, false)
+        switcherChord = SwitchChord(rawValue: text(Key.switcherChord, "")) ?? .optionTab
         groupByApp = bool(Key.groupByApp, true)
         showCup = bool(Key.showCup, true)
         showGear = bool(Key.showGear, true)

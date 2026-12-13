@@ -17,9 +17,14 @@ final class KeyTap: NSObject {
     private var port: CFMachPort?
     private var thread: Thread?
     private var running = false
+    private var level: CGEventTapLocation = .cghidEventTap
 
-    func start() {
+    /// The level is the caller's decision: HID for a chord the system owns, session for one nothing
+    /// else wants — the session level is the only one a probe can reach, so it is the one that can be
+    /// measured.
+    func start(at level: CGEventTapLocation) {
         guard !running else { return }
+        self.level = level
         running = true
         let thread = Thread { [weak self] in self?.run() }
         thread.name = "myBar key tap"
@@ -46,7 +51,7 @@ final class KeyTap: NSObject {
         // No tap without the Accessibility grant. Then ⌘⇥ stays the Dock's and nothing is swallowed:
         // the module degrades to "not installed" rather than to a broken keyboard.
         guard let created = CGEvent.tapCreate(
-            tap: .cghidEventTap,
+            tap: level,
             place: .headInsertEventTap,
             options: .defaultTap,
             eventsOfInterest: CGEventMask(mask),

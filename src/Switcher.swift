@@ -1,7 +1,45 @@
 import AppKit
 import SwiftUI
 
-/// Which way the selection moves when ⌘⇥ is pressed again.
+/// What opens the panel, and — the part that matters — whether macOS can be kept out of the way.
+enum SwitchChord: String, CaseIterable, Identifiable {
+    /// Option-Tab. Nothing else on the system claims it, so the panel does not have to *suppress*
+    /// anything: our tap takes the key, and if it ever failed to, Option-Tab would simply do nothing
+    /// in the application instead of opening a second panel. This is the default for that reason.
+    case optionTab
+    /// Command-Tab, the system's own. Measured on macOS 27: the Dock's switcher opens before any event
+    /// tap sees the key — even a HID tap that swallows it — so both panels appear. Offered because
+    /// macOS may change, and because a machine where it works should be allowed to use it.
+    case commandTab
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .optionTab: return "Option + Tab"
+        case .commandTab: return "Command + Tab"
+        }
+    }
+
+    var modifier: CGEventFlags {
+        switch self {
+        case .optionTab: return .maskAlternate
+        case .commandTab: return .maskCommand
+        }
+    }
+
+    /// Only the system's own chord has to be taken at the HID level, and only it is worth the price:
+    /// a HID tap cannot be exercised by a synthetic key at all, so nothing about it can be measured
+    /// here. Option-Tab is read at the session level, where the probes can reach it.
+    var needsHID: Bool { self == .commandTab }
+
+    /// Exactly this modifier, not the other one: ⌘⌥⇥ is not the trigger.
+    func tests(_ flags: CGEventFlags) -> Bool {
+        flags.intersection([.maskCommand, .maskAlternate]) == modifier
+    }
+}
+
+/// Which way the selection moves when the chord is pressed again.
 enum SwitchStep {
     case forward
     case backward
@@ -54,6 +92,7 @@ final class Switcher {
     /// Read on the tap thread, written from the main thread.
     private let state = NSLock()
     private var enabled = false
+    private var chord: SwitchChord = .optionTab
     private var isShown = false
 
     // The rest is the main thread's alone.
@@ -69,12 +108,29 @@ final class Switcher {
     private static let tab: Int64 = 48
     private static let escape: Int64 = 53
 
-    func setEnabled(_ on: Bool) {
+    func configure(enabled: Bool, chord: SwitchChord) {
         state.lock()
-        enabled = on
+        let hadChord = self.chord
+        self.enabled = enabled
+        self.chord = chord
         state.unlock()
-        guard !on else { return }
+        guard !enabled || chord != hadChord else { return }
         DispatchQueue.main.async { self.hide(commit: false) }
+    }
+
+    /// The chord as it stands, read under the lock so the tap thread and the settings agree.
+    private func chordOn(_ flags: CGEventFlags) -> Bool {
+        state.lock()
+        let chord = self.chord
+        state.unlock()
+        return chord.tests(flags)
+    }
+
+    /// The modifier whose release commits the switch — the chord's own, since ⌥⇥ is let go of ⌥.
+    private var chordModifier: CGEventFlags {
+        state.lock()
+        defer { state.unlock() }
+        return chord.modifier
     }
 
     // MARK: the keys, on the tap thread
@@ -91,8 +147,7 @@ final class Switcher {
         switch type {
         case .keyDown:
             let key = event.getIntegerValueField(.keyboardEventKeycode)
-            let command = event.flags.contains(.maskCommand)
-            if key == Self.tab, command {
+            if key == Self.tab, chordOn(event.flags) {
                 // Taken whether or not there is anything to show: the alternative is the system panel
                 // appearing on some presses and not others, which is worse than a press that does
                 // nothing on a desktop with no windows at all.
@@ -118,7 +173,7 @@ final class Switcher {
             return pass
 
         case .flagsChanged:
-            if shown, !event.flags.contains(.maskCommand) {
+            if shown, !event.flags.contains(chordModifier) {
                 DispatchQueue.main.async { self.hide(commit: true) }
             }
             return pass
@@ -150,7 +205,11 @@ final class Switcher {
         let here = screens.first { $0.frame.contains(pointer) }
         let key = NSDeviceDescriptionKey("NSScreenNumber")
         let display = (here?.deviceDescription[key] as? NSNumber)?.uint32Value
-        let mine = TaskWindow.list().filter { window in
+        // Only what is on this desktop. A window the window server draws on another Space cannot be
+        // switched to from here — focusing it leaves the front application where it was, so the panel
+        // would offer a row that does nothing. The bar applies the same filter when "only this desktop"
+        // is on, which is what makes the two agree.
+        let mine = Spaces.onActiveSpace(TaskWindow.list()).filter { window in
             guard let display,
                   let owner = Bars.display(of: window.frame, screens: screens) else { return true }
             return owner == display

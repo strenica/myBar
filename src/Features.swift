@@ -16,7 +16,7 @@ enum Feature: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .windowMove: return "Move windows by dragging"
-        case .switcher: return "Switch windows with Command-Tab"
+        case .switcher: return "Switch windows with Option-Tab"
         }
     }
 
@@ -25,7 +25,7 @@ enum Feature: String, CaseIterable, Identifiable {
         case .windowMove:
             return "Hold the chord and drag a window to move it, the way Alt-drag works on Windows and Linux. A plain drag still belongs to the application."
         case .switcher:
-            return "Hold Command and tap Tab for a panel of the windows on this screen, on the current desktop: the window in front first, then the order the bar shows. Tab again to move, Shift-Tab to go back, and let go of Command to switch. The system panel is replaced, not added to."
+            return "Hold the chord and tap Tab for a panel of the windows on this screen, on the current desktop: the window in front first, then the order the bar shows. Tab again to move, Shift-Tab to go back, and let go of the chord's modifier to switch. Option + Tab by default, because macOS keeps Command + Tab for itself."
         }
     }
 

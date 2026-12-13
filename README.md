@@ -72,11 +72,12 @@ highlighted and minimized ones dimmed.
   default. At least one modifier is required. A plain drag is never touched. **The same chord on a
   double-click** gets the title-bar zoom anywhere on the window: it stops at the bar, and the second
   chord double-click puts the window back — the same remembered frame the title-bar double-click uses.
-- **Switch windows with Command-Tab** (off by default, **Modules** page): holding Command and tapping
-  Tab opens a panel of the windows on this screen, on this desktop — the window in front first, then the
-  order the bar shows. Tab again moves, Shift-Tab goes back, letting go of Command switches, Escape
-  stays, and any other key commits and goes to the window. It takes ⌘⇥ before the Dock sees it, so the
-  system's application switcher is replaced rather than joined; switched off, the system one is back.
+- **Switch windows with Option-Tab** (off by default, **Modules** page): holding Option and tapping Tab
+  opens a panel of the windows on this screen, on this desktop — the window in front first, then the
+  order the bar shows. Tab again moves, Shift-Tab goes back, letting go of Option switches, Escape
+  stays, and any other key commits and goes to the window. Option-Tab is the trigger because nothing
+  else claims it; **Command-Tab is offered too and does not work on macOS 26/27** — measured, the
+  system's own switcher opens before any event tap can take the key, so both panels appear.
 - Steps aside while a window fills the screen — a film, a browser tab gone full screen — and
   comes back when you leave. **Stay visible over full-screen video** turns exactly that off, for the
   case where you want the bar more, not less: the bar stays drawn over the picture.
@@ -274,7 +275,8 @@ page holds one screen of settings, so the table below says which page each one i
 | Modules | Move windows by dragging | off | Hold the chord and drag a window to move it. The window follows the pointer by the distance the pointer travels, its size never changes, and it is measured from the frame it had when the drag started, so an application that rounds the position it is given does not make it drift. A chord-held double-click gets the title-bar zoom anywhere on the window, and the second one puts it back. A drag without the chord still belongs to the application. Needs the Accessibility grant the bar already uses, and nothing else. A window in a full-screen Space, or one whose application refuses to be moved, stays where it is. |
 | Modules | Hold | Option + Shift | Four switches — Control, Option, Shift, Command — and the chord is whichever of them are on. Any combination works; the last one on cannot be switched off, because a chord with no modifiers would take every drag in every application. Option alone is taken inside window content already: a rectangular selection in Terminal, a duplicate in Figma, Illustrator and Photoshop. Command is the most spoken for — Command-drag moves a file instead of copying it in Finder — which is why it is not the default. A chord saved by an earlier version as one of three names is migrated on first launch. |
 | Modules | Grab | Anywhere in the window | **Anywhere in the window** (Alt-drag as Windows and Linux have it), or **Title bar only** — the same top band the double-click rule recognises — to leave the content of every window alone. Title bar only also leaves the chord double-click to the title bar, where the double-click rule is on it anyway. |
-| Modules | Switch windows with Command-Tab | off | Hold Command, tap Tab: a panel of the windows on this screen, on this desktop. Tab again to move, Shift-Tab to go back, release Command to switch, Escape to stay. The list is anchored on the window in front and is otherwise in the bar's order. Needs the same Accessibility grant as the bar, and nothing else. |
+| Modules | Switch windows with Option-Tab | off | Hold Option, tap Tab: a panel of the windows on this screen, on this desktop, in front-window-first bar order. Tab again to move, Shift-Tab to go back, release Option to switch, Escape to stay. Needs the same Accessibility grant as the bar, and nothing else. |
+| Modules | Trigger | Option + Tab | **Option + Tab** or **Command + Tab**. Command-Tab is macOS's own and cannot be taken from it on 26/27: the system's panel opens first, so both appear. Option-Tab is claimed by nothing, so it needs no suppressing. |
 | Pins | Pinned colour | blue | The colour a pinned application is drawn in, picked with a colour wheel. The list under it shows what is pinned, with a Remove button. |
 | Sleep | Keep the display awake too | on | While the cup is on, the screen stays on. Off, the Mac stays awake but the display still sleeps on its own timer. |
 
@@ -321,7 +323,7 @@ then needs its permission re-granted after each build.
 ./scripts/test.sh
 ```
 
-210 cases over the rules that are decidable without a window server: the ordering rules (a focused
+218 cases over the rules that are decidable without a window server: the ordering rules (a focused
 window must not move, a new window is appended, a closed one leaves the others in place), the occlusion
 rule (what is drawn over the strip, and what counts as a fullscreen display), the cover mode (which of
 the two takes the bar away, and that a full-screen Space takes it away unless the user asked to stay), the double-click rule (what counts as a title bar, what is left to the

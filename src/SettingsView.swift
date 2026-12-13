@@ -341,6 +341,13 @@ struct SettingsView: View {
                 Toggle("On", isOn: $settings.switcher)
                     .disabled(!Feature.switcher.isUnlocked)
                 caption(Feature.switcher.summary)
+                Picker("Trigger", selection: $settings.switcherChord) {
+                    ForEach(SwitchChord.allCases) { chord in
+                        Text(chord.title).tag(chord)
+                    }
+                }
+                .disabled(!settings.switcher)
+                caption("Option + Tab by default: nothing else on the system claims it. Command + Tab is macOS's own shortcut — measured on this macOS, its panel opens before any event tap can take the key, so both panels appear. Switch back to it only if a later macOS changes that.")
                 caption("It takes \u{2318}\u{21E5} away from the Dock while it is on: hold Command, tap Tab, and let go of Command on the window you want. Escape cancels, and any other key commits and goes to the window. The rows are the windows on this screen, on this desktop — the same answer the bar gives.")
             }
         }

@@ -306,6 +306,21 @@ var nothing = SwitchList([])
 nothing.step(.forward)
 check("an empty desktop has no selection and stepping it does nothing", nothing.selected == nil)
 
+print("the switcher's chord")
+check("Option + Tab fires on Option alone", SwitchChord.optionTab.tests([.maskAlternate]))
+check("Option + Tab is not fired by Command and Option together",
+      !SwitchChord.optionTab.tests([.maskAlternate, .maskCommand]))
+check("Command + Tab fires on Command alone", SwitchChord.commandTab.tests([.maskCommand]))
+check("Command + Tab is not fired by Option", !SwitchChord.commandTab.tests([.maskAlternate]))
+check("a bare Tab is nobody's chord",
+      !SwitchChord.optionTab.tests([]) && !SwitchChord.commandTab.tests([]))
+check("letting go of the chord's own modifier is what commits the switch",
+      SwitchChord.optionTab.modifier == .maskAlternate && SwitchChord.commandTab.modifier == .maskCommand)
+check("only the system's own chord is taken at the HID level",
+      SwitchChord.commandTab.needsHID && !SwitchChord.optionTab.needsHID)
+check("both chords survive the trip through the defaults",
+      SwitchChord.allCases.allSatisfy { SwitchChord(rawValue: $0.rawValue) == $0 })
+
 print("pins and the order of the bar")
 let textEdit = "com.example.textedit"
 let finder = "com.example.finder"
