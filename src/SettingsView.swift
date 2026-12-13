@@ -419,6 +419,18 @@ struct SettingsView: View {
     private var aboutPage: some View {
         Form {
             Section("myBar") {
+                // The bundle's own icon, so the About page says what the thing in the Applications folder
+                // looks like. `applicationIconImage` is that icon; the named fallback is what macOS shows
+                // for a bundle that has none.
+                HStack(spacing: 14) {
+                    Image(nsImage: NSApp.applicationIconImage ?? NSImage(named: NSImage.applicationIconName) ?? NSImage())
+                        .resizable()
+                        .frame(width: 56, height: 56)
+                        .accessibilityLabel("myBar icon")
+                    Text("myBar")
+                        .font(.system(size: 16, weight: .semibold))
+                    Spacer()
+                }
                 HStack {
                     Text("Version")
                     Spacer()

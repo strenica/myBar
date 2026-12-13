@@ -294,6 +294,7 @@ page holds one screen of settings, so the table below says which page each one i
 | Pins | Pinned colour | blue | The colour a pinned application is drawn in, picked with a colour wheel. The list under it shows what is pinned, with a Remove button. |
 | Sleep | Keep the display awake too | on | While the cup is on, the screen stays on. Off, the Mac stays awake but the display still sleeps on its own timer. |
 
+The About page shows the icon, the version, the settings file and the two reset buttons.
 **Stop every interception** is on the About page, above **Restore the defaults**: one click turns off window
 moving, the switcher and the double-click tap, and the bar keeps drawing. Nothing the bar does lives
 outside its own preferences domain, so this and Quit come to the same thing — Quit also takes the bar off
@@ -452,6 +453,8 @@ aside. Either way the app keeps no code path that touches `com.apple.dock`.
 | `scripts/install.sh` | One command: build, login item, Dock, start |
 | `scripts/make-dmg.sh` | The disk image: app, Applications shortcut, and the two commands |
 | `scripts/uninstall.sh` | The way back: stop, remove, restore, delete |
+| `scripts/make-icon.sh` | Draws the app icon and packs `Resources/myBar.icns` — every size from one file of geometry |
+| `Resources/myBar.icns` | The icon the bundle carries: a strip at the bottom edge with three equal window tiles, the focused one in the accent blue |
 | `src/Tray.swift` | Which running applications have no window, and belong in the tray |
 | `src/Spaces.swift` | Which desktop a window is on, and what the bar does about it |
 | `src/LastWindow.swift` | Which of them to quit when the last window closes |
