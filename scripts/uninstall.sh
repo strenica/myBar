@@ -87,6 +87,18 @@ else
     say "the bar is not running and the agent is not loaded"
 fi
 
+# ⌘⇥ is the one piece of system state the bar can change — the switcher takes the system's own binding
+# while it owns that chord, and the hotkey outlives the process unless something puts it back. Doing it
+# before the app is deleted is the last chance, and the app can do it in one call.
+BAR_APP="/Applications/myBar.app"
+[ -d "$BAR_APP" ] || BAR_APP="$(cd "$(dirname "$0")/.." && pwd)/myBar.app"
+if [ -x "$BAR_APP/Contents/MacOS/myBar" ]; then
+    say "giving ⌘⇥ back to macOS"
+    run "$BAR_APP/Contents/MacOS/myBar" --enable-app-switcher
+else
+    say "no app to hand ⌘⇥ back with — if ⌘⇥ does nothing, log out and back in"
+fi
+
 if [ -f "$PLIST" ]; then
     say "removing the login item"
     run rm -f "$PLIST"

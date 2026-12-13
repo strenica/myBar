@@ -75,9 +75,11 @@ highlighted and minimized ones dimmed.
 - **Switch windows with Option-Tab** (off by default, **Modules** page): holding Option and tapping Tab
   opens a panel of the windows on this screen, on this desktop — the window in front first, then the
   order the bar shows. Tab again moves, Shift-Tab goes back, letting go of Option switches, Escape
-  stays, and any other key commits and goes to the window. Option-Tab is the trigger because nothing
-  else claims it; **Command-Tab is offered too and does not work on macOS 26/27** — measured, the
-  system's own switcher opens before any event tap can take the key, so both panels appear.
+  stays, and any other key commits and goes to the window. Option-Tab needs nothing from the system.
+  **Command-Tab works too, and it is the only thing this app changes outside its own preferences**: no
+  event tap can take ⌘⇥ (measured — the Dock's panel opens anyway), so choosing it switches macOS's own
+  binding off, symbolic hotkey 1, while the module is on that chord — and puts it back when the chord
+  or the module changes, when the bar quits, and when the uninstall script runs.
 - Steps aside while a window fills the screen — a film, a browser tab gone full screen — and
   comes back when you leave. **Stay visible over full-screen video** turns exactly that off, for the
   case where you want the bar more, not less: the bar stays drawn over the picture.

@@ -25,7 +25,7 @@ enum Feature: String, CaseIterable, Identifiable {
         case .windowMove:
             return "Hold the chord and drag a window to move it, the way Alt-drag works on Windows and Linux. A plain drag still belongs to the application."
         case .switcher:
-            return "Hold the chord and tap Tab for a panel of the windows on this screen, on the current desktop: the window in front first, then the order the bar shows. Tab again to move, Shift-Tab to go back, and let go of the chord's modifier to switch. Option + Tab by default, because macOS keeps Command + Tab for itself."
+            return "Hold the chord and tap Tab for a panel of the windows on this screen, on the current desktop: the window in front first, then the order the bar shows. Tab again to move, Shift-Tab to go back, and let go of the chord's modifier to switch. Command + Tab works by switching the system's own binding off while this module is on it; Option + Tab needs nothing from the system."
         }
     }
 

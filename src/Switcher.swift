@@ -7,9 +7,9 @@ enum SwitchChord: String, CaseIterable, Identifiable {
     /// anything: our tap takes the key, and if it ever failed to, Option-Tab would simply do nothing
     /// in the application instead of opening a second panel. This is the default for that reason.
     case optionTab
-    /// Command-Tab, the system's own. Measured on macOS 27: the Dock's switcher opens before any event
-    /// tap sees the key — even a HID tap that swallows it — so both panels appear. Offered because
-    /// macOS may change, and because a machine where it works should be allowed to use it.
+    /// Command-Tab, the system's own. A tap cannot take it — measured, the Dock's switcher opens before
+    /// any tap sees the key — so choosing this switches the system's own binding off while the module is
+    /// on (symbolic hotkey 1, `SystemHotKey`) and gives it back when the module is off or the bar quits.
     case commandTab
 
     var id: String { rawValue }
@@ -28,10 +28,10 @@ enum SwitchChord: String, CaseIterable, Identifiable {
         }
     }
 
-    /// Only the system's own chord has to be taken at the HID level, and only it is worth the price:
-    /// a HID tap cannot be exercised by a synthetic key at all, so nothing about it can be measured
-    /// here. Option-Tab is read at the session level, where the probes can reach it.
-    var needsHID: Bool { self == .commandTab }
+    /// Whether choosing this chord means switching off a binding macOS owns. It is also the only case
+    /// where the app changes anything outside its own preferences, which is why it is the reason every
+    /// exit path puts the hotkey back.
+    var takesSystemShortcut: Bool { self == .commandTab }
 
     /// Exactly this modifier, not the other one: ⌘⌥⇥ is not the trigger.
     func tests(_ flags: CGEventFlags) -> Bool {

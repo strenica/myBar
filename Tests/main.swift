@@ -316,8 +316,8 @@ check("a bare Tab is nobody's chord",
       !SwitchChord.optionTab.tests([]) && !SwitchChord.commandTab.tests([]))
 check("letting go of the chord's own modifier is what commits the switch",
       SwitchChord.optionTab.modifier == .maskAlternate && SwitchChord.commandTab.modifier == .maskCommand)
-check("only the system's own chord is taken at the HID level",
-      SwitchChord.commandTab.needsHID && !SwitchChord.optionTab.needsHID)
+check("only the system's own chord costs a system binding",
+      SwitchChord.commandTab.takesSystemShortcut && !SwitchChord.optionTab.takesSystemShortcut)
 check("both chords survive the trip through the defaults",
       SwitchChord.allCases.allSatisfy { SwitchChord(rawValue: $0.rawValue) == $0 })
 

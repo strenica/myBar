@@ -2,6 +2,14 @@ import AppKit
 import Combine
 import SwiftUI
 
+// The uninstall script runs this before it deletes the app: the one piece of system state the bar can
+// change, put back without the app having to be running.
+if CommandLine.arguments.contains("--enable-app-switcher") {
+    SystemHotKey.setEnabled(SystemHotKey.appSwitcher, true)
+    print("⌘⇥ is the system's again")
+    exit(0)
+}
+
 if CommandLine.arguments.contains("--dump") {
     // The settings that decide what the bar does with those windows, so a dump answers "why is this
     // not happening" without attaching a debugger.
@@ -68,8 +76,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// hotkeys — the mouse rules stay at the session level, where the mouse actually works.
     private let keys = KeyTap()
     private let switcher = Switcher()
-    /// Whether the key tap is at the HID level, so a change of chord can replace it.
-    private var keyTapIsHID: Bool?
     private var strips: [Strip] = []
     /// The display the bar lives on, by display id, resolved once at launch.
     ///
@@ -80,6 +86,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var barDisplayID: NSNumber?
     private var occlusionTimer: Timer?
     private var cancellables = Set<AnyCancellable>()
+    /// Held so the signal source lives as long as the app.
+    private var termination: DispatchSourceSignal?
     private let settings = Settings.shared
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -95,6 +103,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         )
 
         showAll()
+        restoreOnTermination()
         startOcclusionWatch()
         updateZoomTarget()
         // The key tap delivers; what a key means is this module's decision.
@@ -353,9 +362,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
-        // Nothing to put back: myBar does not touch the Dock any more. The remembered frames are
-        // written on their own queue, so give them the chance to land.
+        // Nothing to put back in the Dock: myBar does not touch it. The remembered frames are written
+        // on their own queue, so give them the chance to land — and the system's ⌘⇥ goes back if the
+        // switcher had taken it, which is the one thing this app ever changes outside its own
+        // preferences.
         ZoomTap.flushSaved()
+        SystemHotKey.setEnabled(SystemHotKey.appSwitcher, true)
     }
 
     // MARK: occlusion
@@ -514,18 +526,33 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         } else {
             mouse.stop()
         }
-        // The key tap's level is the chord's: the system's own chord has to be taken at the HID level
-        // (where nothing can be measured), and any other chord is read at the session level, where the
-        // probes still reach it. A change of level is a new tap.
-        let wantsHID = settings.switcherChord.needsHID
-        if switching, keyTapIsHID != wantsHID {
+        // ⌘⇥ is the system's, and no event tap can take it — so while the switcher is on that chord,
+        // the system's own binding is switched off (`SystemHotKey`) and switched back on the moment it
+        // is not needed. Nothing else in the app writes anything outside its own preferences.
+        let takesSystemShortcut = switching && settings.switcherChord.takesSystemShortcut
+        SystemHotKey.setEnabled(SystemHotKey.appSwitcher, !takesSystemShortcut)
+
+        if switching {
+            keys.start()
+        } else {
             keys.stop()
-            keys.start(at: wantsHID ? .cghidEventTap : .cgSessionEventTap)
-            keyTapIsHID = wantsHID
-        } else if !switching, keyTapIsHID != nil {
-            keys.stop()
-            keyTapIsHID = nil
         }
+    }
+
+    /// Puts the system's ⌘⇥ back when the process is told to stop.
+    ///
+    /// `launchctl bootout`, a logout and a plain `kill` all arrive as SIGTERM, and none of them runs
+    /// `applicationWillTerminate`. The symbolic hotkey is the one thing this app changes outside its own
+    /// preferences and it would outlive the process, so the signal is caught and handled.
+    private func restoreOnTermination() {
+        let source = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
+        source.setEventHandler {
+            SystemHotKey.setEnabled(SystemHotKey.appSwitcher, true)
+            exit(0)
+        }
+        source.resume()
+        signal(SIGTERM, SIG_IGN)
+        termination = source
     }
 
     /// Re-applies the current frame, for a height change or a display change.
