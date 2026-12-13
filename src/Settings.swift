@@ -510,10 +510,12 @@ final class Settings: ObservableObject {
     /// settings, so they are kept — as are the window frames `ZoomTap` remembers, which are not a
     /// setting at all.
     ///
-    /// Deleting the keys is what puts a setting back: with nothing in the domain the registered
-    /// defaults answer, so `registered` stays the one list of what a default is. Setting each
-    /// property to its own literal, as this used to, was a second list that could disagree with the
-    /// first — and did so silently, because nothing reads it.
+    /// The values come from `registered`, which is the one list of what a default is: the keys are
+    /// deleted, and `reload()` reads every one of them back as the registered default. Setting each
+    /// property to its own literal here, as this used to, was a second list that could disagree with
+    /// the first — and did so silently, because nothing read it. What `reload()` then does is write
+    /// each value through its `didSet`, so the domain ends up holding all of them at their defaults,
+    /// exactly as a reset always did; the difference is where the numbers came from.
     func restoreDefaults() {
         for key in Self.registered.keys where key != Key.pinnedApps && key != Key.barOrder {
             defaults.removeObject(forKey: key)
