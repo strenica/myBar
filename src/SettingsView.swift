@@ -348,6 +348,15 @@ struct SettingsView: View {
                 }
                 .disabled(!settings.switcher)
                 caption("Option + Tab needs nothing from the system. Command + Tab does: macOS owns that shortcut and no event tap can take it, so while this module is on that chord the bar switches the system's own binding off (symbolic hotkey 1) and gives it back when you switch to Option + Tab, turn the module off or quit. It is the only thing this app ever changes outside its own preferences.")
+                Picker("Layout", selection: $settings.switcherStyle) {
+                    ForEach(SwitchStyle.allCases) { style in
+                        Text(style.title).tag(style)
+                    }
+                }
+                .disabled(!settings.switcher)
+                // The caption explains the layout in hand, so the picker says what it did.
+                caption(settings.switcherStyle.summary)
+                caption("A drawing, not a behaviour: Tab and Shift-Tab move the same way in every one, the release switches, Escape stays. The panel is sized to the layout and to the screen it opens on; when there are more windows than fit, the rest are on the next page.")
                 caption("It takes \u{2318}\u{21E5} away from the Dock while it is on: hold Command, tap Tab, and let go of Command on the window you want. Escape cancels, and any other key commits and goes to the window. The rows are the windows on this screen, on this desktop — the same answer the bar gives.")
             }
         }

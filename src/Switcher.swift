@@ -71,12 +71,32 @@ struct SwitchList {
         case .backward: index = (index - 1 + windows.count) % windows.count
         }
     }
+
+    /// The first row the panel draws.
+    ///
+    /// Whole pages rather than a sliding window: stepping past the last visible tile turns the page
+    /// instead of shuffling every tile one place, and the selected row is always one of the ones on
+    /// screen. With the list that is nine rows at a time; with the grid, whole rows of icons.
+    func start(showing shown: Int) -> Int {
+        guard shown > 0 else { return 0 }
+        return (index / shown) * shown
+    }
 }
 
 /// What the panel draws. Owned by `Switcher`, touched on the main thread only.
 final class SwitchModel: ObservableObject {
     @Published var windows: [TaskWindow] = []
     @Published var index = 0
+    /// Which drawing the panel uses, the layout it came out as, and the first window of the page in
+    /// `windows`. All three are set together, by one press.
+    @Published var style = SwitchStyle.list
+    @Published var layout = SwitchStyle.list.layout(items: 0, limit: .zero)
+    @Published var start = 0
+
+    /// The window the panel is pointing at, for the footer an icon-only layout draws.
+    var selected: TaskWindow? {
+        windows.indices.contains(index) ? windows[index] : nil
+    }
 }
 
 /// ⌘⇥ into a panel of this screen's windows.
@@ -99,16 +119,16 @@ final class Switcher {
     private let model = SwitchModel()
     private var panel: NSPanel?
     private var list: SwitchList?
+    /// Which drawing the panel uses. Set from settings on the main thread, like everything else here.
+    private var style: SwitchStyle = .list
     /// Hides the panel if no key arrives, so a lost key-up cannot leave it on screen forever.
     private var idle: DispatchWorkItem?
 
-    private static let rowHeight: CGFloat = 44
-    private static let width: CGFloat = 460
-    private static let maxRows = 9
     private static let tab: Int64 = 48
     private static let escape: Int64 = 53
 
-    func configure(enabled: Bool, chord: SwitchChord) {
+    func configure(enabled: Bool, chord: SwitchChord, style: SwitchStyle) {
+        self.style = style
         state.lock()
         let hadChord = self.chord
         self.enabled = enabled
@@ -192,19 +212,30 @@ final class Switcher {
             list = SwitchList(windows)
         }
         list?.step(step)
-        model.windows = list?.windows ?? []
-        model.index = list?.index ?? 0
-        show()
+        guard let list, let screen = pointerScreen() else { return }
+        // The layout is decided once per press, from the style in settings and the screen the pointer
+        // is on: it is what sizes the panel and what decides how many windows are on this page.
+        let layout = style.layout(items: list.windows.count, limit: screen.frame.size)
+        model.windows = list.windows
+        model.index = list.index
+        model.style = style
+        model.layout = layout
+        model.start = list.start(showing: layout.shown)
+        show(layout, on: screen)
+    }
+
+    /// The display the pointer is on, which is the one the panel opens on.
+    private func pointerScreen() -> NSScreen? {
+        let pointer = NSEvent.mouseLocation
+        return NSScreen.screens.first { $0.frame.contains(pointer) } ?? NSScreen.main
     }
 
     /// This desktop's windows on the screen the pointer is on: the same answer the bar gives each of
     /// its rows, which is the point — the panel and the bar cannot disagree about where a window is.
     private func windowsOnPointerScreen() -> [TaskWindow] {
         let screens = NSScreen.screens
-        let pointer = NSEvent.mouseLocation
-        let here = screens.first { $0.frame.contains(pointer) }
         let key = NSDeviceDescriptionKey("NSScreenNumber")
-        let display = (here?.deviceDescription[key] as? NSNumber)?.uint32Value
+        let display = (pointerScreen()?.deviceDescription[key] as? NSNumber)?.uint32Value
         // Only what is on this desktop. A window the window server draws on another Space cannot be
         // switched to from here — focusing it leaves the front application where it was, so the panel
         // would offer a row that does nothing. The bar applies the same filter when "only this desktop"
@@ -220,15 +251,13 @@ final class Switcher {
         return mine.filter { $0.isFrontmost } + mine.filter { !$0.isFrontmost }
     }
 
-    private func show() {
-        let rows = min(model.windows.count, Self.maxRows)
-        let height = CGFloat(rows) * Self.rowHeight + 12
+    /// Draw the panel at the size the layout asked for, in the middle of the screen it belongs to.
+    private func show(_ layout: SwitchLayout, on screen: NSScreen) {
         let panel = panel ?? makePanel()
-        guard let screen = NSScreen.screens.first(where: { $0.frame.contains(NSEvent.mouseLocation) })
-                ?? NSScreen.main else { return }
-        let frame = NSRect(x: (screen.frame.midX - Self.width / 2).rounded(),
-                           y: (screen.frame.midY - height / 2).rounded(),
-                           width: Self.width, height: height)
+        let size = layout.panel
+        let frame = NSRect(x: (screen.frame.midX - size.width / 2).rounded(),
+                           y: (screen.frame.midY - size.height / 2).rounded(),
+                           width: size.width, height: size.height)
         panel.setFrame(frame, display: true)
         panel.orderFrontRegardless()
         state.lock()
@@ -257,7 +286,8 @@ final class Switcher {
 
     private func makePanel() -> NSPanel {
         let panel = NSPanel(
-            contentRect: NSRect(x: 0, y: 0, width: Self.width, height: Self.rowHeight),
+            // A placeholder: every press sets the frame the layout asks for before the panel is shown.
+            contentRect: NSRect(x: 0, y: 0, width: 460, height: 44),
             styleMask: [.borderless, .nonactivatingPanel],
             backing: .buffered,
             defer: false
@@ -279,38 +309,161 @@ final class Switcher {
     }
 }
 
-/// The panel's contents: one row per window, the selected one in the accent colour.
+/// The panel's contents, drawn the way Settings says: a list, a row of cards, or icons.
+///
+/// One view rather than four panels: the panel, its level, its Space behaviour and the keys that drive
+/// it are the same whatever is inside it, and only the arrangement changes.
 private struct SwitcherView: View {
     @ObservedObject var model: SwitchModel
 
+    private typealias Tile = (position: Int, window: TaskWindow)
+
+    /// The windows this page draws, with where each one sits in the panel rather than in the whole list.
+    private var page: [Tile] {
+        guard model.layout.shown > 0 else { return [] }
+        return model.windows
+            .dropFirst(model.start)
+            .prefix(model.layout.shown)
+            .enumerated()
+            .map { (position: $0.offset, window: $0.element) }
+    }
+
+    /// Where the selected window sits on this page. The page is derived from the selection, so this
+    /// is inside it; the fallback keeps a tile from claiming to be chosen if that ever changes.
+    private var chosen: Int {
+        let position = model.index - model.start
+        return page.indices.contains(position) ? position : -1
+    }
+
+    private var layout: SwitchLayout { model.layout }
+
     var body: some View {
+        content
+            .padding(SwitchLayout.padding)
+            .frame(width: layout.panel.width, height: layout.panel.height, alignment: .topLeading)
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        switch model.style {
+        case .list: listBody
+        case .cards: cardsBody
+        case .icons, .grid: iconsBody
+        }
+    }
+
+    /// Icon, title and application, stacked. The default, and the only one with room for an
+    /// application name beside the title.
+    private var listBody: some View {
         VStack(alignment: .leading, spacing: 0) {
-            ForEach(Array(model.windows.prefix(9).enumerated()), id: \.element.id) { position, window in
+            ForEach(page, id: \.window.id) { row in
                 HStack(spacing: 10) {
-                    if let icon = window.icon {
-                        Image(nsImage: icon)
-                            .resizable()
-                            .frame(width: 20, height: 20)
-                    }
+                    tile(row.window, size: 20)
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(window.title.isEmpty ? window.appName : window.title)
+                        Text(name(of: row.window))
                             .font(.system(size: 12))
                             .lineLimit(1)
-                        Text(window.appName)
+                        Text(row.window.appName)
                             .font(.system(size: 10))
-                            .foregroundStyle(position == model.index ? Color.white.opacity(0.8) : .secondary)
+                            .foregroundStyle(row.position == chosen ? Color.white.opacity(0.8) : .secondary)
                             .lineLimit(1)
                     }
                     Spacer(minLength: 0)
                 }
                 .padding(.horizontal, 10)
-                .frame(height: 44)
-                .background(position == model.index ? Color.accentColor : Color.clear)
-                .foregroundStyle(position == model.index ? Color.white : Color.primary)
+                .frame(width: layout.item.width, height: layout.item.height, alignment: .leading)
+                .background(row.position == chosen ? Color.accentColor : Color.clear)
+                .foregroundStyle(row.position == chosen ? Color.white : Color.primary)
             }
         }
-        .padding(6)
-        .frame(width: 460)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
+        .frame(width: layout.item.width, height: height(of: layout.rows), alignment: .topLeading)
+    }
+
+    /// The same two lines, turned on their side: a card per window, left to right.
+    private var cardsBody: some View {
+        HStack(spacing: 0) {
+            ForEach(page, id: \.window.id) { card in
+                VStack(spacing: 3) {
+                    tile(card.window, size: 40)
+                    Text(name(of: card.window))
+                        .font(.system(size: 11))
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                    Text(card.window.appName)
+                        .font(.system(size: 9))
+                        .foregroundStyle(card.position == chosen ? Color.white.opacity(0.8) : .secondary)
+                        .lineLimit(1)
+                }
+                .padding(.horizontal, 4)
+                .frame(width: layout.item.width, height: layout.item.height)
+                .background {
+                    RoundedRectangle(cornerRadius: 8)
+                        .fill(card.position == chosen ? Color.accentColor : Color.clear)
+                }
+                .foregroundStyle(card.position == chosen ? Color.white : Color.primary)
+            }
+        }
+        .frame(height: layout.item.height, alignment: .topLeading)
+    }
+
+    /// Icons alone, in one row or wrapped into rows of five. The tile carries no text, so the window
+    /// that is about to open is named underneath — without it two windows of one application are the
+    /// same picture.
+    private var iconsBody: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
+                HStack(spacing: 0) {
+                    ForEach(row, id: \.window.id) { item in
+                        ZStack {
+                            RoundedRectangle(cornerRadius: 10)
+                                .fill(item.position == chosen ? Color.accentColor : Color.clear)
+                            tile(item.window, size: 44)
+                        }
+                        .frame(width: layout.item.width, height: layout.item.height)
+                    }
+                }
+            }
+            if layout.footer, let selected = model.selected {
+                Text(name(of: selected))
+                    .font(.system(size: 11, weight: .medium))
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .padding(.horizontal, 6)
+                    .frame(height: SwitchLayout.footerHeight)
+            }
+        }
+        .frame(width: CGFloat(layout.columns) * layout.item.width,
+               height: height(of: layout.rows) + (layout.footer ? SwitchLayout.footerHeight : 0),
+               alignment: .topLeading)
+    }
+
+    /// The page cut into rows of as many tiles as the layout has columns.
+    private var rows: [[Tile]] {
+        let columns = max(1, layout.columns)
+        return stride(from: 0, to: page.count, by: columns).map { start in
+            Array(page[start..<min(start + columns, page.count)])
+        }
+    }
+
+    private func height(of rows: Int) -> CGFloat {
+        CGFloat(rows) * layout.item.height
+    }
+
+    private func name(of window: TaskWindow) -> String {
+        window.title.isEmpty ? window.appName : window.title
+    }
+
+    private func tile(_ window: TaskWindow, size: CGFloat) -> some View {
+        Group {
+            if let icon = window.icon {
+                Image(nsImage: icon)
+                    .resizable()
+                    .frame(width: size, height: size)
+            } else {
+                Color.clear
+                    .frame(width: size, height: size)
+            }
+        }
     }
 }

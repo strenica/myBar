@@ -168,6 +168,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .sink { [weak self] _ in DispatchQueue.main.async { self?.updateRules() } }
             .store(in: &cancellables)
 
+        // The layout is read when the panel is built, so a change of drawing is pushed to the switcher
+        // the same way a change of chord is — no relaunch, and the next press uses it.
+        settings.$switcherStyle
+            .dropFirst()
+            .removeDuplicates()
+            .sink { [weak self] _ in DispatchQueue.main.async { self?.updateRules() } }
+            .store(in: &cancellables)
+
         // The chord and the reach are read off the tap thread for every mouse event, so a change to
         // either is pushed to it. `@Published` fires before the value is stored, hence the hop.
         settings.$windowMoveModifiers
@@ -517,7 +525,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         mouse.move.update(chord: settings.windowMoveChord, reach: settings.windowMoveReach,
                           zoomsDoubleClicks: settings.doubleClickZoom, enabled: mover)
         mouse.zoom.setEnabled(settings.doubleClickZoom)
-        switcher.configure(enabled: switching, chord: settings.switcherChord)
+        switcher.configure(enabled: switching, chord: settings.switcherChord,
+                           style: settings.switcherStyle)
         // Two taps, two levels, two reasons: the mouse one sits where a mouse event is still a mouse
         // event, the key one upstream of the system's hotkeys. Each runs only while a rule of its own
         // kind wants it.

@@ -321,6 +321,60 @@ check("only the system's own chord costs a system binding",
 check("both chords survive the trip through the defaults",
       SwitchChord.allCases.allSatisfy { SwitchChord(rawValue: $0.rawValue) == $0 })
 
+print("the switcher's layouts")
+
+func size(_ width: CGFloat, _ height: CGFloat) -> CGSize {
+    CGSize(width: width, height: height)
+}
+/// What this Mac's screen is, rounded: panels are sized from the display they open on.
+let wide = size(1470, 956)
+
+let listed = SwitchStyle.list.layout(items: 3, limit: wide)
+check("the list is one column of three rows",
+      listed.columns == 1 && listed.rows == 3 && listed.shown == 3)
+check("each row 44 pt tall inside a 460 pt panel",
+      listed.item == size(448, 44) && listed.panel == size(460, 144))
+check("and it stops at twelve rows",
+      SwitchStyle.list.layout(items: 20, limit: wide).shown == 12)
+
+let cards = SwitchStyle.cards.layout(items: 3, limit: wide)
+check("cards run left to right", cards.columns == 3 && cards.rows == 1 && cards.shown == 3)
+check("in a panel as wide as its cards",
+      cards.panel == size(3 * 104 + 12, 104))
+check("as many as the screen has room for",
+      SwitchStyle.cards.layout(items: 20, limit: wide).shown == 13)
+
+let icons = SwitchStyle.icons.layout(items: 3, limit: wide)
+check("icons are one row, titled underneath", icons.rows == 1 && icons.footer)
+check("in 72 pt tiles, with a line for the title",
+      icons.item == size(72, 72) && icons.panel == size(3 * 72 + 12, 72 + 12 + 22))
+check("and the strip stops at ten",
+      SwitchStyle.icons.layout(items: 14, limit: wide).shown == 10)
+
+let grid = SwitchStyle.grid.layout(items: 7, limit: wide)
+check("the grid wraps at five", grid.columns == 5 && grid.rows == 2 && grid.shown == 7)
+check("a narrow screen gets fewer columns",
+      SwitchStyle.grid.layout(items: 6, limit: size(200, 400)).columns == 2)
+check("and gives up rows the screen cannot hold",
+      SwitchStyle.grid.layout(items: 70, limit: wide).shown == 60)
+check("nothing to show is no tiles",
+      SwitchStyle.allCases.allSatisfy { $0.layout(items: 0, limit: wide).shown == 0 })
+check("every layout survives its own name",
+      SwitchStyle.allCases.allSatisfy { SwitchStyle(rawValue: $0.rawValue) == $0 })
+check("and says what it is",
+      SwitchStyle.allCases.allSatisfy { !$0.title.isEmpty && !$0.summary.isEmpty })
+
+var paged = SwitchList((0..<20).map { window(UInt($0 + 1), 10) })
+check("a page starts at the first row", paged.start(showing: 9) == 0)
+for _ in 0..<9 { paged.step(.forward) }
+check("the tenth row turns it, so the selection is never off the panel",
+      paged.index == 9 && paged.start(showing: 9) == 9)
+for _ in 0..<9 { paged.step(.forward) }
+check("and the twentieth is on the last page",
+      paged.index == 18 && paged.start(showing: 9) == 18)
+check("with no rows there is no page",
+      paged.start(showing: 0) == 0 && SwitchList([]).start(showing: 9) == 0)
+
 print("pins and the order of the bar")
 let textEdit = "com.example.textedit"
 let finder = "com.example.finder"

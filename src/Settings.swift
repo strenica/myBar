@@ -29,6 +29,7 @@ final class Settings: ObservableObject {
         static let windowMoveReach = "windowMoveReach"
         static let switcher = "switcher"
         static let switcherChord = "switcherChord"
+        static let switcherStyle = "switcherStyle"
         static let pinnedApps = "pinnedApps"
         static let pinColour = "pinColour"
         static let barOrder = "barOrder"
@@ -129,7 +130,10 @@ final class Settings: ObservableObject {
             Key.switcher: false,
             // Option-Tab, not Command-Tab: the system's own chord cannot be taken away from it here,
             // and a second panel on every press is worse than an unfamiliar chord.
-            Key.switcherChord: SwitchChord.optionTab.rawValue
+            Key.switcherChord: SwitchChord.optionTab.rawValue,
+            // The list: it is the one with room for a title and the application beside it, so a
+            // window can be told from its sibling without reading the title after every press.
+            Key.switcherStyle: SwitchStyle.list.rawValue
 ]
 
     private let defaults: UserDefaults
@@ -178,6 +182,7 @@ final class Settings: ObservableObject {
         windowMoveReach = MoveReach(rawValue: defaults.string(forKey: Key.windowMoveReach) ?? "") ?? .content
         switcher = defaults.object(forKey: Key.switcher) as? Bool ?? false
         switcherChord = SwitchChord(rawValue: defaults.string(forKey: Key.switcherChord) ?? "") ?? .optionTab
+        switcherStyle = SwitchStyle(rawValue: defaults.string(forKey: Key.switcherStyle) ?? "") ?? .list
         let storedPins = defaults.stringArray(forKey: Key.pinnedApps) ?? []
         pinnedApps = storedPins
         pinColour = defaults.string(forKey: Key.pinColour) ?? PinColour.fallback
@@ -238,6 +243,7 @@ final class Settings: ObservableObject {
         windowMoveReach = MoveReach(rawValue: defaults.string(forKey: Key.windowMoveReach) ?? "") ?? .content
         switcher = defaults.object(forKey: Key.switcher) as? Bool ?? false
         switcherChord = SwitchChord(rawValue: defaults.string(forKey: Key.switcherChord) ?? "") ?? .optionTab
+        switcherStyle = SwitchStyle(rawValue: defaults.string(forKey: Key.switcherStyle) ?? "") ?? .list
         pinnedApps = defaults.stringArray(forKey: Key.pinnedApps) ?? []
         pinColour = defaults.string(forKey: Key.pinColour) ?? PinColour.fallback
         barOrder = defaults.stringArray(forKey: Key.barOrder) ?? pinnedApps
@@ -336,6 +342,12 @@ final class Settings: ObservableObject {
     /// it on this system, so both panels would appear.
     @Published var switcherChord: SwitchChord {
         didSet { defaults.set(switcherChord.rawValue, forKey: Key.switcherChord) }
+    }
+
+    /// How the switcher's panel is drawn. A drawing, not a behaviour: the keys, the list of windows and
+    /// everything the panel does are the same whichever one is picked.
+    @Published var switcherStyle: SwitchStyle {
+        didSet { defaults.set(switcherStyle.rawValue, forKey: Key.switcherStyle) }
     }
 
     /// How much of a window the chord grabs.
@@ -492,6 +504,7 @@ final class Settings: ObservableObject {
         windowMove = bool(Key.windowMove, false)
         switcher = bool(Key.switcher, false)
         switcherChord = SwitchChord(rawValue: text(Key.switcherChord, "")) ?? .optionTab
+        switcherStyle = SwitchStyle(rawValue: text(Key.switcherStyle, "")) ?? .list
         groupByApp = bool(Key.groupByApp, true)
         showCup = bool(Key.showCup, true)
         showGear = bool(Key.showGear, true)

@@ -80,6 +80,9 @@ highlighted and minimized ones dimmed.
   event tap can take ⌘⇥ (measured — the Dock's panel opens anyway), so choosing it switches macOS's own
   binding off, symbolic hotkey 1, while the module is on that chord — and puts it back when the chord
   or the module changes, when the bar quits, and when the uninstall script runs.
+  **Four layouts** — a list, a row of cards, a strip of icons, or a grid of them — picked on the
+  **Modules** page. It is a drawing, not a behaviour: Tab moves the same way in every one, and the
+  panel is sized to the layout and to the display it opens on.
 - Steps aside while a window fills the screen — a film, a browser tab gone full screen — and
   comes back when you leave. **Stay visible over full-screen video** turns exactly that off, for the
   case where you want the bar more, not less: the bar stays drawn over the picture.
@@ -279,6 +282,7 @@ page holds one screen of settings, so the table below says which page each one i
 | Modules | Grab | Anywhere in the window | **Anywhere in the window** (Alt-drag as Windows and Linux have it), or **Title bar only** — the same top band the double-click rule recognises — to leave the content of every window alone. Title bar only also leaves the chord double-click to the title bar, where the double-click rule is on it anyway. |
 | Modules | Switch windows with Option-Tab | off | Hold Option, tap Tab: a panel of the windows on this screen, on this desktop, in front-window-first bar order. Tab again to move, Shift-Tab to go back, release Option to switch, Escape to stay. Needs the same Accessibility grant as the bar, and nothing else. |
 | Modules | Trigger | Option + Tab | **Option + Tab** or **Command + Tab**. Command-Tab is macOS's own and cannot be taken from it on 26/27: the system's panel opens first, so both appear. Option-Tab is claimed by nothing, so it needs no suppressing. |
+| Modules | Layout | List | **List** — icon, title and application per row, stacked — **Cards** — one card per window, left to right, icon above the title — **Icons** — large icons in one row, with the selected window named underneath — or **Grid** — the same icons wrapped into rows of five. A drawing, not a behaviour: the keys work the same in every one. The panel is sized to the layout and to the screen it opens on, and windows that do not fit are on the next page. |
 | Pins | Pinned colour | blue | The colour a pinned application is drawn in, picked with a colour wheel. The list under it shows what is pinned, with a Remove button. |
 | Sleep | Keep the display awake too | on | While the cup is on, the screen stays on. Off, the Mac stays awake but the display still sleeps on its own timer. |
 
@@ -360,7 +364,10 @@ the bar never grabbing its own windows, the second click of a pair never startin
 chord-held double-click — only the second click of the
 pair, only away from a title bar where the double-click rule has it anyway, and only while the
 double-click rule is switched on — the switcher's list (the first press moves off the window in front,
-forward and backward both wrap, one window stays selected, an empty desktop has none) — and the frame: measured from the grab so a drag to a second display
+forward and backward both wrap, one window stays selected, an empty desktop has none) and its four
+layouts (each tile size and the panel that comes out of it, the caps — twelve rows, ten tiles in a
+strip, five columns of grid, rows the screen has no height for — a narrow screen giving the grid fewer
+columns, and the page rule that keeps the selected window on the panel) — and the frame: measured from the grab so a drag to a second display
 or a half point keeps its coordinates, and never a change of size).
 
 ## Maximized windows and the bar
@@ -443,6 +450,7 @@ aside. Either way the app keeps no code path that touches `com.apple.dock`.
 | `src/MouseTap.swift` | The session event tap for the mouse: the mover, then the double-click rule |
 | `src/KeyTap.swift` | The HID event tap for keys: the only level ahead of the system's own shortcuts |
 | `src/Switcher.swift` | Command-Tab: which windows are on this screen, which is selected, and the panel that shows them |
+| `src/SwitchStyle.swift` | The four layouts as arithmetic: how big a tile is, how many fit, and what the panel comes out as |
 | `src/ZoomTap.swift` | The double-click rule, and the frames it remembers to put back |
 | `src/WindowMove.swift` | Alt-drag: the chord rule, the reach rule, the frame a drag produces, and the chord-held double-click |
 | `src/Features.swift` | The optional modules, and the one place a licence would be asked |
