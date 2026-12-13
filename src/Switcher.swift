@@ -85,17 +85,28 @@ struct SwitchList {
 
 /// What the panel draws. Owned by `Switcher`, touched on the main thread only.
 final class SwitchModel: ObservableObject {
+    /// The entries of this press: one per window, or one per application.
     @Published var windows: [TaskWindow] = []
     @Published var index = 0
     /// Which drawing the panel uses, the layout it came out as, and the first window of the page in
     /// `windows`. All three are set together, by one press.
     @Published var style = SwitchStyle.list
+    @Published var entry = SwitchEntry.window
     @Published var layout = SwitchStyle.list.layout(items: 0, limit: .zero)
     @Published var start = 0
+    /// How many windows each entry stands for, when the panel lists applications rather than windows.
+    @Published var counts: [UInt: Int] = [:]
+    /// The pictures the preview layout has captured so far, by window id. Empty until one arrives, and
+    /// empty for good without Screen Recording.
+    @Published var pictures: [UInt: CGImage] = [:]
 
     /// The window the panel is pointing at, for the footer an icon-only layout draws.
     var selected: TaskWindow? {
         windows.indices.contains(index) ? windows[index] : nil
+    }
+
+    func count(of window: TaskWindow) -> Int {
+        counts[window.id] ?? 1
     }
 }
 
@@ -119,16 +130,31 @@ final class Switcher {
     private let model = SwitchModel()
     private var panel: NSPanel?
     private var list: SwitchList?
-    /// Which drawing the panel uses. Set from settings on the main thread, like everything else here.
+    /// Which drawing the panel uses, what an entry stands for, and the order they come in. Set from
+    /// settings on the main thread, like everything else here.
     private var style: SwitchStyle = .list
+    private var entry: SwitchEntry = .window
+    private var order: SwitchOrder = .asTheyCome
     /// Hides the panel if no key arrives, so a lost key-up cannot leave it on screen forever.
     private var idle: DispatchWorkItem?
+    /// How many windows each entry of the current list stands for, when entries are applications.
+    private var counts: [UInt: Int] = [:]
+    /// Pictures already captured, by window id, so a second press does not pay for the same frames.
+    private var pictures: [UInt: CGImage] = [:]
+    /// The ids a capture is on its way for, so two presses do not ask twice.
+    private var capturing: Set<UInt> = []
+    /// The batch, cancelled when the bar quits and never when the panel hides: a picture that arrives a
+    /// moment late is one the next press does not have to wait for.
+    private var shots: Task<Void, Never>?
 
     private static let tab: Int64 = 48
     private static let escape: Int64 = 53
 
-    func configure(enabled: Bool, chord: SwitchChord, style: SwitchStyle) {
+    func configure(enabled: Bool, chord: SwitchChord, style: SwitchStyle, entry: SwitchEntry,
+                   order: SwitchOrder) {
         self.style = style
+        self.entry = entry
+        self.order = order
         state.lock()
         let hadChord = self.chord
         self.enabled = enabled
@@ -209,7 +235,7 @@ final class Switcher {
         if list == nil {
             let windows = windowsOnPointerScreen()
             guard !windows.isEmpty else { return }
-            list = SwitchList(windows)
+            list = SwitchList(arranged(windows))
         }
         list?.step(step)
         guard let list, let screen = pointerScreen() else { return }
@@ -219,9 +245,57 @@ final class Switcher {
         model.windows = list.windows
         model.index = list.index
         model.style = style
+        model.entry = entry
+        model.counts = counts
         model.layout = layout
         model.start = list.start(showing: layout.shown)
+        model.pictures = pictures
         show(layout, on: screen)
+        loadPictures(layout: layout)
+    }
+
+    /// The entries of this press: in the order the settings ask for, and folded into one per application
+    /// when that is what they ask for.
+    private func arranged(_ windows: [TaskWindow]) -> [TaskWindow] {
+        let ordered = SwitchArrange.ordered(windows, by: order, recency: RecentApps.shared.order)
+        guard entry == .app else {
+            counts = [:]
+            return ordered
+        }
+        let folded = SwitchArrange.folded(ordered)
+        counts = Dictionary(folded.map { ($0.window.id, $0.count) }, uniquingKeysWith: { first, _ in first })
+        return folded.map(\.window)
+    }
+
+    /// The preview layout's pictures: ask for the ones this page has none of, and publish them as they
+    /// arrive. The panel is already up and drawn with application icons, so nothing waits for a capture.
+    private func loadPictures(layout: SwitchLayout) {
+        guard style == .previews else { return }
+        let page = model.windows.dropFirst(model.start).prefix(layout.shown)
+        let wanted = page.filter { pictures[$0.id] == nil && !capturing.contains($0.id) }
+        guard !wanted.isEmpty else { return }
+        let size = CGSize(width: layout.item.width - 8, height: layout.item.height - 26)
+        let ids = Set(wanted.map(\.id))
+        capturing.formUnion(ids)
+        let request = Array(wanted)
+        shots = Task { [weak self] in
+            let images = await WindowShot.capture(request, fitting: size)
+            await MainActor.run { [weak self] in
+                guard let self else { return }
+                self.capturing.subtract(ids)
+                for (id, image) in images { self.pictures[id] = image }
+                self.trimPictures()
+                self.model.pictures = self.pictures
+            }
+        }
+    }
+
+    /// Bound the cache. A window id is only worth what a press is likely to ask for next, so once it is
+    /// past a screenful or two the entries that are not in the current list go.
+    private func trimPictures() {
+        guard pictures.count > 60 else { return }
+        let keep = Set(model.windows.map(\.id))
+        pictures = pictures.filter { keep.contains($0.key) }
     }
 
     /// The display the pointer is on, which is the one the panel opens on.
@@ -309,10 +383,11 @@ final class Switcher {
     }
 }
 
-/// The panel's contents, drawn the way Settings says: a list, a row of cards, or icons.
+/// The panel's contents, drawn the way Settings says: a list, a row of cards, icons, a grid of them, or
+/// the windows themselves as pictures.
 ///
-/// One view rather than four panels: the panel, its level, its Space behaviour and the keys that drive
-/// it are the same whatever is inside it, and only the arrangement changes.
+/// One view rather than five panels: the panel, its level, its Space behaviour and the keys that drive it
+/// are the same whatever is inside it, and only the arrangement changes.
 private struct SwitcherView: View {
     @ObservedObject var model: SwitchModel
 
@@ -350,11 +425,12 @@ private struct SwitcherView: View {
         case .list: listBody
         case .cards: cardsBody
         case .icons, .grid: iconsBody
+        case .previews: previewsBody
         }
     }
 
-    /// Icon, title and application, stacked. The default, and the only one with room for an
-    /// application name beside the title.
+    /// Icon, title and application, stacked. The default, and the only one with room for an application
+    /// name beside the title.
     private var listBody: some View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(page, id: \.window.id) { row in
@@ -364,7 +440,7 @@ private struct SwitcherView: View {
                         Text(name(of: row.window))
                             .font(.system(size: 12))
                             .lineLimit(1)
-                        Text(row.window.appName)
+                        Text(detail(of: row.window))
                             .font(.system(size: 10))
                             .foregroundStyle(row.position == chosen ? Color.white.opacity(0.8) : .secondary)
                             .lineLimit(1)
@@ -390,7 +466,7 @@ private struct SwitcherView: View {
                         .font(.system(size: 11))
                         .lineLimit(1)
                         .truncationMode(.middle)
-                    Text(card.window.appName)
+                    Text(detail(of: card.window))
                         .font(.system(size: 9))
                         .foregroundStyle(card.position == chosen ? Color.white.opacity(0.8) : .secondary)
                         .lineLimit(1)
@@ -407,9 +483,9 @@ private struct SwitcherView: View {
         .frame(height: layout.item.height, alignment: .topLeading)
     }
 
-    /// Icons alone, in one row or wrapped into rows of five. The tile carries no text, so the window
-    /// that is about to open is named underneath — without it two windows of one application are the
-    /// same picture.
+    /// Icons alone, in one row or wrapped into rows of five. The tile carries no text, so the entry that
+    /// is about to open is named underneath — without it two windows of one application are the same
+    /// picture.
     private var iconsBody: some View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
@@ -438,6 +514,49 @@ private struct SwitcherView: View {
                alignment: .topLeading)
     }
 
+    /// The windows themselves, with their titles: the preview layout. A tile shows the application icon
+    /// until its picture has been captured, so the panel is usable the instant it opens and gets better a
+    /// moment later.
+    private var previewsBody: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
+                HStack(spacing: 0) {
+                    ForEach(row, id: \.window.id) { item in
+                        VStack(spacing: 3) {
+                            ZStack {
+                                Rectangle().fill(Color.black.opacity(0.28))
+                                if let picture = model.pictures[item.window.id] {
+                                    Image(decorative: picture, scale: 1)
+                                        .resizable()
+                                        .aspectRatio(contentMode: .fit)
+                                } else {
+                                    tile(item.window, size: 40)
+                                }
+                            }
+                            .frame(width: layout.item.width - 8, height: layout.item.height - 26)
+                            .clipShape(RoundedRectangle(cornerRadius: 6))
+                            Text(name(of: item.window))
+                                .font(.system(size: 10))
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                                .frame(height: 16)
+                        }
+                        .padding(.horizontal, 4)
+                        .padding(.vertical, 4)
+                        .frame(width: layout.item.width, height: layout.item.height)
+                        .background {
+                            RoundedRectangle(cornerRadius: 8)
+                                .fill(item.position == chosen ? Color.accentColor : Color.clear)
+                        }
+                        .foregroundStyle(item.position == chosen ? Color.white : Color.primary)
+                    }
+                }
+            }
+        }
+        .frame(width: CGFloat(layout.columns) * layout.item.width, height: height(of: layout.rows),
+               alignment: .topLeading)
+    }
+
     /// The page cut into rows of as many tiles as the layout has columns.
     private var rows: [[Tile]] {
         let columns = max(1, layout.columns)
@@ -450,7 +569,22 @@ private struct SwitcherView: View {
         CGFloat(rows) * layout.item.height
     }
 
+    /// What the entry is called. One entry per application is named after the application; a window
+    /// entry after the window, falling back to its application when the window has no title.
     private func name(of window: TaskWindow) -> String {
+        if model.entry == .app { return window.appName }
+        return window.title.isEmpty ? window.appName : window.title
+    }
+
+    /// The second line: which application, or how many windows the entry stands for.
+    private func detail(of window: TaskWindow) -> String {
+        let count = model.count(of: window)
+        if count > 1 { return "\(count) windows" }
+        return model.entry == .app ? name(ofWindowOnly: window) : window.appName
+    }
+
+    /// A window entry's own title, for the line under an application that has only one window.
+    private func name(ofWindowOnly window: TaskWindow) -> String {
         window.title.isEmpty ? window.appName : window.title
     }
 

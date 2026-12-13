@@ -375,6 +375,65 @@ check("and the twentieth is on the last page",
 check("with no rows there is no page",
       paged.start(showing: 0) == 0 && SwitchList([]).start(showing: 9) == 0)
 
+print("the switcher's order and what an entry is")
+
+func entry(_ id: UInt, app: String, pid: pid_t, front: Bool = false) -> TaskWindow {
+    TaskWindow(id: id, pid: pid, bundleID: app, title: "w\(id)", appName: app, icon: nil,
+               isMinimized: false, isFrontmost: front,
+               frame: CGRect(x: 0, y: 0, width: 800, height: 600),
+               element: AXUIElementCreateSystemWide())
+}
+
+let trio = [entry(1, app: "com.a", pid: 10), entry(2, app: "com.b", pid: 20),
+            entry(3, app: "com.a", pid: 10)]
+check("as they come puts the window in front first",
+      SwitchArrange.ordered([entry(1, app: "com.a", pid: 10),
+                             entry(2, app: "com.a", pid: 10, front: true),
+                             entry(3, app: "com.b", pid: 20)],
+                            by: .asTheyCome, recency: []).map(\.id) == [2, 1, 3])
+check("most recent follows the applications' own order",
+      SwitchArrange.ordered(trio, by: .recent, recency: ["com.b", "com.a"]).map(\.id) == [2, 1, 3])
+check("an application never used comes after every one that was",
+      SwitchArrange.ordered(trio, by: .recent, recency: ["com.a"]).map(\.id) == [1, 3, 2])
+check("two windows of one application keep the order they are stacked in",
+      SwitchArrange.ordered(trio + [entry(4, app: "com.b", pid: 20)],
+                            by: .recent, recency: ["com.b", "com.a"]).map(\.id) == [2, 4, 1, 3])
+check("the window in front leads its own application, whatever order macOS lists them in",
+      SwitchArrange.ordered([entry(1, app: "com.a", pid: 10),
+                             entry(2, app: "com.a", pid: 10, front: true)],
+                            by: .recent, recency: ["com.a"]).map(\.id) == [2, 1])
+check("with no history the order is the one it was given",
+      SwitchArrange.ordered(trio, by: .recent, recency: []).map(\.id) == [1, 2, 3])
+check("a window whose application has no bundle id is not lost",
+      SwitchArrange.ordered([entry(1, app: "", pid: 30), entry(2, app: "com.b", pid: 20)],
+                            by: .recent, recency: ["com.a"]).map(\.id) == [1, 2])
+
+let folded = SwitchArrange.folded(trio)
+check("one entry per application keeps the first window it saw",
+      folded.map(\.window.id) == [1, 2])
+check("and says how many windows it stands for", folded.map(\.count) == [2, 1])
+check("an application with one window is still one entry",
+      SwitchArrange.folded([entry(1, app: "com.a", pid: 10)]).map(\.count) == [1])
+check("folding nothing is nothing", SwitchArrange.folded([]).isEmpty)
+check("every order and entry survives its own name",
+      SwitchOrder.allCases.allSatisfy { SwitchOrder(rawValue: $0.rawValue) == $0 }
+          && SwitchEntry.allCases.allSatisfy { SwitchEntry(rawValue: $0.rawValue) == $0 })
+check("and says what it is",
+      SwitchOrder.allCases.allSatisfy { !$0.title.isEmpty && !$0.summary.isEmpty }
+          && SwitchEntry.allCases.allSatisfy { !$0.title.isEmpty && !$0.summary.isEmpty })
+
+let previews = SwitchStyle.previews.layout(items: 4, limit: wide)
+check("a preview is a picture with its title, so no footer",
+      previews.item == size(176, 124) && !previews.footer)
+check("four of them make a row", previews.columns == 4 && previews.rows == 1 && previews.shown == 4)
+check("in a panel as wide as the four",
+      previews.panel == size(4 * 176 + 12, 124 + 12))
+check("more than five wrap", SwitchStyle.previews.layout(items: 7, limit: wide).rows == 2)
+check("a narrow screen takes fewer of them",
+      SwitchStyle.previews.layout(items: 3, limit: size(300, 400)).columns == 1)
+check("and previews of nothing are no tiles",
+      SwitchStyle.previews.layout(items: 0, limit: wide).shown == 0)
+
 print("pins and the order of the bar")
 let textEdit = "com.example.textedit"
 let finder = "com.example.finder"

@@ -103,6 +103,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         )
 
         showAll()
+        // What the switcher lists first when it is asked for the most recent: macOS has no history of its
+        // own, so it is recorded from here on.
+        RecentApps.shared.start()
         restoreOnTermination()
         startOcclusionWatch()
         updateZoomTarget()
@@ -168,9 +171,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .sink { [weak self] _ in DispatchQueue.main.async { self?.updateRules() } }
             .store(in: &cancellables)
 
-        // The layout is read when the panel is built, so a change of drawing is pushed to the switcher
-        // the same way a change of chord is — no relaunch, and the next press uses it.
+        // The layout and the two arrangement settings are read when the panel is built, so a change is
+        // pushed to the switcher the same way a change of chord is — no relaunch, and the next press
+        // uses it.
         settings.$switcherStyle
+            .dropFirst()
+            .removeDuplicates()
+            .sink { [weak self] _ in DispatchQueue.main.async { self?.updateRules() } }
+            .store(in: &cancellables)
+
+        settings.$switcherOrder
+            .dropFirst()
+            .removeDuplicates()
+            .sink { [weak self] _ in DispatchQueue.main.async { self?.updateRules() } }
+            .store(in: &cancellables)
+
+        settings.$switcherEntries
             .dropFirst()
             .removeDuplicates()
             .sink { [weak self] _ in DispatchQueue.main.async { self?.updateRules() } }
@@ -526,7 +542,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                           zoomsDoubleClicks: settings.doubleClickZoom, enabled: mover)
         mouse.zoom.setEnabled(settings.doubleClickZoom)
         switcher.configure(enabled: switching, chord: settings.switcherChord,
-                           style: settings.switcherStyle)
+                           style: settings.switcherStyle, entry: settings.switcherEntries,
+                           order: settings.switcherOrder)
         // Two taps, two levels, two reasons: the mouse one sits where a mouse event is still a mouse
         // event, the key one upstream of the system's hotkeys. Each runs only while a rule of its own
         // kind wants it.

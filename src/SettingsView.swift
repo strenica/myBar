@@ -357,6 +357,20 @@ struct SettingsView: View {
                 // The caption explains the layout in hand, so the picker says what it did.
                 caption(settings.switcherStyle.summary)
                 caption("A drawing, not a behaviour: Tab and Shift-Tab move the same way in every one, the release switches, Escape stays. The panel is sized to the layout and to the screen it opens on; when there are more windows than fit, the rest are on the next page.")
+                Picker("Order", selection: $settings.switcherOrder) {
+                    ForEach(SwitchOrder.allCases) { order in
+                        Text(order.title).tag(order)
+                    }
+                }
+                .disabled(!settings.switcher)
+                caption(settings.switcherOrder.summary)
+                Picker("Entries", selection: $settings.switcherEntries) {
+                    ForEach(SwitchEntry.allCases) { entry in
+                        Text(entry.title).tag(entry)
+                    }
+                }
+                .disabled(!settings.switcher)
+                caption(settings.switcherEntries.summary)
                 caption("It takes \u{2318}\u{21E5} away from the Dock while it is on: hold Command, tap Tab, and let go of Command on the window you want. Escape cancels, and any other key commits and goes to the window. The rows are the windows on this screen, on this desktop — the same answer the bar gives.")
             }
         }

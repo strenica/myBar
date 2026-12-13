@@ -16,6 +16,9 @@ enum SwitchStyle: String, CaseIterable, Identifiable {
     case icons
     /// Large icons wrapped into rows, for a desktop with more windows than a strip holds.
     case grid
+    /// The windows themselves, as pictures with their titles: what Windows and Linux show when you hold
+    /// Alt and Tab. Needs Screen Recording, and shows the application icon until the picture arrives.
+    case previews
 
     var id: String { rawValue }
 
@@ -25,6 +28,7 @@ enum SwitchStyle: String, CaseIterable, Identifiable {
         case .cards: return "Cards"
         case .icons: return "Icons"
         case .grid: return "Grid"
+        case .previews: return "Previews"
         }
     }
 
@@ -38,6 +42,8 @@ enum SwitchStyle: String, CaseIterable, Identifiable {
             return "Large icons in one row, with the selected window's title underneath."
         case .grid:
             return "Large icons wrapped into rows of five, with the selected window's title underneath."
+        case .previews:
+            return "Each window's own picture, with its title underneath — the way Alt-Tab looks on Windows. A minimized window has a picture too; without Screen Recording the tiles fall back to the application icon."
         }
     }
 
@@ -61,19 +67,23 @@ enum SwitchStyle: String, CaseIterable, Identifiable {
             let columns = min(total, Int(room / item.width))
             return SwitchLayout(shown: columns, columns: columns, rows: columns > 0 ? 1 : 0,
                                 item: item, footer: false)
-        case .icons, .grid:
-            let item = CGSize(width: 72, height: 72)
+        case .icons, .grid, .previews:
+            // Icons are 72 pt square; a preview is the window's picture with its title, so it is wider
+            // and shorter, and carries its own text — the two icon-only layouts need the footer, the
+            // previews do not.
+            let item = self == .previews ? CGSize(width: 176, height: 124) : CGSize(width: 72, height: 72)
             let fit = Int(room / item.width)
-            // A strip gives up being a strip past ten tiles; a grid wraps instead, and stops at as
-            // many rows as the screen has room for.
+            // A strip gives up being a strip past ten tiles; a grid and a wall of previews wrap
+            // instead, and stop at as many rows as the screen has room for.
             let columns = self == .icons ? min(total, 10, fit) : min(total, 5, fit)
             guard columns > 0 else {
-                return SwitchLayout(shown: 0, columns: 0, rows: 0, item: item, footer: true)
+                return SwitchLayout(shown: 0, columns: 0, rows: 0, item: item,
+                                    footer: self != .previews)
             }
             let rowsThatFit = max(1, Int((limit.height - 60) / item.height))
             let rows = self == .icons ? 1 : min((total + columns - 1) / columns, rowsThatFit)
             return SwitchLayout(shown: min(total, columns * rows), columns: columns, rows: rows,
-                                item: item, footer: true)
+                                item: item, footer: self != .previews)
         }
     }
 }

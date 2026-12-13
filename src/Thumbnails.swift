@@ -71,54 +71,9 @@ final class Thumbnails {
         }
     }
 
-    /// One frame of one window, through ScreenCaptureKit — the only supported way to ask for it since
-    /// `CGWindowListCreateImage` was obsoleted in macOS 15.
+    /// The card's own picture: one window, at the card's size.
     private static func capture(_ window: TaskWindow) async -> CGImage? {
-        // Read now, not from the poll: the pick below pairs this frame with the window server's, and a
-        // frame up to a poll plus the hover delay old is how the card showed the wrong window's picture
-        // when two windows of an application had swapped places. One batched call, not two.
-        guard let frame = AX.frame(of: window.element) else { return nil }
-        do {
-            guard !Task.isCancelled else { return nil }
-            // `onScreenWindowsOnly: false` on purpose: a minimized window is not on screen, and with
-            // the flag on it was simply missing from the list — the card fell back to the title for
-            // every minimized window. With it off, macOS rasterizes the window anyway, so a minimized
-            // window gets a picture too. Measured on a minimized TextEdit: 320x46 (title only) before,
-            // 320x238 with the picture after.
-            guard !Task.isCancelled else { return nil }
-            let content = try await SCShareableContent.excludingDesktopWindows(true,
-                                                                              onScreenWindowsOnly: false)
-            // Only this application's windows: the list holds every window on the system, and the pick
-            // throws all of them away on its first line.
-            let mine = content.windows.filter { $0.owningApplication?.processID == window.pid }
-            let candidates = mine.map {
-                ThumbnailCandidate(id: $0.windowID, pid: window.pid, frame: $0.frame,
-                                   title: $0.title ?? "")
-            }
-            guard let id = ThumbnailPick.pick(pid: window.pid, frame: frame, title: window.title,
-                                              among: candidates),
-                  let target = mine.first(where: { $0.windowID == id })
-            else { return nil }
-
-            guard !Task.isCancelled else { return nil }
-            let filter = SCContentFilter(desktopIndependentWindow: target)
-            let config = SCStreamConfiguration()
-            // The card shows the picture at 320x200 pt. Capturing at the window's own size — 2940x1912
-            // for a maximised window on a 2x display — meant a 21 MB buffer, resampled down on every
-            // draw, for pixels that were never displayed. A cap at the card's size keeps the aspect so
-            // the card's own `scaleProportionallyUpOrDown` fits it exactly as before.
-            let scale = await MainActor.run { NSScreen.main?.backingScaleFactor ?? 2 }
-            let fit = min(1, min(Card.width / max(1, target.frame.width),
-                                 Card.imageHeight / max(1, target.frame.height)))
-            config.width = max(1, Int((target.frame.width * fit * scale).rounded()))
-            config.height = max(1, Int((target.frame.height * fit * scale).rounded()))
-            config.showsCursor = false
-            config.ignoreShadowsSingleWindow = true
-            return try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
-        } catch {
-            // Denied, or the window went away between the pick and the capture. The title stays.
-            return nil
-        }
+        await WindowShot.capture([window], fitting: Card.imageSize).values.first
     }
 }
 
@@ -129,6 +84,8 @@ private enum Card {
     static let width: CGFloat = 320
     static let imageHeight: CGFloat = 200
     static let titleHeight: CGFloat = 26
+    /// The picture the capture asks for: what the card draws, so the pixels are the ones shown.
+    static let imageSize = CGSize(width: width, height: imageHeight)
 }
 
 private final class PreviewPanel: NSPanel {

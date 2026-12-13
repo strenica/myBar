@@ -30,6 +30,8 @@ final class Settings: ObservableObject {
         static let switcher = "switcher"
         static let switcherChord = "switcherChord"
         static let switcherStyle = "switcherStyle"
+        static let switcherOrder = "switcherOrder"
+        static let switcherEntries = "switcherEntries"
         static let pinnedApps = "pinnedApps"
         static let pinColour = "pinColour"
         static let barOrder = "barOrder"
@@ -133,7 +135,10 @@ final class Settings: ObservableObject {
             Key.switcherChord: SwitchChord.optionTab.rawValue,
             // The list: it is the one with room for a title and the application beside it, so a
             // window can be told from its sibling without reading the title after every press.
-            Key.switcherStyle: SwitchStyle.list.rawValue
+            Key.switcherStyle: SwitchStyle.list.rawValue,
+            // The order the panel has always used, and one entry per window — the point of the bar.
+            Key.switcherOrder: SwitchOrder.asTheyCome.rawValue,
+            Key.switcherEntries: SwitchEntry.window.rawValue
 ]
 
     private let defaults: UserDefaults
@@ -183,6 +188,8 @@ final class Settings: ObservableObject {
         switcher = defaults.object(forKey: Key.switcher) as? Bool ?? false
         switcherChord = SwitchChord(rawValue: defaults.string(forKey: Key.switcherChord) ?? "") ?? .optionTab
         switcherStyle = SwitchStyle(rawValue: defaults.string(forKey: Key.switcherStyle) ?? "") ?? .list
+        switcherOrder = SwitchOrder(rawValue: defaults.string(forKey: Key.switcherOrder) ?? "") ?? .asTheyCome
+        switcherEntries = SwitchEntry(rawValue: defaults.string(forKey: Key.switcherEntries) ?? "") ?? .window
         let storedPins = defaults.stringArray(forKey: Key.pinnedApps) ?? []
         pinnedApps = storedPins
         pinColour = defaults.string(forKey: Key.pinColour) ?? PinColour.fallback
@@ -244,6 +251,8 @@ final class Settings: ObservableObject {
         switcher = defaults.object(forKey: Key.switcher) as? Bool ?? false
         switcherChord = SwitchChord(rawValue: defaults.string(forKey: Key.switcherChord) ?? "") ?? .optionTab
         switcherStyle = SwitchStyle(rawValue: defaults.string(forKey: Key.switcherStyle) ?? "") ?? .list
+        switcherOrder = SwitchOrder(rawValue: defaults.string(forKey: Key.switcherOrder) ?? "") ?? .asTheyCome
+        switcherEntries = SwitchEntry(rawValue: defaults.string(forKey: Key.switcherEntries) ?? "") ?? .window
         pinnedApps = defaults.stringArray(forKey: Key.pinnedApps) ?? []
         pinColour = defaults.string(forKey: Key.pinColour) ?? PinColour.fallback
         barOrder = defaults.stringArray(forKey: Key.barOrder) ?? pinnedApps
@@ -348,6 +357,16 @@ final class Settings: ObservableObject {
     /// everything the panel does are the same whichever one is picked.
     @Published var switcherStyle: SwitchStyle {
         didSet { defaults.set(switcherStyle.rawValue, forKey: Key.switcherStyle) }
+    }
+
+    /// The order the panel lists its entries in: as they come, or most recently used first.
+    @Published var switcherOrder: SwitchOrder {
+        didSet { defaults.set(switcherOrder.rawValue, forKey: Key.switcherOrder) }
+    }
+
+    /// What one entry stands for: a window, or an application with its front window.
+    @Published var switcherEntries: SwitchEntry {
+        didSet { defaults.set(switcherEntries.rawValue, forKey: Key.switcherEntries) }
     }
 
     /// How much of a window the chord grabs.
@@ -505,6 +524,8 @@ final class Settings: ObservableObject {
         switcher = bool(Key.switcher, false)
         switcherChord = SwitchChord(rawValue: text(Key.switcherChord, "")) ?? .optionTab
         switcherStyle = SwitchStyle(rawValue: text(Key.switcherStyle, "")) ?? .list
+        switcherOrder = SwitchOrder(rawValue: text(Key.switcherOrder, "")) ?? .asTheyCome
+        switcherEntries = SwitchEntry(rawValue: text(Key.switcherEntries, "")) ?? .window
         groupByApp = bool(Key.groupByApp, true)
         showCup = bool(Key.showCup, true)
         showGear = bool(Key.showGear, true)
