@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 import Combine
 
@@ -21,6 +22,9 @@ final class Settings: ObservableObject {
         static let legacyStepAside = "hideInFullscreen"
         static let doubleClickZoom = "doubleClickZoom"
         static let windowMove = "windowMove"
+        static let windowMoveModifiers = "windowMoveModifiers"
+        // Historic: the chord as one of three names. Read once to migrate, then removed — a second
+        // way to say the same thing is how settings drift apart.
         static let windowMoveChord = "windowMoveChord"
         static let windowMoveReach = "windowMoveReach"
         static let pinnedApps = "pinnedApps"
@@ -117,7 +121,7 @@ final class Settings: ObservableObject {
             // Off: it takes a gesture system-wide, and a switch nobody asked for that swallows
             // Option-drag in Terminal and Figma is the kind of thing that gets an app deleted.
             Key.windowMove: false,
-            Key.windowMoveChord: MoveChord.optionShift.rawValue,
+            Key.windowMoveModifiers: Int(MoveChord.optionShift.flags.rawValue),
             Key.windowMoveReach: MoveReach.content.rawValue
 ]
 
@@ -140,6 +144,16 @@ final class Settings: ObservableObject {
         }
         defaults.removeObject(forKey: Key.legacyStepAside)
 
+        // A chord saved by the version that had three of them, as a name. Migrated before the
+        // defaults are registered: afterwards the registered default would answer for it and the
+        // name would be lost.
+        if defaults.object(forKey: Key.windowMoveModifiers) == nil,
+           let name = defaults.string(forKey: Key.windowMoveChord),
+           let chord = MoveChord.named(name) {
+            defaults.set(Int(chord.flags.rawValue), forKey: Key.windowMoveModifiers)
+        }
+        defaults.removeObject(forKey: Key.windowMoveChord)
+
         defaults.register(defaults: Self.registered)
         autoHide = defaults.bool(forKey: Key.autoHide)
         keepOrder = defaults.bool(forKey: Key.keepOrder)
@@ -152,7 +166,8 @@ final class Settings: ObservableObject {
         barOpacity = defaults.double(forKey: Key.barOpacity)
         doubleClickZoom = defaults.bool(forKey: Key.doubleClickZoom)
         windowMove = defaults.object(forKey: Key.windowMove) as? Bool ?? false
-        windowMoveChord = MoveChord(rawValue: defaults.string(forKey: Key.windowMoveChord) ?? "") ?? .optionShift
+        windowMoveModifiers = defaults.object(forKey: Key.windowMoveModifiers) as? Int
+            ?? Int(MoveChord.optionShift.flags.rawValue)
         windowMoveReach = MoveReach(rawValue: defaults.string(forKey: Key.windowMoveReach) ?? "") ?? .content
         let storedPins = defaults.stringArray(forKey: Key.pinnedApps) ?? []
         pinnedApps = storedPins
@@ -209,7 +224,8 @@ final class Settings: ObservableObject {
         barOpacity = defaults.double(forKey: Key.barOpacity)
         doubleClickZoom = defaults.bool(forKey: Key.doubleClickZoom)
         windowMove = defaults.object(forKey: Key.windowMove) as? Bool ?? false
-        windowMoveChord = MoveChord(rawValue: defaults.string(forKey: Key.windowMoveChord) ?? "") ?? .optionShift
+        windowMoveModifiers = defaults.object(forKey: Key.windowMoveModifiers) as? Int
+            ?? Int(MoveChord.optionShift.flags.rawValue)
         windowMoveReach = MoveReach(rawValue: defaults.string(forKey: Key.windowMoveReach) ?? "") ?? .content
         pinnedApps = defaults.stringArray(forKey: Key.pinnedApps) ?? []
         pinColour = defaults.string(forKey: Key.pinColour) ?? PinColour.fallback
@@ -287,11 +303,17 @@ final class Settings: ObservableObject {
         didSet { defaults.set(windowMove, forKey: Key.windowMove) }
     }
 
-    /// The modifiers a drag has to hold. Option alone is a rectangular selection in Terminal and a
-    /// duplicate in Figma, Illustrator and Photoshop, which is why Shift is the default rather than
-    /// the only option.
-    @Published var windowMoveChord: MoveChord {
-        didSet { defaults.set(windowMoveChord.rawValue, forKey: Key.windowMoveChord) }
+    /// The modifiers a drag has to hold, as `CGEventFlags` bits of the four that can appear in a
+    /// chord. A number rather than a name because the useful chord is the one the applications the
+    /// user runs leave alone, and that is not one of three.
+    @Published var windowMoveModifiers: Int {
+        didSet { defaults.set(windowMoveModifiers, forKey: Key.windowMoveModifiers) }
+    }
+
+    /// The same thing as a chord: the type refuses an empty set, so nothing that reads this has to.
+    var windowMoveChord: MoveChord {
+        get { MoveChord(flags: CGEventFlags(rawValue: UInt64(windowMoveModifiers))) }
+        set { windowMoveModifiers = Int(newValue.flags.rawValue) }
     }
 
     /// How much of a window the chord grabs.
@@ -471,7 +493,7 @@ final class Settings: ObservableObject {
         buttonSpacing = number(Key.buttonSpacing, 4)
         titleSize = number(Key.titleSize, 11)
         minButtonWidth = number(Key.minButtonWidth, 28)
-        windowMoveChord = MoveChord(rawValue: text(Key.windowMoveChord, "")) ?? .optionShift
+        windowMoveModifiers = d[Key.windowMoveModifiers] as? Int ?? Int(MoveChord.optionShift.flags.rawValue)
         windowMoveReach = MoveReach(rawValue: text(Key.windowMoveReach, "")) ?? .content
         cover = CoverMode(rawValue: text(Key.cover, "")) ?? .stayOnTop
         pinColour = text(Key.pinColour, PinColour.fallback)

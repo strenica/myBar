@@ -298,6 +298,20 @@ struct SettingsView: View {
         .formStyle(.grouped)
     }
 
+    /// One modifier of the chord, as a switch that can never leave the chord empty.
+    private func chordToggle(_ flag: CGEventFlags, _ name: String) -> some View {
+        let chord = settings.windowMoveChord
+        return Toggle(name, isOn: Binding(
+            get: { settings.windowMoveChord.flags.contains(flag) },
+            set: { wants in
+                var flags = settings.windowMoveChord.flags
+                if wants { flags.insert(flag) } else { flags.remove(flag) }
+                settings.windowMoveChord = MoveChord(flags: flags)
+            }
+        ))
+        .disabled(chord.flags == flag)
+    }
+
     /// The optional parts, one section each. A module that is locked still draws its row, with
     /// the switch disabled: a feature that vanishes is a feature nobody knows is for sale.
     private var modulesPage: some View {
@@ -307,19 +321,20 @@ struct SettingsView: View {
                     .disabled(!Feature.windowMove.isUnlocked)
                 caption(Feature.windowMove.summary)
                 caption("A double-click with the chord held gets the title-bar zoom anywhere on the window, and the second one puts it back. It follows the double-click switch on the Bar page, and Title bar only leaves it to the title bar.")
-                Picker("Hold", selection: $settings.windowMoveChord) {
-                    ForEach(MoveChord.allCases) { chord in
-                        Text(chord.title).tag(chord)
-                    }
+                // Four switches rather than a menu of chords: the chord worth having is the one the
+                // applications in use leave alone, and that is not a list anyone can write down.
+                ForEach(MoveChord.menu, id: \.key) { entry in
+                    chordToggle(entry.flag, entry.name)
+                        .disabled(!settings.windowMove)
                 }
-                .disabled(!settings.windowMove)
+                caption("Held: \(settings.windowMoveChord.title). The last one cannot be switched off — a chord with no modifiers would take every drag in every application.")
                 Picker("Grab", selection: $settings.windowMoveReach) {
                     ForEach(MoveReach.allCases) { reach in
                         Text(reach.title).tag(reach)
                     }
                 }
                 .disabled(!settings.windowMove)
-                caption("Option alone is already taken inside window content: a rectangular selection in Terminal, a duplicate in Figma, Illustrator and Photoshop. Shift keeps the chord out of their way. Command + Shift is the easiest to hold and the most spoken for — a Command-drag moves a file instead of copying it in Finder. Title bar only is the same band the double-click rule recognises.")
+                caption("Option alone is already taken inside window content: a rectangular selection in Terminal, a duplicate in Figma, Illustrator and Photoshop. Command is the most spoken for — a Command-drag moves a file instead of copying it in Finder. Title bar only is the same band the double-click rule recognises.")
                 caption("It needs the Accessibility grant the bar already uses, and nothing else. A window in a full-screen Space, or one whose application refuses to be moved, stays where it is.")
             }
         }

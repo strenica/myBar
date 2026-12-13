@@ -198,17 +198,30 @@ check("Option alone is not the default chord, so Terminal keeps its rectangular 
 check("Shift alone is not the chord either", !MoveChord.optionShift.tests([.maskShift]))
 check("the device bits the flags carry do not break the chord",
       MoveChord.optionShift.tests([.maskAlternate, .maskShift, .maskNonCoalesced]))
-check("the Option chord takes Option, with or without Shift",
-      MoveChord.option.tests([.maskAlternate]) && MoveChord.option.tests(chordFlags))
-check("the Command chord takes Command and Shift",
+check("the Option preset is Option alone, and Shift on top of it is a different chord",
+      MoveChord.option.tests([.maskAlternate]) && !MoveChord.option.tests(chordFlags))
+check("the Command preset is Command and Shift",
       MoveChord.commandShift.tests([.maskCommand, .maskShift]))
 check("either half of the Command chord alone is not the chord",
       !MoveChord.commandShift.tests([.maskCommand]) && !MoveChord.commandShift.tests([.maskShift]))
-check("the chords do not answer for each other",
+check("the presets do not answer for each other",
       !MoveChord.optionShift.tests([.maskCommand, .maskShift])
       && !MoveChord.commandShift.tests(chordFlags))
-check("every chord survives the trip through the defaults",
-      MoveChord.allCases.allSatisfy { MoveChord(rawValue: $0.rawValue) == $0 })
+
+// A chord the user builds from four switches: any set works, the empty one does not.
+check("Control and Option can be the chord, and Option alone then is not",
+      MoveChord(flags: [.maskControl, .maskAlternate]).tests([.maskControl, .maskAlternate])
+      && !MoveChord(flags: [.maskControl, .maskAlternate]).tests([.maskAlternate]))
+check("a chord with no modifiers falls back to the default instead of taking every drag",
+      MoveChord(flags: []).flags == MoveChord.optionShift.flags && !MoveChord(flags: []).isEmpty)
+check("bits that are not modifiers do not become part of a chord",
+      MoveChord(flags: [.maskNonCoalesced]).flags == MoveChord.optionShift.flags)
+check("the title writes the modifiers in the order macOS does",
+      MoveChord(flags: [.maskCommand, .maskShift, .maskControl, .maskAlternate]).title == "⌃⌥⇧⌘"
+      && MoveChord.optionShift.title == "⌥⇧")
+check("a chord saved by name by the version with three of them still reads",
+      MoveChord.named("commandShift") == .commandShift && MoveChord.named("option") == .option
+      && MoveChord.named("nonsense") == nil)
 
 let middle = ZoomHit(role: "AXGroup", ancestors: [], point: CGPoint(x: 500, y: 400), window: windowBox)
 func takes(_ hit: ZoomHit, _ chord: MoveChord = .optionShift, _ reach: MoveReach = .content,

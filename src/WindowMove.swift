@@ -3,42 +3,71 @@ import Foundation
 
 /// Which modifiers a drag has to be holding for it to move a window instead of doing whatever the
 /// application does with a drag.
-enum MoveChord: String, CaseIterable, Identifiable {
+///
+/// A set rather than a menu of three: the combinations an application already uses differ per app and
+/// per user, so the useful thing is to let the user pick the one their applications leave alone.
+/// Only these four modifiers exist in a chord — the rest of `CGEventFlags` is device noise.
+struct MoveChord: Equatable {
+    static let allowed: CGEventFlags = [.maskControl, .maskAlternate, .maskShift, .maskCommand]
+
     /// The default. Shift is what keeps the chord out of the way: Option alone is a rectangular
-    /// selection in Terminal and a duplicate in Figma, Illustrator and Photoshop, and a window
-    /// mover that eats those is a window mover people turn off.
-    case optionShift
-    case option
+    /// selection in Terminal and a duplicate in Figma, Illustrator and Photoshop, and a window mover
+    /// that eats those is a window mover people turn off.
+    static let optionShift = MoveChord(flags: [.maskAlternate, .maskShift])
+    static let option = MoveChord(flags: [.maskAlternate])
     /// The chord macOS is most busy with: Command-drag moves a file instead of copying it in Finder,
-    /// duplicates in Illustrator, and Command-Shift extends a selection in most text views. Offered
-    /// because it is the most comfortable to hold, not because it is the safest — see the caption on
-    /// the Modules page.
-    case commandShift
+    /// duplicates in Illustrator, and Command-Shift extends a selection in most text views.
+    static let commandShift = MoveChord(flags: [.maskCommand, .maskShift])
 
-    var id: String { rawValue }
+    /// The four modifiers a chord can be made of, in the order macOS writes them, with the name the
+    /// settings page puts beside each.
+    static let menu: [(key: String, flag: CGEventFlags, name: String)] = [
+        ("control", .maskControl, "Control"),
+        ("option", .maskAlternate, "Option"),
+        ("shift", .maskShift, "Shift"),
+        ("command", .maskCommand, "Command")
+    ]
 
+    var flags: CGEventFlags
+
+    /// Never empty. A chord with no modifiers would move a window on every drag in every application,
+    /// which is not a preference anyone can live with, so an empty or unrecognised set falls back to
+    /// the default rather than to nothing.
+    init(flags: CGEventFlags) {
+        let chord = flags.intersection(MoveChord.allowed)
+        self.flags = chord.isEmpty ? MoveChord.optionShift.flags : chord
+    }
+
+    /// The four modifiers, in the order macOS writes them in a shortcut: ⌃⌥⇧⌘.
     var title: String {
-        switch self {
-        case .optionShift: return "Option + Shift"
-        case .option: return "Option"
-        case .commandShift: return "Command + Shift"
-        }
+        var text = ""
+        if flags.contains(.maskControl) { text += "⌃" }
+        if flags.contains(.maskAlternate) { text += "⌥" }
+        if flags.contains(.maskShift) { text += "⇧" }
+        if flags.contains(.maskCommand) { text += "⌘" }
+        return text
     }
 
-    var modifiers: CGEventFlags {
-        switch self {
-        case .optionShift: return [.maskAlternate, .maskShift]
-        case .option: return [.maskAlternate]
-        case .commandShift: return [.maskCommand, .maskShift]
-        }
-    }
+    var isEmpty: Bool { flags.isEmpty }
 
     /// Every modifier the chord names is held.
     ///
     /// Extra bits are allowed on purpose: the flags carry device-dependent bits nothing sets by
-    /// hand (`maskNonCoalesced`, the left/right device bits), so an exact match never held.
-    func tests(_ flags: CGEventFlags) -> Bool {
-        flags.intersection(modifiers) == modifiers
+    /// hand (`maskNonCoalesced`, the left/right device bits), so an exact match never held. Only the
+    /// four that can appear in a chord are compared, so a chord of Control and Option is not
+    /// satisfied by Option alone.
+    func tests(_ held: CGEventFlags) -> Bool {
+        held.intersection(MoveChord.allowed) == flags
+    }
+
+    /// A chord stored by the version that had three of them, by name. Read once, to migrate.
+    static func named(_ name: String) -> MoveChord? {
+        switch name {
+        case "optionShift": return .optionShift
+        case "option": return .option
+        case "commandShift": return .commandShift
+        default: return nil
+        }
     }
 }
 

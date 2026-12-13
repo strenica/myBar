@@ -11,7 +11,7 @@ if CommandLine.arguments.contains("--dump") {
     settings: showThumbnails=\(settings.showThumbnails) thumbnailDelay=\(settings.thumbnailDelay) \
     autoHide=\(settings.autoHide) barHeight=\(settings.barHeight) showTray=\(settings.showTray) \
     trayCollapsed=\(settings.trayCollapsed) currentSpaceOnly=\(settings.currentSpaceOnly) \
-    windowMove=\(settings.windowMove) windowMoveChord=\(settings.windowMoveChord.rawValue) \
+    windowMove=\(settings.windowMove) windowMoveChord=\(settings.windowMoveChord.title) \
     windowMoveReach=\(settings.windowMoveReach.rawValue)
     """
     // Which desktop the window server puts each window on, so "why is that window not on the bar" is
@@ -144,7 +144,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         // The chord and the reach are read off the tap thread for every mouse event, so a change to
         // either is pushed to it. `@Published` fires before the value is stored, hence the hop.
-        settings.$windowMoveChord
+        settings.$windowMoveModifiers
             .dropFirst()
             .removeDuplicates()
             .sink { [weak self] _ in DispatchQueue.main.async { self?.updateMove() } }
