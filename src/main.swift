@@ -233,12 +233,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Latency only: a native fullscreen Space and an app switch both change what covers the
         // strip, and waiting up to a third of a second for that looks like the bar lagging.
         let center = NSWorkspace.shared.notificationCenter
+        // Waking from sleep counts too: the display can come back with the panel having lost its
+        // membership of the Space or its place on screen, and the bar then exists without being
+        // visible — which reads as "the bar is gone" even though the process is fine.
         for name in [NSWorkspace.activeSpaceDidChangeNotification,
-                     NSWorkspace.didActivateApplicationNotification] {
+                     NSWorkspace.didActivateApplicationNotification,
+                     NSWorkspace.didWakeNotification] {
             center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
                 guard let self else { return }
                 self.updateOcclusion()
-                if name == NSWorkspace.activeSpaceDidChangeNotification { self.rejoinSpaces() }
+                if name != NSWorkspace.didActivateApplicationNotification { self.rejoinSpaces() }
             }
         }
         // Launching while something already covers the strip must not flash the bar on top of it.

@@ -105,7 +105,7 @@ struct BarView: View {
                         Text("Step aside").tag(CoverMode.stepAside)
                     }
                     Divider()
-                    Button("Quit myBar") { NSApp.terminate(nil) }
+                    Button("Quit myBar") { Quit.theBar() }
                 }
         }
         .background {

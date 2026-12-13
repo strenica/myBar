@@ -35,14 +35,13 @@ case "${1:-install}" in
     </array>
     <key>RunAtLoad</key>
     <true/>
-    <!-- Restart after a crash or a kill, but not after Quit (which exits 0). -->
+    <!-- Always: a bar that is gone is a bar you cannot use, and a clean exit is not a promise of a
+         better one. Quit unloads this job first, which is what makes quitting stick. -->
     <key>KeepAlive</key>
-    <dict>
-        <key>SuccessfulExit</key>
-        <false/>
-    </dict>
+    <true/>
+    <!-- Short enough that a crash is a blink, long enough that a crash loop is not a fork bomb. -->
     <key>ThrottleInterval</key>
-    <integer>10</integer>
+    <integer>5</integer>
     <key>LimitLoadToSessionType</key>
     <string>Aqua</string>
 </dict>
