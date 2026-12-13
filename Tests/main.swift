@@ -375,6 +375,17 @@ check("and the twentieth is on the last page",
 check("with no rows there is no page",
       paged.start(showing: 0) == 0 && SwitchList([]).start(showing: 9) == 0)
 
+print("pairing a window with the window server's")
+
+// Accessibility and ScreenCaptureKit share no identity, which is why a picture used to be paired on
+// frame and title — and why two maximized windows of one application got each other's pictures. The
+// number Accessibility can be asked for answers it exactly; anything that is not a window answers
+// nothing rather than a wrong number.
+check("a non-window has no window number",
+      AX.windowNumber(of: AXUIElementCreateSystemWide()) == nil)
+check("and neither does an element made out of an application",
+      AX.windowNumber(of: AXUIElementCreateApplication(getpid())) == nil)
+
 print("the switcher's order and what an entry is")
 
 func entry(_ id: UInt, app: String, pid: pid_t, front: Bool = false) -> TaskWindow {

@@ -446,7 +446,7 @@ aside. Either way the app keeps no code path that touches `com.apple.dock`.
 | `src/Settings.swift` | Persisted preferences |
 | `src/SettingsFile.swift` | Exporting the whole domain to a plist, and reading one back |
 | `src/Thumbnails.swift` | The hover card: the panel, the ScreenCaptureKit frame |
-| `src/ThumbnailPick.swift` | Which on-screen window belongs to the AX window under the pointer |
+| `src/ThumbnailPick.swift` | Which on-screen window belongs to an Accessibility window, when the exact answer is not available: the frame-and-title guess, kept as the fallback |
 | `src/SettingsView.swift` | The settings form |
 | `src/SettingsWindow.swift` | The settings window |
 | `scripts/install.sh` | One command: build, login item, Dock, start |

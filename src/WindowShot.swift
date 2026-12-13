@@ -26,27 +26,16 @@ enum WindowShot {
             let content = try await SCShareableContent.excludingDesktopWindows(true,
                                                                               onScreenWindowsOnly: false)
             let scale = await MainActor.run { NSScreen.main?.backingScaleFactor ?? 2 }
-            var shots: [UInt: CGImage] = [:]
+            let byNumber = Dictionary(content.windows.map { ($0.windowID, $0) },
+                                      uniquingKeysWith: { first, _ in first })
             var perApplication: [pid_t: [SCWindow]] = [:]
+            for pid in Set(windows.map(\.pid)) {
+                perApplication[pid] = content.windows.filter { $0.owningApplication?.processID == pid }
+            }
+            var shots: [UInt: CGImage] = [:]
             for window in windows {
                 guard !Task.isCancelled else { break }
-                // Read now, not from the poll: the pick below pairs this frame with the window server's,
-                // and a frame up to a poll old is how the card showed the wrong window's picture when
-                // two windows of an application had swapped places.
-                guard let frame = AX.frame(of: window.element) else { continue }
-                var mine = perApplication[window.pid]
-                if mine == nil {
-                    mine = content.windows.filter { $0.owningApplication?.processID == window.pid }
-                    perApplication[window.pid] = mine
-                }
-                guard let mine else { continue }
-                let candidates = mine.map {
-                    ThumbnailCandidate(id: $0.windowID, pid: window.pid, frame: $0.frame,
-                                       title: $0.title ?? "")
-                }
-                guard let id = ThumbnailPick.pick(pid: window.pid, frame: frame, title: window.title,
-                                                  among: candidates),
-                      let target = mine.first(where: { $0.windowID == id })
+                guard let target = pair(window, byNumber: byNumber, perApplication: perApplication)
                 else { continue }
 
                 // Capturing at the window's own size — 2940x1912 for a maximised window on a 2x display —
@@ -70,5 +59,31 @@ enum WindowShot {
             // want one fall back to the application icon.
             return [:]
         }
+    }
+
+    /// Which of the window server's windows is this one.
+    ///
+    /// By the number Accessibility can be asked for, when it answers: that names the window exactly, and
+    /// it is the difference between a picture of the window and a picture of its sibling — two maximized
+    /// windows of one application share a frame, and the window server's titles are truncated, so the
+    /// frame-and-title guess below has nothing left to tell them apart by. Measured on Helium: two
+    /// windows at `0,33 1470x891`, exact ids 51 and 156, and the guess answered 156 for both.
+    ///
+    /// The guess is kept for the machines where the private symbol is missing, where it is all there ever
+    /// was: a frame read now rather than from the poll, because a frame up to a poll old is how the card
+    /// once showed the wrong window's picture when two windows had swapped places.
+    private static func pair(_ window: TaskWindow, byNumber: [CGWindowID: SCWindow],
+                             perApplication: [pid_t: [SCWindow]]) -> SCWindow? {
+        if let number = AX.windowNumber(of: window.element), let exact = byNumber[number] {
+            return exact
+        }
+        guard let frame = AX.frame(of: window.element),
+              let mine = perApplication[window.pid] else { return nil }
+        let candidates = mine.map {
+            ThumbnailCandidate(id: $0.windowID, pid: window.pid, frame: $0.frame, title: $0.title ?? "")
+        }
+        guard let number = ThumbnailPick.pick(pid: window.pid, frame: frame, title: window.title,
+                                              among: candidates) else { return nil }
+        return byNumber[number]
     }
 }

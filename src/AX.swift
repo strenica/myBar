@@ -4,6 +4,33 @@ import ApplicationServices
 enum AX {
     static var trusted: Bool { AXIsProcessTrusted() }
 
+    /// The window server's own id for an Accessibility window.
+    ///
+    /// Neither side carries the other's identity, and a picture of a window needs the pairing:
+    /// Accessibility knows the element, ScreenCaptureKit knows `CGWindowID`. `_AXUIElementGetWindow`
+    /// answers it exactly. Pairing on frame and title — what this used to do — cannot: **two maximized
+    /// windows of one application have the same frame**, and the window server's titles are truncated
+    /// with an ellipsis (`strenica/myBar: A bar for macO…es every window its own button`), so the title
+    /// never matched either and the panel drew the wrong window's picture. Measured on Helium with two
+    /// windows: frame `0,33 1470x891` for both, exact ids 51 and 156, and the guess returned 156 twice.
+    ///
+    /// Private API, like `SystemHotKey` and `Spaces`: `nil` when a macOS stops exporting it, and the
+    /// caller falls back to the guess.
+    static func windowNumber(of element: AXUIElement) -> CGWindowID? {
+        guard let ask = windowNumberFunction else { return nil }
+        var number: CGWindowID = 0
+        return ask(element, &number) == .success ? number : nil
+    }
+
+    private typealias WindowNumber = @convention(c) (AXUIElement, UnsafeMutablePointer<CGWindowID>) -> AXError
+
+    private static let windowNumberFunction: WindowNumber? = {
+        // `ApplicationServices` re-exports it; the symbol lives in the HIToolbox half.
+        guard let handle = dlopen("/System/Library/Frameworks/ApplicationServices.framework/ApplicationServices", RTLD_LAZY),
+              let symbol = dlsym(handle, "_AXUIElementGetWindow") else { return nil }
+        return unsafeBitCast(symbol, to: WindowNumber.self)
+    }()
+
     static func requestTrust() {
         let key = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
         _ = AXIsProcessTrustedWithOptions([key: true] as CFDictionary)

@@ -141,6 +141,11 @@ final class Switcher {
     private var counts: [UInt: Int] = [:]
     /// Pictures already captured, by window id, so a second press does not pay for the same frames.
     private var pictures: [UInt: CGImage] = [:]
+    /// When each picture was taken. A picture is shown while a fresh one is on its way, and taken again
+    /// once it is older than `shotLifetime` — a switcher that kept the first frame of a window forever
+    /// would show a page that had been scrolled three screens ago.
+    private var shotAt: [UInt: Date] = [:]
+    private static let shotLifetime: TimeInterval = 2
     /// The ids a capture is on its way for, so two presses do not ask twice.
     private var capturing: Set<UInt> = []
     /// The batch, cancelled when the bar quits and never when the panel hides: a picture that arrives a
@@ -272,7 +277,11 @@ final class Switcher {
     private func loadPictures(layout: SwitchLayout) {
         guard style == .previews else { return }
         let page = model.windows.dropFirst(model.start).prefix(layout.shown)
-        let wanted = page.filter { pictures[$0.id] == nil && !capturing.contains($0.id) }
+        let now = Date()
+        let wanted = page.filter {
+            !capturing.contains($0.id)
+                && now.timeIntervalSince(shotAt[$0.id] ?? .distantPast) > Self.shotLifetime
+        }
         guard !wanted.isEmpty else { return }
         let size = CGSize(width: layout.item.width - 8, height: layout.item.height - 26)
         let ids = Set(wanted.map(\.id))
@@ -283,7 +292,11 @@ final class Switcher {
             await MainActor.run { [weak self] in
                 guard let self else { return }
                 self.capturing.subtract(ids)
-                for (id, image) in images { self.pictures[id] = image }
+                let at = Date()
+                for (id, image) in images {
+                    self.pictures[id] = image
+                    self.shotAt[id] = at
+                }
                 self.trimPictures()
                 self.model.pictures = self.pictures
             }
@@ -296,6 +309,7 @@ final class Switcher {
         guard pictures.count > 60 else { return }
         let keep = Set(model.windows.map(\.id))
         pictures = pictures.filter { keep.contains($0.key) }
+        shotAt = shotAt.filter { keep.contains($0.key) }
     }
 
     /// The display the pointer is on, which is the one the panel opens on.
