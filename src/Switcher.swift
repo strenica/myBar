@@ -534,6 +534,23 @@ private struct SwitcherView: View {
                                 }
                             }
                             .frame(width: layout.item.width - 8, height: layout.item.height - 26)
+                            // The application's own icon in the corner of its window, once there is a
+                            // picture to sit it on: the title underneath says the same thing, but the
+                            // icon is what the eye finds first, and it is how a window of an
+                            // application is told from a sibling of another one at a glance.
+                            .overlay(alignment: .topLeading) {
+                                if model.pictures[item.window.id] != nil, let icon = item.window.icon {
+                                    // A plate under it, not just a shadow: a pale application icon on a
+                                    // white page — TextEdit on its own document — disappeared with the
+                                    // shadow alone, measured in a capture.
+                                    Image(nsImage: icon)
+                                        .resizable()
+                                        .frame(width: 18, height: 18)
+                                        .padding(3)
+                                        .background(.black.opacity(0.38), in: RoundedRectangle(cornerRadius: 6))
+                                        .padding(4)
+                                }
+                            }
                             .clipShape(RoundedRectangle(cornerRadius: 6))
                             Text(name(of: item.window))
                                 .font(.system(size: 10))
