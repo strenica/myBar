@@ -11,6 +11,8 @@ import Foundation
 final class MouseTap: NSObject {
     let zoom: ZoomTap
     let move: WindowMoveTap
+    /// ⌘⇥ into a panel of this screen's windows. Keys only: it never sees a mouse event.
+    let switcher = Switcher()
 
     private var port: CFMachPort?
     private var thread: Thread?
@@ -51,9 +53,14 @@ final class MouseTap: NSObject {
     }
 
     private func run() {
+        // The keys are here for the switcher: ⌘⇥ has to be taken before Dock.app's own switcher sees
+        // it, and a session tap is the only place that can happen.
         let mask = (1 << CGEventType.leftMouseDown.rawValue)
             | (1 << CGEventType.leftMouseDragged.rawValue)
             | (1 << CGEventType.leftMouseUp.rawValue)
+            | (1 << CGEventType.keyDown.rawValue)
+            | (1 << CGEventType.keyUp.rawValue)
+            | (1 << CGEventType.flagsChanged.rawValue)
         // No tap without the Accessibility grant. Both rules then fall back: the application zooms
         // its own window over the bar, and a chord drag belongs to whatever the window's owner makes
         // of it. The settings page says where the grant lives.
@@ -86,6 +93,14 @@ final class MouseTap: NSObject {
         case .tapDisabledByTimeout, .tapDisabledByUserInput:
             if let port { CGEvent.tapEnable(tap: port, enable: true) }
             return pass
+        default:
+            break
+        }
+
+        // Keys are the switcher's alone; the mouse rules never ask for them.
+        switch type {
+        case .keyDown, .keyUp, .flagsChanged:
+            return switcher.handle(type: type, event: event)
         default:
             break
         }

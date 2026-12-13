@@ -337,6 +337,12 @@ struct SettingsView: View {
                 caption("Option alone is already taken inside window content: a rectangular selection in Terminal, a duplicate in Figma, Illustrator and Photoshop. Command is the most spoken for — a Command-drag moves a file instead of copying it in Finder. Title bar only is the same band the double-click rule recognises.")
                 caption("It needs the Accessibility grant the bar already uses, and nothing else. A window in a full-screen Space, or one whose application refuses to be moved, stays where it is.")
             }
+            Section(Feature.switcher.title) {
+                Toggle("On", isOn: $settings.switcher)
+                    .disabled(!Feature.switcher.isUnlocked)
+                caption(Feature.switcher.summary)
+                caption("It takes \u{2318}\u{21E5} away from the Dock while it is on: hold Command, tap Tab, and let go of Command on the window you want. Escape cancels, and any other key commits and goes to the window. The rows are the windows on this screen, on this desktop — the same answer the bar gives.")
+            }
         }
         .formStyle(.grouped)
     }

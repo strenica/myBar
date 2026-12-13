@@ -9,12 +9,14 @@ import Foundation
 /// app for the checks that were scattered instead.
 enum Feature: String, CaseIterable, Identifiable {
     case windowMove
+    case switcher
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
         case .windowMove: return "Move windows by dragging"
+        case .switcher: return "Switch windows with Command-Tab"
         }
     }
 
@@ -22,6 +24,8 @@ enum Feature: String, CaseIterable, Identifiable {
         switch self {
         case .windowMove:
             return "Hold the chord and drag a window to move it, the way Alt-drag works on Windows and Linux. A plain drag still belongs to the application."
+        case .switcher:
+            return "Hold Command and tap Tab for a panel of the windows on this screen, on the current desktop: the window in front first, then the order the bar shows. Tab again to move, Shift-Tab to go back, and let go of Command to switch. The system panel is replaced, not added to."
         }
     }
 
@@ -29,6 +33,7 @@ enum Feature: String, CaseIterable, Identifiable {
     var isUnlocked: Bool {
         switch self {
         case .windowMove: return true
+        case .switcher: return true
         }
     }
 }

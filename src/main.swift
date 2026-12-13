@@ -142,6 +142,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .sink { [weak self] _ in DispatchQueue.main.async { self?.updateMove() } }
             .store(in: &cancellables)
 
+        settings.$switcher
+            .dropFirst()
+            .removeDuplicates()
+            .sink { [weak self] _ in DispatchQueue.main.async { self?.updateMove() } }
+            .store(in: &cancellables)
+
         // The chord and the reach are read off the tap thread for every mouse event, so a change to
         // either is pushed to it. `@Published` fires before the value is stored, hence the hop.
         settings.$windowMoveModifiers
@@ -483,10 +489,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// carries them: it exists while either rule wants it.
     private func updateMove() {
         let mover = Feature.windowMove.isUnlocked && settings.windowMove
+        let switcher = Feature.switcher.isUnlocked && settings.switcher
         mouse.move.update(chord: settings.windowMoveChord, reach: settings.windowMoveReach,
                           zoomsDoubleClicks: settings.doubleClickZoom, enabled: mover)
         mouse.zoom.setEnabled(settings.doubleClickZoom)
-        if settings.doubleClickZoom || mover {
+        mouse.switcher.setEnabled(switcher)
+        if settings.doubleClickZoom || mover || switcher {
             mouse.start()
         } else {
             mouse.stop()

@@ -284,6 +284,28 @@ check("the bar does not zoom its own windows", !zoomsDoubleClick(middle, pid: 42
 check("a hit with no window behind it is not zoomed",
       !zoomsDoubleClick(ZoomHit(role: "AXGroup", ancestors: [], point: CGPoint(x: 500, y: 400), window: .zero)))
 
+print("the command-tab switcher")
+var switcherList = SwitchList([window(1, 10), window(2, 10), window(3, 10)])
+check("a new list starts on the window in front", switcherList.selected?.id == 1)
+switcherList.step(.forward)
+check("the first press goes to the next window, not to the one already in front",
+      switcherList.selected?.id == 2)
+switcherList.step(.forward)
+check("and on to the next", switcherList.selected?.id == 3)
+switcherList.step(.forward)
+check("forward wraps to the first", switcherList.selected?.id == 1)
+switcherList.step(.backward)
+check("backward wraps to the last", switcherList.selected?.id == 3)
+var backwards = SwitchList([window(1, 10), window(2, 10), window(3, 10)])
+backwards.step(.backward)
+check("shift from the front goes to the last window", backwards.selected?.id == 3)
+var alone = SwitchList([window(7, 10)])
+alone.step(.forward)
+check("one window stays selected however often it is stepped", alone.selected?.id == 7)
+var nothing = SwitchList([])
+nothing.step(.forward)
+check("an empty desktop has no selection and stepping it does nothing", nothing.selected == nil)
+
 print("pins and the order of the bar")
 let textEdit = "com.example.textedit"
 let finder = "com.example.finder"

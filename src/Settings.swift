@@ -27,6 +27,7 @@ final class Settings: ObservableObject {
         // way to say the same thing is how settings drift apart.
         static let windowMoveChord = "windowMoveChord"
         static let windowMoveReach = "windowMoveReach"
+        static let switcher = "switcher"
         static let pinnedApps = "pinnedApps"
         static let pinColour = "pinColour"
         static let barOrder = "barOrder"
@@ -122,7 +123,9 @@ final class Settings: ObservableObject {
             // Option-drag in Terminal and Figma is the kind of thing that gets an app deleted.
             Key.windowMove: false,
             Key.windowMoveModifiers: Int(MoveChord.optionShift.flags.rawValue),
-            Key.windowMoveReach: MoveReach.content.rawValue
+            Key.windowMoveReach: MoveReach.content.rawValue,
+            // Off: it takes ⌘⇥ away from the Dock, and nobody should discover that by accident.
+            Key.switcher: false
 ]
 
     private let defaults: UserDefaults
@@ -169,6 +172,7 @@ final class Settings: ObservableObject {
         windowMoveModifiers = defaults.object(forKey: Key.windowMoveModifiers) as? Int
             ?? Int(MoveChord.optionShift.flags.rawValue)
         windowMoveReach = MoveReach(rawValue: defaults.string(forKey: Key.windowMoveReach) ?? "") ?? .content
+        switcher = defaults.object(forKey: Key.switcher) as? Bool ?? false
         let storedPins = defaults.stringArray(forKey: Key.pinnedApps) ?? []
         pinnedApps = storedPins
         pinColour = defaults.string(forKey: Key.pinColour) ?? PinColour.fallback
@@ -227,6 +231,7 @@ final class Settings: ObservableObject {
         windowMoveModifiers = defaults.object(forKey: Key.windowMoveModifiers) as? Int
             ?? Int(MoveChord.optionShift.flags.rawValue)
         windowMoveReach = MoveReach(rawValue: defaults.string(forKey: Key.windowMoveReach) ?? "") ?? .content
+        switcher = defaults.object(forKey: Key.switcher) as? Bool ?? false
         pinnedApps = defaults.stringArray(forKey: Key.pinnedApps) ?? []
         pinColour = defaults.string(forKey: Key.pinColour) ?? PinColour.fallback
         barOrder = defaults.stringArray(forKey: Key.barOrder) ?? pinnedApps
@@ -314,6 +319,11 @@ final class Settings: ObservableObject {
     var windowMoveChord: MoveChord {
         get { MoveChord(flags: CGEventFlags(rawValue: UInt64(windowMoveModifiers))) }
         set { windowMoveModifiers = Int(newValue.flags.rawValue) }
+    }
+
+    /// Whether ⌘⇥ opens the bar's own window panel instead of the Dock's application one.
+    @Published var switcher: Bool {
+        didSet { defaults.set(switcher, forKey: Key.switcher) }
     }
 
     /// How much of a window the chord grabs.
@@ -468,6 +478,7 @@ final class Settings: ObservableObject {
         keepDisplayAwake = bool(Key.keepDisplayAwake, true)
         doubleClickZoom = bool(Key.doubleClickZoom, true)
         windowMove = bool(Key.windowMove, false)
+        switcher = bool(Key.switcher, false)
         groupByApp = bool(Key.groupByApp, true)
         showCup = bool(Key.showCup, true)
         showGear = bool(Key.showGear, true)
