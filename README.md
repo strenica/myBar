@@ -381,6 +381,24 @@ window in front first, recency order with an application never used sorting last
 one application, and one entry per application with the count of what it stands for) — and the frame: measured from the grab so a drag to a second display
 or a half point keeps its coordinates, and never a change of size).
 
+## What it costs
+
+```bash
+./scripts/bench.sh           # three builds and three test runs, then the numbers
+./scripts/bench.sh --quick   # one of each
+```
+
+Five numbers, measured on this machine at `fd06c25`, with budgets loose enough that only a
+real regression trips them: the binary (890,864 B), the bundle (1,768 KB), a build (6.7 s), the suite
+(3.4 s), and one bar render for forty windows (29-34 µs). It exits non-zero when one is well over, so
+it can be run after a change without a second thought. Build and test time are the compiler's, not
+the app's — what the bar costs while it runs is about 0.2 % of a core with the row drawn and a screen
+full of windows, and nothing at all when nothing changes.
+
+Between renders the bar does one Accessibility pass every 0.7 s (a window list cannot be subscribed
+to on macOS) and one window-server scan three times a second to know what is over its strip. Both are
+the floor for what it does, and both have been the whole of its idle cost since 2026-12-11.
+
 ## Maximized windows and the bar
 
 A window zoomed with a title-bar double-click lays itself out against the frame macOS reserves for the
