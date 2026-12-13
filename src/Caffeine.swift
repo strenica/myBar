@@ -18,6 +18,8 @@ final class Caffeine: ObservableObject {
     private var assertions: [IOPMAssertionID] = []
     private var expiry: Timer?
     private var ticker: Timer?
+    /// The label the view was last told about, so the ticker stays quiet while the minute does not move.
+    private var lastPublished: String?
 
     private init() {}
 
@@ -63,12 +65,18 @@ final class Caffeine: ObservableObject {
             expiry = timer
         }
 
-        // The label is minute-granular, so redraw four times a minute rather than every second.
+        // Nothing to count down without a deadline, and the label is `nil` — a timer that wakes the
+        // runloop four times a minute to publish an unchanged view is pure cost.
+        guard seconds != nil else { return }
+
+        // The label is minute-granular, so redraw four times a minute rather than every second — and
+        // only when the minute it shows is a different one.
         let ticker = Timer(timeInterval: 15, repeats: true) { [weak self] _ in
             guard let self else { return }
             if let endsAt = self.endsAt, endsAt <= Date() {
                 self.stop()
-            } else {
+            } else if self.remainingLabel != self.lastPublished {
+                self.lastPublished = self.remainingLabel
                 self.objectWillChange.send()
             }
         }

@@ -18,7 +18,9 @@ struct BarView: View {
     private var row: [BarItem] { model.items(on: displayID) }
 
     var body: some View {
-        HStack(spacing: CGFloat(settings.buttonSpacing)) {
+        // One read for both uses: `row` filters the whole window list and re-lays it out per call.
+        let row = self.row
+        return HStack(spacing: CGFloat(settings.buttonSpacing)) {
             if model.trusted {
                 ForEach(row) { item in
                     if item.windows.isEmpty {

@@ -61,9 +61,46 @@ enum Occlusion {
     /// that trace — an invisible window (alpha 0, layer 26) across the menu bar's strip, where no
     /// window may otherwise sit. A window that just fills the work area stops below that strip.
     static func snapshot(display: CGRect) -> (windows: [CGRect], fullscreen: Bool) {
-        let all = appWindowRects()
-        return (all.filter { $0.alpha > 0.01 }.map(\.rect),
-                all.contains { reachesTopOfDisplay($0.rect, display: display) })
+        let look = look(displays: [display])
+        return (look.windows, look.fullscreen.first ?? false)
+    }
+
+    /// One look at the window server, enough for every bar and for the Space filter.
+    ///
+    /// The list is the only expensive call in this file, and it was being made once per display per
+    /// tick — twice a tick on a Mac with two screens — plus once more by `Spaces.drawn()` on the poll.
+    /// The three answers all come from the same copy: the windows that could cover a strip, whether
+    /// an application holds the top of each display, and the ids being drawn at all.
+    struct Look {
+        let windows: [CGRect]
+        let fullscreen: [Bool]
+        let drawn: Set<CGWindowID>
+
+        /// What a mode that can never step aside gets without asking the window server.
+        static func blind(displays: Int) -> Look {
+            Look(windows: [], fullscreen: Array(repeating: false, count: displays), drawn: [])
+        }
+    }
+
+    static func look(displays: [CGRect]) -> Look {
+        guard let raw = windowServerList() else { return .blind(displays: displays.count) }
+        var drawn: Set<CGWindowID> = []
+        drawn.reserveCapacity(raw.count)
+        for info in raw {
+            if let number = info[kCGWindowNumber as String] as? CGWindowID { drawn.insert(number) }
+        }
+        let all = appWindowRects(raw)
+        return Look(windows: all.filter { $0.alpha > 0.01 }.map(\.rect),
+                    fullscreen: displays.map { display in
+                        all.contains { reachesTopOfDisplay($0.rect, display: display) }
+                    },
+                    drawn: drawn)
+    }
+
+    /// The window server's own list, in one call.
+    static func windowServerList() -> [[String: Any]]? {
+        CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements],
+                                   kCGNullWindowID) as? [[String: Any]]
     }
 
     /// The applications the window server says are drawing a window right now.
@@ -75,10 +112,7 @@ enum Occlusion {
     /// application that only has something in the menu bar counts as alive too: the question is
     /// whether to end it, and the safe answer is no.
     static func onScreenPIDs() -> Set<pid_t> {
-        guard let raw = CGWindowListCopyWindowInfo(
-            [.optionOnScreenOnly, .excludeDesktopElements],
-            kCGNullWindowID
-        ) as? [[String: Any]] else { return [] }
+        guard let raw = windowServerList() else { return [] }
         var pids: Set<pid_t> = []
         for info in raw {
             guard let layer = (info[kCGWindowLayer as String] as? NSNumber)?.intValue,
@@ -91,12 +125,7 @@ enum Occlusion {
     }
 
     /// App windows in Cocoa coordinates, with their opacity.
-    private static func appWindowRects() -> [(rect: CGRect, alpha: Double)] {
-        guard let raw = CGWindowListCopyWindowInfo(
-            [.optionOnScreenOnly, .excludeDesktopElements],
-            kCGNullWindowID
-        ) as? [[String: Any]] else { return [] }
-
+    private static func appWindowRects(_ raw: [[String: Any]]) -> [(rect: CGRect, alpha: Double)] {
         let ownPID = ProcessInfo.processInfo.processIdentifier
         let reference = NSScreen.screens.first { $0.frame.origin == .zero } ?? NSScreen.screens.first
         let referenceMaxY = reference?.frame.maxY ?? 0

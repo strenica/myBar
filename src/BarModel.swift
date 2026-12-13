@@ -200,11 +200,17 @@ final class BarModel: ObservableObject {
             if !pendingQuit.isEmpty {
                 let asking = Set(pendingQuit.keys)
                 let empty = AX.withoutWindows(among: asking)
-                let targets = LastWindow.quitTargets(closed: asking, noWindows: empty,
-                                                     onScreen: Occlusion.onScreenPIDs(), own: getpid())
-                for pid in targets {
-                    pendingQuit.removeValue(forKey: pid)
-                    NSRunningApplication(processIdentifier: pid)?.terminate()
+                // Only an application Accessibility says has no window *and* that the bar watched lose
+                // one can be a target; when there is none, the window-server scan cannot change the
+                // answer and this used to pay for it on every poll of the 2.5 s after a close.
+                let suspects = asking.intersection(empty)
+                if !suspects.isEmpty {
+                    let targets = LastWindow.quitTargets(closed: suspects, noWindows: empty,
+                                                         onScreen: Occlusion.onScreenPIDs(), own: getpid())
+                    for pid in targets {
+                        pendingQuit.removeValue(forKey: pid)
+                        NSRunningApplication(processIdentifier: pid)?.terminate()
+                    }
                 }
             }
         } else if !pendingQuit.isEmpty {

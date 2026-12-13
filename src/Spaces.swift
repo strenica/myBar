@@ -17,9 +17,25 @@ enum Spaces {
 
     /// The windows being drawn right now. A window on another Space, a minimized one and the windows
     /// of a hidden application are all absent — which is why this is only ever half the answer.
+    ///
+    /// The occlusion tick asks the window server this same question 3.3 times a second and hands the
+    /// answer over, so the poll reads that instead of paying for a second copy of the list. Only a
+    /// fresh one is used: past that the poll asks for itself.
     static func drawn() -> Set<CGWindowID> {
-        let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements],
-                                              kCGNullWindowID) as? [[String: Any]] ?? []
+        if let cache = drawnCache, Date().timeIntervalSince(cache.at) < 0.6 { return cache.ids }
+        return fetchedDrawn()
+    }
+
+    private static var drawnCache: (ids: Set<CGWindowID>, at: Date)?
+
+    /// Hand the poll the list the occlusion tick just fetched.
+    static func cache(drawn ids: Set<CGWindowID>) {
+        guard !ids.isEmpty else { return }
+        drawnCache = (ids, Date())
+    }
+
+    private static func fetchedDrawn() -> Set<CGWindowID> {
+        let list = Occlusion.windowServerList() ?? []
         var ids: Set<CGWindowID> = []
         ids.reserveCapacity(list.count)
         for entry in list {
@@ -39,11 +55,28 @@ enum Spaces {
     private static let allSpacesMask: UInt32 = 0x7
 
     /// The window server's id for a window Accessibility handed us. Zero when it will not say.
+    ///
+    /// A window's id never changes while the window lives, and this is one Accessibility round trip
+    /// per window per poll — 80 µs each — for an answer that was known the first time. The key is the
+    /// element's hash *and* its process, so a recycled hash cannot answer for a dead window.
     static func windowID(of element: AXUIElement) -> CGWindowID? {
+        var pid: pid_t = 0
+        AXUIElementGetPid(element, &pid)
+        let key = WindowKey(hash: UInt(CFHash(element)), pid: pid)
+        if let known = windowIDs[key] { return known }
         var id: CGWindowID = 0
         guard _AXUIElementGetWindow(element, &id) == .success, id != 0 else { return nil }
+        if windowIDs.count > 256 { windowIDs.removeAll() }
+        windowIDs[key] = id
         return id
     }
+
+    private struct WindowKey: Hashable {
+        let hash: UInt
+        let pid: pid_t
+    }
+
+    private static var windowIDs: [WindowKey: CGWindowID] = [:]
 
     /// Whether a window belongs on the bar while the filter is on.
     ///
@@ -65,9 +98,11 @@ enum Spaces {
         let drawnNow = drawn()
         return windows.filter { window in
             guard let id = windowID(of: window.element) else { return true }
-            return isOnActiveSpace(drawn: drawnNow.contains(id),
-                                   spaces: spaces(of: id),
-                                   active: active)
+            // Drawn means it is on the Space in front, which is the first thing `isOnActiveSpace`
+            // answers — and asking the window server for its Spaces first was a round trip per window
+            // for an answer that was then thrown away.
+            if drawnNow.contains(id) { return true }
+            return isOnActiveSpace(drawn: false, spaces: spaces(of: id), active: active)
         }
     }
 
@@ -113,7 +148,12 @@ enum Spaces {
             let bounds = entry[kCGWindowBounds as String] as? [String: Any] ?? [:]
             let width = bounds["Width"] as? CGFloat ?? 0
             let height = bounds["Height"] as? CGFloat ?? 0
-            sheets.append(Sheet(pid: pid, layer: layer, side: min(width, height), spaces: spaces(of: number)))
+            // A popover, a menu bar strip or a window of no Space cannot name an application as
+            // working elsewhere, and asking about them was a round trip each for nothing.
+            let side = min(width, height)
+            let qualifies = layer == 0 && side >= Self.minimumSide
+            sheets.append(Sheet(pid: pid, layer: layer, side: side,
+                                spaces: qualifies ? spaces(of: number) : []))
         }
         return sheets
     }

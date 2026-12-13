@@ -44,6 +44,7 @@ final class Thumbnails {
         capture?.cancel()
         capture = nil
         panel?.orderOut(nil)
+        panel?.forgetPicture()
     }
 
     private func show(_ window: TaskWindow) {
@@ -73,31 +74,45 @@ final class Thumbnails {
     /// One frame of one window, through ScreenCaptureKit — the only supported way to ask for it since
     /// `CGWindowListCreateImage` was obsoleted in macOS 15.
     private static func capture(_ window: TaskWindow) async -> CGImage? {
-        guard let frame = AX.frame(of: window.element) else { return nil }
+        // The poll read this frame at most one tick ago, in the same Accessibility space
+        // `ThumbnailPick` compares against; asking the hovered application again was two round trips
+        // per hover, inside the capture, for a number the bar already has.
+        let frame = window.frame
+        guard !frame.isNull, !frame.isEmpty else { return nil }
         do {
+            guard !Task.isCancelled else { return nil }
             // `onScreenWindowsOnly: false` on purpose: a minimized window is not on screen, and with
             // the flag on it was simply missing from the list — the card fell back to the title for
             // every minimized window. With it off, macOS rasterizes the window anyway, so a minimized
             // window gets a picture too. Measured on a minimized TextEdit: 320x46 (title only) before,
             // 320x238 with the picture after.
+            guard !Task.isCancelled else { return nil }
             let content = try await SCShareableContent.excludingDesktopWindows(true,
                                                                               onScreenWindowsOnly: false)
-            let candidates = content.windows.map {
-                ThumbnailCandidate(id: $0.windowID,
-                                   pid: $0.owningApplication?.processID ?? 0,
-                                   frame: $0.frame,
+            // Only this application's windows: the list holds every window on the system, and the pick
+            // throws all of them away on its first line.
+            let mine = content.windows.filter { $0.owningApplication?.processID == window.pid }
+            let candidates = mine.map {
+                ThumbnailCandidate(id: $0.windowID, pid: window.pid, frame: $0.frame,
                                    title: $0.title ?? "")
             }
             guard let id = ThumbnailPick.pick(pid: window.pid, frame: frame, title: window.title,
                                               among: candidates),
-                  let target = content.windows.first(where: { $0.windowID == id })
+                  let target = mine.first(where: { $0.windowID == id })
             else { return nil }
 
+            guard !Task.isCancelled else { return nil }
             let filter = SCContentFilter(desktopIndependentWindow: target)
             let config = SCStreamConfiguration()
-            let scale = NSScreen.main?.backingScaleFactor ?? 2
-            config.width = max(1, Int(target.frame.width * scale))
-            config.height = max(1, Int(target.frame.height * scale))
+            // The card shows the picture at 320x200 pt. Capturing at the window's own size — 2940x1912
+            // for a maximised window on a 2x display — meant a 21 MB buffer, resampled down on every
+            // draw, for pixels that were never displayed. A cap at the card's size keeps the aspect so
+            // the card's own `scaleProportionallyUpOrDown` fits it exactly as before.
+            let scale = await MainActor.run { NSScreen.main?.backingScaleFactor ?? 2 }
+            let fit = min(1, min(Card.width / max(1, target.frame.width),
+                                 Card.imageHeight / max(1, target.frame.height)))
+            config.width = max(1, Int((target.frame.width * fit * scale).rounded()))
+            config.height = max(1, Int((target.frame.height * fit * scale).rounded()))
             config.showsCursor = false
             config.ignoreShadowsSingleWindow = true
             return try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
@@ -109,17 +124,22 @@ final class Thumbnails {
 }
 
 /// The floating panel itself: a rounded card with the picture and the window's title.
+/// The card's size, in points. Its own type so the capture, which runs off the main actor, can size
+/// the picture to what is actually shown without touching the panel.
+private enum Card {
+    static let width: CGFloat = 320
+    static let imageHeight: CGFloat = 200
+    static let titleHeight: CGFloat = 26
+}
+
 private final class PreviewPanel: NSPanel {
-    private static let width: CGFloat = 320
-    private static let imageHeight: CGFloat = 200
-    private static let titleHeight: CGFloat = 26
 
     private let box = NSVisualEffectView()
     private let picture = NSImageView()
     private let label = NSTextField(labelWithString: "")
 
     init() {
-        super.init(contentRect: NSRect(x: 0, y: 0, width: PreviewPanel.width, height: 60),
+        super.init(contentRect: NSRect(x: 0, y: 0, width: Card.width, height: 60),
                    styleMask: [.borderless, .nonactivatingPanel],
                    backing: .buffered,
                    defer: false)
@@ -159,13 +179,21 @@ private final class PreviewPanel: NSPanel {
         picture.image = image.map { NSImage(cgImage: $0, size: NSSize(width: $0.width, height: $0.height)) }
         picture.isHidden = image == nil
 
-        let height = image == nil ? PreviewPanel.titleHeight + 20
-                                  : PreviewPanel.imageHeight + PreviewPanel.titleHeight + 12
-        setContentSize(NSSize(width: PreviewPanel.width, height: height))
-        picture.frame = NSRect(x: 0, y: image == nil ? 0 : PreviewPanel.titleHeight + 8,
-                               width: PreviewPanel.width,
-                               height: image == nil ? 0 : PreviewPanel.imageHeight)
-        label.frame = NSRect(x: 8, y: 6, width: PreviewPanel.width - 16, height: 16)
+        let height = image == nil ? Card.titleHeight + 20
+                                  : Card.imageHeight + Card.titleHeight + 12
+        setContentSize(NSSize(width: Card.width, height: height))
+        picture.frame = NSRect(x: 0, y: image == nil ? 0 : Card.titleHeight + 8,
+                               width: Card.width,
+                               height: image == nil ? 0 : Card.imageHeight)
+        label.frame = NSRect(x: 8, y: 6, width: Card.width - 16, height: 16)
+    }
+
+    /// Drop the last frame. `orderOut` keeps the window and everything it holds, so the capture stayed
+    /// resident until some later hover replaced it — a full window's worth of pixels held for a card
+    /// nobody is looking at.
+    func forgetPicture() {
+        picture.image = nil
+        label.stringValue = ""
     }
 
     /// Above the bar, centred on the pointer, and never off the edge of any display.

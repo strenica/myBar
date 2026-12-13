@@ -264,6 +264,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func show(_ strip: Strip) {
         strip.pendingHide?.cancel()
+        let wasPaused = model.isPaused
         strip.isShown = true
         // A window owns the strip; `updateOcclusion` brings the bar back once it is clear.
         guard !strip.isSteppedAside else { return updatePaused() }
@@ -272,7 +273,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         strip.panel.alphaValue = 1
         strip.panel.orderFrontRegardless()
         updatePaused()
-        model.refresh()
+        // Only a bar that was away needs the list read now — it stopped polling while it was hidden.
+        // A bar that stayed up is kept current by the 0.7 s poll, and this ran on every pointer entry:
+        // a full Accessibility pass, ~4.5 ms of the user's click.
+        if wasPaused { model.refresh() }
     }
 
     private func showAll() {
@@ -344,17 +348,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func updateOcclusion() {
-        for strip in strips { updateOcclusion(strip) }
+        // A mode that can never step aside does not need the window server at all. Every path in
+        // `takesBarAway` returns false for stay-on-top plus staying over full-screen video, and this
+        // scan runs 3.3 times a second.
+        let displays = strips.map(\.screen.frame)
+        let look = settings.cover == .stayOnTop && settings.stayOverFullScreen
+            ? Occlusion.Look.blind(displays: displays.count)
+            : Occlusion.look(displays: displays)
+        // The poll's Space filter asks the same server which windows are drawn; this is that answer,
+        // already paid for.
+        Spaces.cache(drawn: look.drawn)
+        for (strip, fullscreen) in zip(strips, look.fullscreen) {
+            updateOcclusion(strip, windows: look.windows, fullscreen: fullscreen)
+        }
     }
 
     /// Each display decides for itself: a film filling the second screen does not take the bar off
     /// the first one, where nothing covers anything.
-    private func updateOcclusion(_ strip: Strip) {
+    private func updateOcclusion(_ strip: Strip, windows: [CGRect], fullscreen: Bool) {
         let screen = strip.screen
-        let look = Occlusion.snapshot(display: screen.frame)
         let covered = Occlusion.takesBarAway(Geometry.shownFrame(on: screen),
-                                             windows: look.windows,
-                                             fullscreen: look.fullscreen,
+                                             windows: windows,
+                                             fullscreen: fullscreen,
                                              mode: settings.cover,
                                              stepsAsideForFullScreen: !settings.stayOverFullScreen)
 

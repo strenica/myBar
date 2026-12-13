@@ -44,12 +44,18 @@ enum AX {
     /// A window's rectangle in Accessibility coordinates, which put the origin at the top left of
     /// the main display — the same space `CGEvent.location` reports.
     static func frame(of window: AXUIElement) -> CGRect? {
-        guard let rawP = attr(window, kAXPositionAttribute),
-              let rawS = attr(window, kAXSizeAttribute) else { return nil }
+        // Position and size in one round trip: measured 264 µs as two calls, 157 µs as one, and this
+        // runs on every double-click and for every candidate window under the pointer.
+        guard let values = attributes(window, [kAXPositionAttribute, kAXSizeAttribute]),
+              values.count == 2 else { return nil }
+        let position = values[0] as CFTypeRef
+        let extent = values[1] as CFTypeRef
+        guard CFGetTypeID(position) == AXValueGetTypeID(),
+              CFGetTypeID(extent) == AXValueGetTypeID() else { return nil }
         var origin = CGPoint.zero
         var size = CGSize.zero
-        AXValueGetValue(unsafeBitCast(rawP, to: AXValue.self), .cgPoint, &origin)
-        AXValueGetValue(unsafeBitCast(rawS, to: AXValue.self), .cgSize, &size)
+        guard AXValueGetValue(unsafeBitCast(position, to: AXValue.self), .cgPoint, &origin),
+              AXValueGetValue(unsafeBitCast(extent, to: AXValue.self), .cgSize, &size) else { return nil }
         return CGRect(origin: origin, size: size)
     }
 
@@ -75,9 +81,12 @@ enum AX {
         AXUIElementSetMessagingTimeout(system, 0.2)
         var under: AXUIElement?
         guard AXUIElementCopyElementAtPosition(system, Float(point.x), Float(point.y), &under) == .success,
-              var element = under else { return nil }
+              let hit = under else { return nil }
 
-        let hitRole = string(element, kAXRoleAttribute) ?? ""
+        // Read once: the walk below already has this element's role in hand.
+        let hitRole = string(hit, kAXRoleAttribute) ?? ""
+        var element = hit
+        var role = hitRole
         var ancestors: [String] = []
         var seen: Set<UInt> = []
         // Web content nests appallingly deep — a window whose chrome is a page reports a stack of
@@ -85,20 +94,31 @@ enum AX {
         // The old 12-level limit made the same double-click work or do nothing depending on which
         // element the page happened to expose under the pointer.
         for _ in 0..<128 {
-            let role = string(element, kAXRoleAttribute) ?? ""
             if role == kAXWindowRole as String {
                 guard let frame = frame(of: element) else { return nil }
                 return (ZoomHit(role: hitRole, ancestors: ancestors, point: point, window: frame), element)
             }
             ancestors.append(role)
             guard seen.insert(CFHash(element)).inserted else { break }
+            // Role and parent in one round trip. Web content nests deeply, which is why the walk is
+            // long — and it was paying two round trips a level. Where the batch is refused, the same
+            // two reads are made one at a time, exactly as before.
+            if let values = attributes(element, [kAXRoleAttribute, kAXParentAttribute]),
+               values.count == 2, CFGetTypeID(values[1] as CFTypeRef) == AXUIElementGetTypeID() {
+                role = values[0] as? String ?? ""
+                element = unsafeBitCast(values[1] as CFTypeRef, to: AXUIElement.self)
+                continue
+            }
             guard let raw = attr(element, kAXParentAttribute) else { break }
             element = unsafeBitCast(raw, to: AXUIElement.self)
+            role = string(element, kAXRoleAttribute) ?? ""
         }
 
         // No window up the tree: find it by geometry instead. The element tells us the process, and
-        // the first of that application's windows (front to back) holding the point is the one.
-        guard let window = windowUnder(point), let frame = frame(of: window) else { return nil }
+        // the first of that application's windows (front to back) holding the point is the one. The
+        // element is passed in: asking the system for what is under the pointer again was a second
+        // round trip for an answer already in hand.
+        guard let window = windowUnder(element, point: point), let frame = frame(of: window) else { return nil }
         return (ZoomHit(role: hitRole, ancestors: ancestors, point: point, window: frame), window)
     }
 
@@ -118,12 +138,7 @@ enum AX {
     }
 
     /// The window an application has under a point, asked of the application rather than walked to.
-    private static func windowUnder(_ point: CGPoint) -> AXUIElement? {
-        let system = AXUIElementCreateSystemWide()
-        AXUIElementSetMessagingTimeout(system, 0.2)
-        var under: AXUIElement?
-        guard AXUIElementCopyElementAtPosition(system, Float(point.x), Float(point.y), &under) == .success,
-              let element = under else { return nil }
+    private static func windowUnder(_ element: AXUIElement, point: CGPoint) -> AXUIElement? {
         var pid: pid_t = 0
         guard AXUIElementGetPid(element, &pid) == .success else { return nil }
         guard let windows = attr(AXUIElementCreateApplication(pid), kAXWindowsAttribute) as? [AXUIElement]
@@ -178,7 +193,25 @@ extension TaskWindow {
     ///
     /// Built from the same cached application list the poll uses, so this costs no LaunchServices
     /// round trips of its own.
+    /// The tray is a pure function of the applications, what the bar covers, the pins and the Finder
+    /// switch — and it was rebuilt from scratch on every poll, icons included, then thrown away by the
+    /// caller's comparison unless a pid or a name had changed. An icon is 130-285 µs to read.
+    private static var trayCache: (covered: Set<pid_t>, pinned: Set<String>, finder: Bool,
+                                   generation: Int, apps: [TrayApp])?
+    private static var trayGeneration = 0
+
     static func windowless(covered: Set<pid_t>, pinned: Set<String>, includeFinder: Bool) -> [TrayApp] {
+        if let cache = trayCache, cache.covered == covered, cache.pinned == pinned,
+           cache.finder == includeFinder, cache.generation == trayGeneration {
+            return cache.apps
+        }
+        let built = buildWindowless(covered: covered, pinned: pinned, includeFinder: includeFinder)
+        trayCache = (covered, pinned, includeFinder, trayGeneration, built)
+        return built
+    }
+
+    private static func buildWindowless(covered: Set<pid_t>, pinned: Set<String>,
+                                        includeFinder: Bool) -> [TrayApp] {
         let candidates = runningApplications().map { app in
             Tray.Candidate(pid: app.processIdentifier,
                            bundle: app.bundleIdentifier,
@@ -203,6 +236,7 @@ extension TaskWindow {
     /// Called by whoever observes launches and terminations.
     static func runningApplicationsChanged() {
         appsAreStale = true
+        trayGeneration &+= 1
     }
 
     private static func icon(for app: NSRunningApplication, facts: inout AppFacts) -> NSImage? {
@@ -219,6 +253,7 @@ extension TaskWindow {
             appsFetchedAt = Date()
             appsAreStale = false
             facts.removeAll()
+            trayGeneration &+= 1
         }
         return apps
     }
@@ -276,6 +311,7 @@ extension TaskWindow {
         var frontWindowID: UInt?
         if let frontmost {
             let appElement = AXUIElementCreateApplication(frontmost.processIdentifier)
+            AXUIElementSetMessagingTimeout(appElement, 0.25)
             if let focused = AX.attr(appElement, kAXFocusedWindowAttribute) {
                 frontWindowID = CFHash(focused)
             }
@@ -289,6 +325,11 @@ extension TaskWindow {
             // untitled and cannot become key, so the title rule below leaves it out.
             guard facts.isRegular || facts.pid == getpid() else { continue }
             let appElement = AXUIElementCreateApplication(facts.pid)
+            // Each of these calls is a message to that application, and the default timeout is
+            // seconds: one behaving badly froze the bar's paint, its clicks and the occlusion timer,
+            // once per poll. A quarter of a second bounds it, and a window list that slow loses its
+            // buttons for exactly one poll.
+            AXUIElementSetMessagingTimeout(appElement, 0.25)
             guard let windows = AX.attr(appElement, kAXWindowsAttribute) as? [AXUIElement] else { continue }
 
             for window in windows {

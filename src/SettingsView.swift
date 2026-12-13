@@ -420,11 +420,19 @@ struct SettingsView: View {
     }
 
     /// What a pinned bundle is called, for the list on the pins page.
+    ///
+    /// Resolved once: `body` runs again on every publish while the page is open — each step of the
+    /// colour well included — and each answer is a LaunchServices round trip plus a stat per pin.
+    private static var resolvedNames: [String: String] = [:]
+
     private static func name(for bundle: String) -> String {
+        if let known = resolvedNames[bundle] { return known }
         guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundle) else {
             return bundle
         }
-        return FileManager.default.displayName(atPath: url.path)
+        let name = FileManager.default.displayName(atPath: url.path)
+        resolvedNames[bundle] = name
+        return name
     }
 }
 

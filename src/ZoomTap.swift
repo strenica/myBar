@@ -195,14 +195,21 @@ final class ZoomTap: NSObject {
         }
     }
 
+    /// Encoded and written off the tap thread: this runs on every double-click myBar takes, and the
+    /// tap is where every click in every application waits. A serial queue keeps the writes in order.
+    private static let storeQueue = DispatchQueue(label: "dev.mybar.savedFrames")
+
     private func storeSaved() {
-        var raw: [String: [Double]] = [:]
-        for (key, entry) in saved {
-            raw[String(key)] = [Double(entry.pid), entry.frame.minX, entry.frame.minY,
-                                entry.frame.width, entry.frame.height,
-                                entry.at.timeIntervalSince1970]
+        let snapshot = saved
+        ZoomTap.storeQueue.async {
+            var raw: [String: [Double]] = [:]
+            for (key, entry) in snapshot {
+                raw[String(key)] = [Double(entry.pid), entry.frame.minX, entry.frame.minY,
+                                    entry.frame.width, entry.frame.height,
+                                    entry.at.timeIntervalSince1970]
+            }
+            UserDefaults.standard.set(raw, forKey: ZoomTap.savedKey)
         }
-        UserDefaults.standard.set(raw, forKey: Self.savedKey)
     }
 }
 

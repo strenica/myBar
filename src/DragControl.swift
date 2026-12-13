@@ -126,6 +126,7 @@ final class DragControl: ObservableObject {
         case .leftMouseDown:
             // A stale drag (the bar hidden mid-gesture) must not survive a new press.
             if key != nil { endDrag() }
+            lastTarget = nil
             candidate = pressedPlace(at: point).map {
                 (key: $0.key, start: point, frame: $0.frame, click: $0.click)
             }
@@ -192,14 +193,22 @@ final class DragControl: ObservableObject {
         abs(rect.midX - point.x) + abs(rect.midY - point.y)
     }
 
+    /// Where the drag last dropped, so a mouse-move inside the same slot does not re-order the bar.
+    /// A drag delivers up to 120 events a second and each one ran the whole drop calculation plus a
+    /// `barOrder` copy, a `Set` and two array copies in `BarModel.move` to learn it had not moved.
+    private var lastTarget: BarOrder.Target?
+
     private func move(to x: CGFloat) {
         guard let start = candidate?.start else { return }
         floating?.frame.origin.x = grabbedOriginX + (x - start.x)
         guard let key, let model else { return }
         let places = self.places.values.map { (key: $0.key, frame: $0.frame) }
-        switch BarOrder.drop(forX: x, places: places, dragging: key) {
-        case .before(let target):
-            reordered = model.move(key, before: target) || reordered
+        let target = BarOrder.drop(forX: x, places: places, dragging: key)
+        guard target != lastTarget else { return }
+        lastTarget = target
+        switch target {
+        case .before(let before):
+            reordered = model.move(key, before: before) || reordered
         case .last:
             reordered = model.move(key, before: nil) || reordered
         case .nowhere:
