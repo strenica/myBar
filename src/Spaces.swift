@@ -74,7 +74,29 @@ enum Spaces {
     /// own windows.
     static func join(_ window: CGWindowID, to space: UInt64?) {
         guard let space, space != 0, window != 0 else { return }
+        // Only when it is not a member already: every join adds an entry, and a panel that belongs to
+        // every Space already has nothing to gain from being added again every 0.3 s.
+        guard !spaces(of: window).contains(space) else { return }
         _ = CGSAddWindowsToSpaces(CGSMainConnectionID(), [window] as CFArray, [space] as CFArray)
+    }
+
+    /// The Space a display is showing, by the id `NSScreen` reports.
+    ///
+    /// The window server names displays by UUID, so a display id has to be turned into one first. Joining
+    /// a panel to the Space of *its own* display matters: adding it to another display's Space puts a
+    /// window in a place with no screen behind it.
+    static func currentSpace(of display: CGDirectDisplayID) -> UInt64? {
+        guard let uuid = CGDisplayCreateUUIDFromDisplayID(display)?.takeRetainedValue(),
+              let displays = CGSCopyManagedDisplaySpaces(CGSMainConnectionID()) as? [[String: Any]]
+        else { return nil }
+        let id = (CFUUIDCreateString(nil, uuid) as String?) ?? ""
+        for entry in displays where (entry["Display Identifier"] as? String) == id {
+            if let current = (entry["Current Space"] as? [String: Any])?["ManagedSpaceID"] as? Int,
+               current != 0 {
+                return UInt64(current)
+            }
+        }
+        return nil
     }
 
     /// Whether a window belongs on the bar while the filter is on.
@@ -195,6 +217,9 @@ private func CGSMainConnectionID() -> UInt32
 
 @_silgen_name("CGSGetActiveSpace")
 private func CGSGetActiveSpace(_ connection: UInt32) -> UInt64
+
+@_silgen_name("CGSCopyManagedDisplaySpaces")
+private func CGSCopyManagedDisplaySpaces(_ connection: UInt32) -> CFArray?
 
 @_silgen_name("CGSAddWindowsToSpaces")
 private func CGSAddWindowsToSpaces(_ connection: UInt32, _ windows: CFArray,
