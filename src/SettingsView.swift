@@ -74,6 +74,7 @@ struct SettingsView: View {
         case .appearance: appearancePage
         case .buttons: buttonsPage
         case .access: accessPage
+        case .modules: modulesPage
         case .pins: pinsPage
         case .sleep: sleepPage
         case .about: aboutPage
@@ -297,6 +298,33 @@ struct SettingsView: View {
         .formStyle(.grouped)
     }
 
+    /// The optional parts, one section each. A module that is locked still draws its row, with
+    /// the switch disabled: a feature that vanishes is a feature nobody knows is for sale.
+    private var modulesPage: some View {
+        Form {
+            Section(Feature.windowMove.title) {
+                Toggle("On", isOn: $settings.windowMove)
+                    .disabled(!Feature.windowMove.isUnlocked)
+                caption(Feature.windowMove.summary)
+                Picker("Hold", selection: $settings.windowMoveChord) {
+                    ForEach(MoveChord.allCases) { chord in
+                        Text(chord.title).tag(chord)
+                    }
+                }
+                .disabled(!settings.windowMove)
+                Picker("Grab", selection: $settings.windowMoveReach) {
+                    ForEach(MoveReach.allCases) { reach in
+                        Text(reach.title).tag(reach)
+                    }
+                }
+                .disabled(!settings.windowMove)
+                caption("Option alone is already taken inside window content: a rectangular selection in Terminal, a duplicate in Figma, Illustrator and Photoshop. Shift keeps the chord out of their way. Title bar only is the same band the double-click rule recognises.")
+                caption("It needs the Accessibility grant the bar already uses, and nothing else. A window in a full-screen Space, or one whose application refuses to be moved, stays where it is.")
+            }
+        }
+        .formStyle(.grouped)
+    }
+
     private var pinsPage: some View {
         Form {
             Section("Pinned applications") {
@@ -446,6 +474,7 @@ enum Page: String, CaseIterable {
     case appearance
     case buttons
     case access
+    case modules
     case pins
     case sleep
     case about
@@ -456,6 +485,7 @@ enum Page: String, CaseIterable {
         case .appearance: return "Appearance"
         case .buttons: return "Buttons"
         case .access: return "Access"
+        case .modules: return "Modules"
         case .pins: return "Pins"
         case .sleep: return "Sleep"
         case .about: return "About"
@@ -469,6 +499,7 @@ enum Page: String, CaseIterable {
         case .appearance: return "paintpalette"
         case .buttons: return "rectangle.split.3x1"
         case .access: return "figure.stand"
+        case .modules: return "puzzlepiece.extension"
         case .pins: return "pin"
         case .sleep: return "moon"
         case .about: return "info.circle"

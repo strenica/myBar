@@ -10,7 +10,9 @@ if CommandLine.arguments.contains("--dump") {
 
     settings: showThumbnails=\(settings.showThumbnails) thumbnailDelay=\(settings.thumbnailDelay) \
     autoHide=\(settings.autoHide) barHeight=\(settings.barHeight) showTray=\(settings.showTray) \
-    trayCollapsed=\(settings.trayCollapsed) currentSpaceOnly=\(settings.currentSpaceOnly)
+    trayCollapsed=\(settings.trayCollapsed) currentSpaceOnly=\(settings.currentSpaceOnly) \
+    windowMove=\(settings.windowMove) windowMoveChord=\(settings.windowMoveChord.rawValue) \
+    windowMoveReach=\(settings.windowMoveReach.rawValue)
     """
     // Which desktop the window server puts each window on, so "why is that window not on the bar" is
     // answerable from a dump rather than from a debugger.
@@ -59,6 +61,9 @@ private final class Strip {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private let model = BarModel()
     private let zoom = ZoomTap()
+    /// The window mover's own tap: its own thread, and its own decision about what a drag is, so a
+    /// change to one feature never reaches into the other.
+    private let move = WindowMoveTap()
     private var strips: [Strip] = []
     /// The display the bar lives on, by display id, resolved once at launch.
     ///
@@ -87,6 +92,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         startOcclusionWatch()
         updateZoomTarget()
         if settings.doubleClickZoom { zoom.start() }
+        updateMove()
+        if Feature.windowMove.isUnlocked, settings.windowMove { move.start() }
         // The subscription below skips its first value, so the launch-time hide has to be
         // requested here or an auto-hiding bar would stay visible until the pointer left it.
         if settings.autoHide { for strip in strips { scheduleHide(strip, after: 2.5) } }
@@ -131,6 +138,34 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     self.zoom.stop()
                 }
             }
+            .store(in: &cancellables)
+
+        settings.$windowMove
+            .dropFirst()
+            .removeDuplicates()
+            .sink { [weak self] enabled in
+                guard let self else { return }
+                if enabled, Feature.windowMove.isUnlocked {
+                    self.updateMove()
+                    self.move.start()
+                } else {
+                    self.move.stop()
+                }
+            }
+            .store(in: &cancellables)
+
+        // The chord and the reach are read off the tap thread for every mouse event, so a change to
+        // either is pushed to it. `@Published` fires before the value is stored, hence the hop.
+        settings.$windowMoveChord
+            .dropFirst()
+            .removeDuplicates()
+            .sink { [weak self] _ in DispatchQueue.main.async { self?.updateMove() } }
+            .store(in: &cancellables)
+
+        settings.$windowMoveReach
+            .dropFirst()
+            .removeDuplicates()
+            .sink { [weak self] _ in DispatchQueue.main.async { self?.updateMove() } }
             .store(in: &cancellables)
 
         // One bar per display, or one in total: panels are made and thrown away, so nothing about
@@ -446,6 +481,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                                        strip: Geometry.shownFrame(on: strip.screen))
             return (strip.screen.frame, Zoom.accessibility(cocoa, screenMaxY: top))
         }, mainMaxY: top)
+    }
+
+    /// Hand the window mover the chord and the reach its tap thread should read on the next
+    /// mouse-down.
+    private func updateMove() {
+        move.update(chord: settings.windowMoveChord, reach: settings.windowMoveReach)
     }
 
     /// Re-applies the current frame, for a height change or a display change.

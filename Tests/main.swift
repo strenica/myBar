@@ -188,6 +188,55 @@ check("even with a stale saved frame, a window the application zoomed is left al
 check("an OS zoom that reaches the bottom edge is not this frame",
       !Zoom.isMaximized(CGRect(x: 0, y: 0, width: 1470, height: 923), target: target))
 
+print("moving a window by dragging")
+// Alt-drag: the chord decides, the reach decides, and the frame is measured from the grab.
+let chordFlags: CGEventFlags = [.maskAlternate, .maskShift]
+check("the default chord moves with Option and Shift held",
+      MoveChord.optionShift.tests(chordFlags))
+check("Option alone is not the default chord, so Terminal keeps its rectangular selection",
+      !MoveChord.optionShift.tests([.maskAlternate]))
+check("Shift alone is not the chord either", !MoveChord.optionShift.tests([.maskShift]))
+check("the device bits the flags carry do not break the chord",
+      MoveChord.optionShift.tests([.maskAlternate, .maskShift, .maskNonCoalesced]))
+check("the Option chord takes Option, with or without Shift",
+      MoveChord.option.tests([.maskAlternate]) && MoveChord.option.tests(chordFlags))
+
+let middle = ZoomHit(role: "AXGroup", ancestors: [], point: CGPoint(x: 500, y: 400), window: windowBox)
+func takes(_ hit: ZoomHit, _ chord: MoveChord = .optionShift, _ reach: MoveReach = .content,
+           pid: pid_t = 900) -> Bool {
+    WindowMove.claims(flags: chordFlags, chord: chord, reach: reach, hit: hit, pid: pid, own: 4242)
+}
+check("anywhere in the window is grabbed when the reach is the whole window", takes(middle))
+check("the title bar only refuses the middle of the window", !takes(middle, .optionShift, .titleBar))
+check("the title bar only takes the band the double-click rule already knows", takes(hit("AXGroup", dy: 12), .optionShift, .titleBar))
+check("a click without the chord belongs to the application",
+      !WindowMove.claims(flags: [.maskShift], chord: .optionShift, reach: .content,
+                         hit: middle, pid: 900, own: 4242))
+check("the bar never grabs its own windows", !takes(middle, pid: 4242))
+check("a window that has no pid is not grabbed", !takes(middle, pid: 0))
+check("a hit with no window behind it is not grabbed",
+      !takes(ZoomHit(role: "AXGroup", ancestors: [], point: CGPoint(x: 500, y: 400), window: .zero)))
+
+let grabbedBox = CGRect(x: 100, y: 100, width: 800, height: 600)
+check("the window follows the pointer by the distance it has travelled",
+      WindowMove.moved(grabbedBox, from: CGPoint(x: 500, y: 300), to: CGPoint(x: 600, y: 350))
+      == CGRect(x: 200, y: 150, width: 800, height: 600))
+check("a drag to the left and up moves the window back",
+      WindowMove.moved(grabbedBox, from: CGPoint(x: 500, y: 300), to: CGPoint(x: 380, y: 240))
+      == CGRect(x: -20, y: 40, width: 800, height: 600))
+check("a drag onto a display above the main one keeps its negative coordinates",
+      WindowMove.moved(grabbedBox, from: CGPoint(x: 500, y: 300), to: CGPoint(x: -300, y: -120))
+      == CGRect(x: -700, y: -320, width: 800, height: 600))
+check("a drag never changes the size",
+      WindowMove.moved(grabbedBox, from: CGPoint(x: 500, y: 300), to: CGPoint(x: 4000, y: 3000)).size
+      == grabbedBox.size)
+check("the position is measured from the grab, so a half point the pointer moved is not rounded away",
+      WindowMove.moved(grabbedBox, from: CGPoint(x: 500, y: 300), to: CGPoint(x: 500.5, y: 300.5)).minX
+      == 100.5)
+check("one big move is the same place as two small ones from the same grab",
+      WindowMove.moved(grabbedBox, from: CGPoint(x: 500, y: 300), to: CGPoint(x: 520, y: 300))
+      .minX == WindowMove.moved(grabbedBox, from: CGPoint(x: 500, y: 300), to: CGPoint(x: 510, y: 300)).minX + 10)
+
 print("pins and the order of the bar")
 let textEdit = "com.example.textedit"
 let finder = "com.example.finder"

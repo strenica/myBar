@@ -72,6 +72,17 @@ enum AX {
         }
     }
 
+    /// Moves a window without asking for a size.
+    ///
+    /// A drag sets only the position: the size does not change, and asking for a size the new
+    /// position has not made room for yet is what makes an application clamp the move.
+    static func setOrigin(_ point: CGPoint, of window: AXUIElement) {
+        var origin = point
+        if let value = AXValueCreate(.cgPoint, &origin) {
+            AXUIElementSetAttributeValue(window, kAXPositionAttribute as CFString, value)
+        }
+    }
+
     /// The element under a point, the roles between it and its window, and that window.
     ///
     /// `AXUIElementCopyElementAtPosition` is a round trip to whichever application owns the point,

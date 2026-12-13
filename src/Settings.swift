@@ -20,6 +20,9 @@ final class Settings: ObservableObject {
         // migrate, then removed — two ways to say the same thing is how settings drift apart.
         static let legacyStepAside = "hideInFullscreen"
         static let doubleClickZoom = "doubleClickZoom"
+        static let windowMove = "windowMove"
+        static let windowMoveChord = "windowMoveChord"
+        static let windowMoveReach = "windowMoveReach"
         static let pinnedApps = "pinnedApps"
         static let pinColour = "pinColour"
         static let barOrder = "barOrder"
@@ -110,7 +113,12 @@ final class Settings: ObservableObject {
             Key.cover: CoverMode.stayOnTop.rawValue,
             Key.barOpacity: 1.0,
             // Also on by default: without it a title-bar double-click zooms a window over the bar.
-            Key.doubleClickZoom: true
+            Key.doubleClickZoom: true,
+            // Off: it takes a gesture system-wide, and a switch nobody asked for that swallows
+            // Option-drag in Terminal and Figma is the kind of thing that gets an app deleted.
+            Key.windowMove: false,
+            Key.windowMoveChord: MoveChord.optionShift.rawValue,
+            Key.windowMoveReach: MoveReach.content.rawValue
 ]
 
     private let defaults: UserDefaults
@@ -143,6 +151,9 @@ final class Settings: ObservableObject {
         cover = CoverMode(rawValue: defaults.string(forKey: Key.cover) ?? "") ?? .stayOnTop
         barOpacity = defaults.double(forKey: Key.barOpacity)
         doubleClickZoom = defaults.bool(forKey: Key.doubleClickZoom)
+        windowMove = defaults.object(forKey: Key.windowMove) as? Bool ?? false
+        windowMoveChord = MoveChord(rawValue: defaults.string(forKey: Key.windowMoveChord) ?? "") ?? .optionShift
+        windowMoveReach = MoveReach(rawValue: defaults.string(forKey: Key.windowMoveReach) ?? "") ?? .content
         let storedPins = defaults.stringArray(forKey: Key.pinnedApps) ?? []
         pinnedApps = storedPins
         pinColour = defaults.string(forKey: Key.pinColour) ?? PinColour.fallback
@@ -197,6 +208,9 @@ final class Settings: ObservableObject {
         cover = CoverMode(rawValue: defaults.string(forKey: Key.cover) ?? "") ?? .stayOnTop
         barOpacity = defaults.double(forKey: Key.barOpacity)
         doubleClickZoom = defaults.bool(forKey: Key.doubleClickZoom)
+        windowMove = defaults.object(forKey: Key.windowMove) as? Bool ?? false
+        windowMoveChord = MoveChord(rawValue: defaults.string(forKey: Key.windowMoveChord) ?? "") ?? .optionShift
+        windowMoveReach = MoveReach(rawValue: defaults.string(forKey: Key.windowMoveReach) ?? "") ?? .content
         pinnedApps = defaults.stringArray(forKey: Key.pinnedApps) ?? []
         pinColour = defaults.string(forKey: Key.pinColour) ?? PinColour.fallback
         barOrder = defaults.stringArray(forKey: Key.barOrder) ?? pinnedApps
@@ -266,6 +280,23 @@ final class Settings: ObservableObject {
     /// screen edge, where the bar steps aside.
     @Published var doubleClickZoom: Bool {
         didSet { defaults.set(doubleClickZoom, forKey: Key.doubleClickZoom) }
+    }
+
+    /// Move a window by dragging it with the chord held — Alt-drag, as Windows and Linux have it.
+    @Published var windowMove: Bool {
+        didSet { defaults.set(windowMove, forKey: Key.windowMove) }
+    }
+
+    /// The modifiers a drag has to hold. Option alone is a rectangular selection in Terminal and a
+    /// duplicate in Figma, Illustrator and Photoshop, which is why Shift is the default rather than
+    /// the only option.
+    @Published var windowMoveChord: MoveChord {
+        didSet { defaults.set(windowMoveChord.rawValue, forKey: Key.windowMoveChord) }
+    }
+
+    /// How much of a window the chord grabs.
+    @Published var windowMoveReach: MoveReach {
+        didSet { defaults.set(windowMoveReach.rawValue, forKey: Key.windowMoveReach) }
     }
 
     /// Bundle identifiers of the applications that keep a place in the bar, left to right, whether
@@ -414,6 +445,7 @@ final class Settings: ObservableObject {
         showTitles = bool(Key.showTitles, true)
         keepDisplayAwake = bool(Key.keepDisplayAwake, true)
         doubleClickZoom = bool(Key.doubleClickZoom, true)
+        windowMove = bool(Key.windowMove, false)
         groupByApp = bool(Key.groupByApp, true)
         showCup = bool(Key.showCup, true)
         showGear = bool(Key.showGear, true)
@@ -439,6 +471,8 @@ final class Settings: ObservableObject {
         buttonSpacing = number(Key.buttonSpacing, 4)
         titleSize = number(Key.titleSize, 11)
         minButtonWidth = number(Key.minButtonWidth, 28)
+        windowMoveChord = MoveChord(rawValue: text(Key.windowMoveChord, "")) ?? .optionShift
+        windowMoveReach = MoveReach(rawValue: text(Key.windowMoveReach, "")) ?? .content
         cover = CoverMode(rawValue: text(Key.cover, "")) ?? .stayOnTop
         pinColour = text(Key.pinColour, PinColour.fallback)
         barColour = text(Key.barColour, "")

@@ -63,6 +63,11 @@ highlighted and minimized ones dimmed.
   your choice, with a background-opacity slider if you want the window to show through.
 - A window zoomed with a title-bar double-click stops at the bar instead of running under it
   (see [Maximized windows and the bar](#maximized-windows-and-the-bar)).
+- **Move a window by dragging it** with a chord held — Option + Shift by default, the way Alt-drag
+  works on Windows and Linux — from anywhere in the window, or from the title bar only. Off until
+  you turn it on, on the **Modules** page; Option alone is the other choice, and Option-drag in
+  window content is already a rectangular selection in Terminal and a duplicate in Figma,
+  Illustrator and Photoshop, which is why Shift is the default. A plain drag is never touched.
 - Steps aside while a window fills the screen — a film, a browser tab gone full screen — and
   comes back when you leave. **Stay visible over full-screen video** turns exactly that off, for the
   case where you want the bar more, not less: the bar stays drawn over the picture.
@@ -220,8 +225,8 @@ them go away.
 
 Click the gear at the right end of the bar, or right-click the bar and choose **Settings…**.
 Changes apply as you make them. The window is a list of pages down the left — **Bar**,
-**Appearance**, **Buttons**, **Access**, **Pins**, **Sleep**, **About** — and each page holds one
-screen of settings, so the table below says which page each one is on.
+**Appearance**, **Buttons**, **Access**, **Modules**, **Pins**, **Sleep**, **About** — and each
+page holds one screen of settings, so the table below says which page each one is on.
 
 | Page | Setting | Default | Effect |
 | --- | --- | --- | --- |
@@ -257,6 +262,9 @@ screen of settings, so the table below says which page each one is on.
 | Access | Larger cup and gear | off | Bigger targets at the right end of the bar. |
 | Access | Minimum button width | 28 pt | Icon-only buttons are at least this wide, for a pointer that lands less precisely. Never narrower than the icon. |
 | Access | Use the system's accessibility settings | on | Follows Reduce Motion (no slide when buttons change places), Reduce Transparency (the bar is opaque) and Increase Contrast. |
+| Modules | Move windows by dragging | off | Hold the chord and drag a window to move it. The window follows the pointer by the distance the pointer travels, its size never changes, and it is measured from the frame it had when the drag started, so an application that rounds the position it is given does not make it drift. A drag without the chord still belongs to the application. Needs the Accessibility grant the bar already uses, and nothing else. A window in a full-screen Space, or one whose application refuses to be moved, stays where it is. |
+| Modules | Hold | Option + Shift | **Option + Shift** or **Option**. Option alone is taken inside window content already: a rectangular selection in Terminal, a duplicate in Figma, Illustrator and Photoshop. |
+| Modules | Grab | Anywhere in the window | **Anywhere in the window** (Alt-drag as Windows and Linux have it), or **Title bar only** — the same top band the double-click rule recognises — to leave the content of every window alone. |
 | Pins | Pinned colour | blue | The colour a pinned application is drawn in, picked with a colour wheel. The list under it shows what is pinned, with a Remove button. |
 | Sleep | Keep the display awake too | on | While the cup is on, the screen stays on. Off, the Mac stays awake but the display still sleeps on its own timer. |
 
@@ -303,7 +311,7 @@ then needs its permission re-granted after each build.
 ./scripts/test.sh
 ```
 
-143 cases over the rules that are decidable without a window server: the ordering rules (a focused
+185 cases over the rules that are decidable without a window server: the ordering rules (a focused
 window must not move, a new window is appended, a closed one leaves the others in place), the occlusion
 rule (what is drawn over the strip, and what counts as a fullscreen display), the cover mode (which of
 the two takes the bar away, and that a full-screen Space takes it away unless the user asked to stay), the double-click rule (what counts as a title bar, what is left to the
@@ -323,7 +331,11 @@ application — that an entry keeps its place while its application is quit, tha
 is one place per window and one window per drag, that a minimum width can never clip the icon it
 holds and that the system's transparency request makes the bar opaque, that a click minimizes only
 the window already in front and always brings a minimized one back, and that the pin colour survives
-the round trip through the defaults).
+the round trip through the defaults),
+and moving a window by dragging (the chord that moves and the one that does not, the device bits the
+flags carry, the reach — anywhere, title bar only, and a hit with no window behind it — the bar never
+grabbing its own windows, and the frame: measured from the grab so a drag to a second display or a
+half point keeps its coordinates, and never a change of size).
 
 ## Maximized windows and the bar
 
@@ -365,7 +377,9 @@ aside. Either way the app keeps no code path that touches `com.apple.dock`.
 - Other applications' menu bar items cannot be read or re-hosted, so the top-right corner of the menu
   bar is not reproduced. The bar's own tray at the right end is a different thing: it lists running
   applications that have no window, not menu bar items.
-- The window manager cannot be hooked: no window rules, tiling or snapping.
+- The window manager cannot be hooked, so there are no window rules, tiling or snapping: the
+  mover takes a dragged window where you put it and knows nothing else about it. Windows that
+  refuse an Accessibility write cannot be moved this way at all.
 - The hover picture needs Screen Recording. Without it the card shows only the title — that is the
   whole degradation, not a failure state.
 - An arrangement made with grouping off lasts for the session: a window's place is keyed on the
@@ -401,6 +415,8 @@ aside. Either way the app keeps no code path that touches `com.apple.dock`.
 | `src/Occlusion.swift` | What covers the strip, the cover modes, what counts as fullscreen, and the pids the window server is drawing |
 | `src/Zoom.swift` | The double-click rule: what counts as a title bar, the frame a zoom should produce, the AX flip |
 | `src/ZoomTap.swift` | The event tap that takes the double-click, on its own thread |
+| `src/WindowMove.swift` | Alt-drag: the chord rule, the reach rule, the frame a drag produces, and the event tap |
+| `src/Features.swift` | The optional modules, and the one place a licence would be asked |
 | `src/Caffeine.swift` | The cup's power assertions |
 | `src/SystemAccess.swift` | The system's Reduce Motion, Reduce Transparency and Increase Contrast switches |
 | `src/Access.swift` | Contrast and the defaults a colour is read from |
