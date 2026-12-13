@@ -406,6 +406,22 @@ check("Accessibility's frame is flipped against the main display's top",
       Bars.cocoa(CGRect(x: 10, y: 20, width: 100, height: 50), mainMaxY: 956)
         == CGRect(x: 10, y: 886, width: 100, height: 50))
 
+print("when a button has to be redrawn")
+func facts(_ id: UInt, title: String = "window", front: Bool = false, minimized: Bool = false,
+           frame: CGRect = CGRect(x: 0, y: 0, width: 800, height: 600)) -> Bars.Button {
+    Bars.Button(TaskWindow(id: id, pid: 10, bundleID: nil, title: title, appName: "app", icon: nil,
+                           isMinimized: minimized, isFrontmost: front, frame: frame,
+                           element: AXUIElementCreateSystemWide()))
+}
+check("the same window in the same place is the same button",
+      Bars.sameButton(facts(1), facts(1)))
+check("a window dragged to another display is a change, even with nothing else moved",
+      !Bars.sameButton(facts(1), facts(1, frame: CGRect(x: 2000, y: 100, width: 800, height: 600))))
+check("a retitled window is a change", !Bars.sameButton(facts(1), facts(1, title: "other")))
+check("a window coming to the front is a change", !Bars.sameButton(facts(1), facts(1, front: true)))
+check("a minimized window is a change", !Bars.sameButton(facts(1), facts(1, minimized: true)))
+check("a different window in the same place is a change", !Bars.sameButton(facts(1), facts(2)))
+
 print("thumbnails")
 let thumbFrame = CGRect(x: 100, y: 200, width: 400, height: 300)
 func shot(_ id: UInt32, pid: pid_t = 7, frame: CGRect = thumbFrame,

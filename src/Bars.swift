@@ -35,6 +35,33 @@ enum Bars {
         return CGRect(x: frame.minX, y: mainMaxY - frame.maxY, width: frame.width, height: frame.height)
     }
 
+    /// What decides whether a window would draw the same button in the same place.
+    struct Button: Equatable {
+        let id: UInt
+        let title: String
+        let isFrontmost: Bool
+        let isMinimized: Bool
+        let frame: CGRect
+
+        init(_ window: TaskWindow) {
+            id = window.id
+            title = window.title
+            isFrontmost = window.isFrontmost
+            isMinimized = window.isMinimized
+            frame = window.frame
+        }
+    }
+
+    /// Whether two of these are the same button.
+    ///
+    /// The frame is in here on purpose: it is what decides which display's bar the button belongs to,
+    /// so a window dragged to the other screen is a change even though its identity, title and state
+    /// are not. Leaving it out is why the button stayed on the bar it came from until the user clicked
+    /// another window and changed `isFrontmost`.
+    static func sameButton(_ left: Button, _ right: Button) -> Bool {
+        left == right
+    }
+
     /// The display a window is on, as the window server numbers displays.
     static func display(of frame: CGRect, screens: [NSScreen]) -> CGDirectDisplayID? {
         guard let index = screen(ofInCocoa: frame, screens: screens) else { return nil }

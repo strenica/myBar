@@ -395,8 +395,9 @@ final class BarModel: ObservableObject {
                 && left.isPinned == right.isPinned
                 && left.windows.count == right.windows.count
                 && zip(left.windows, right.windows).allSatisfy { one, two in
-                    one.id == two.id && one.title == two.title
-                        && one.isFrontmost == two.isFrontmost && one.isMinimized == two.isMinimized
+                    // Includes the frame: a window that moved to another display has to redraw, or its
+                    // button stays on the bar it left until something else changes.
+                    Bars.sameButton(Bars.Button(one), Bars.Button(two))
                 }
         }
     }
