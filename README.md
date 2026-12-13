@@ -280,6 +280,13 @@ page holds one screen of settings, so the table below says which page each one i
 | Pins | Pinned colour | blue | The colour a pinned application is drawn in, picked with a colour wheel. The list under it shows what is pinned, with a Remove button. |
 | Sleep | Keep the display awake too | on | While the cup is on, the screen stays on. Off, the Mac stays awake but the display still sleeps on its own timer. |
 
+**Stop every interception** is on the About page, above **Restore the defaults**: one click turns off window
+moving, the switcher and the double-click tap, and the bar keeps drawing. Nothing the bar does lives
+outside its own preferences domain, so this and Quit come to the same thing — Quit also takes the bar off
+the screen. Measured: after the button, a chord drag moves nothing, a title-bar double-click gets the
+application's own zoom (923 pt, not cut at the bar) and the switcher's chord opens nothing, with the bar
+still running.
+
 **Restore the defaults** is on the About page. It asks first, then puts every setting on these pages
 back the way it shipped. Pinned applications, the arrangement of the bar and the window frames the
 double-click remembers are kept — they are content, not settings.

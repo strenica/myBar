@@ -412,6 +412,8 @@ struct SettingsView: View {
                 caption("One file holding every setting, the pinned applications and the arrangement of the bar. Export it before a reinstall, import it on another Mac, or keep it as a backup — importing replaces the settings wholesale and applies them straight away.")
             }
             Section("Reset") {
+                Button("Stop every interception") { stopIntercepting() }
+                caption("The bar keeps drawing, and stops watching the keyboard and the mouse: window moving, the switcher and the double-click tap all go off. Nothing outside this Mac's own preferences was ever changed, so this and Quit are the same thing said twice — Quit takes the bar off the screen as well.")
                 Button("Restore the defaults…") { confirmRestore() }
                 caption("Puts every setting on these pages back the way it shipped. Pinned applications, the arrangement of the bar and the window frames remembered for the double-click are kept.")
             }
@@ -458,6 +460,14 @@ struct SettingsView: View {
 
     /// Asked before it happens: the button cannot be undone, and a settings window that quietly
     /// throws away a carefully arranged bar is worse than no button.
+    /// Everything the bar does with an event tap, off in one click. Its settings are left alone, so
+    /// turning one back on is a switch, not a re-setup.
+    private func stopIntercepting() {
+        settings.windowMove = false
+        settings.switcher = false
+        settings.doubleClickZoom = false
+    }
+
     private func confirmRestore() {
         let alert = NSAlert()
         alert.messageText = "Restore every setting to its default?"
