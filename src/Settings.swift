@@ -43,6 +43,7 @@ final class Settings: ObservableObject {
         static let highContrast = "highContrast"
         static let largeControls = "largeControls"
         static let followSystemAccessibility = "followSystemAccessibility"
+        static let currentSpaceOnly = "currentSpaceOnly"
     }
 
     /// Every default in one place: what is registered with the defaults domain, and what "restore the
@@ -91,6 +92,10 @@ final class Settings: ObservableObject {
             Key.highContrast: false,
             Key.largeControls: false,
             Key.followSystemAccessibility: true,
+            // Off: an application working on another desktop keeps its icon in the tray, one click
+            // from the desktop it is on. On, the bar describes the desktop in front and nothing else,
+            // so that icon goes too — see Spaces.
+            Key.currentSpaceOnly: false,
             Key.iconSize: 16.0,
             // Draw over a window that slides onto the bar, rather than disappearing under it.
             // A fullscreen Space and a video fullscreen still take the bar away.
@@ -161,6 +166,7 @@ final class Settings: ObservableObject {
         highContrast = defaults.object(forKey: Key.highContrast) as? Bool ?? false
         largeControls = defaults.object(forKey: Key.largeControls) as? Bool ?? false
         followSystemAccessibility = defaults.object(forKey: Key.followSystemAccessibility) as? Bool ?? true
+        currentSpaceOnly = defaults.object(forKey: Key.currentSpaceOnly) as? Bool ?? false
     }
 
     /// Re-read every setting after an imported file.
@@ -204,6 +210,7 @@ final class Settings: ObservableObject {
         highContrast = defaults.object(forKey: Key.highContrast) as? Bool ?? false
         largeControls = defaults.object(forKey: Key.largeControls) as? Bool ?? false
         followSystemAccessibility = defaults.object(forKey: Key.followSystemAccessibility) as? Bool ?? true
+        currentSpaceOnly = defaults.object(forKey: Key.currentSpaceOnly) as? Bool ?? false
     }
 
     @Published var autoHide: Bool {
@@ -364,6 +371,11 @@ final class Settings: ObservableObject {
         didSet { defaults.set(followSystemAccessibility, forKey: Key.followSystemAccessibility) }
     }
 
+    /// Whether the bar shows only the windows on the Space the user is looking at.
+    @Published var currentSpaceOnly: Bool {
+        didSet { defaults.set(currentSpaceOnly, forKey: Key.currentSpaceOnly) }
+    }
+
     /// Put every setting back the way it shipped.
     ///
     /// Pinned applications and the arrangement of the bar are the user's own content rather than
@@ -394,6 +406,7 @@ final class Settings: ObservableObject {
         highContrast = bool(Key.highContrast, false)
         largeControls = bool(Key.largeControls, false)
         followSystemAccessibility = bool(Key.followSystemAccessibility, true)
+        currentSpaceOnly = bool(Key.currentSpaceOnly, false)
         barHeight = number(Key.barHeight, 40)
         maxButtonWidth = number(Key.maxButtonWidth, 190)
         iconSize = number(Key.iconSize, 16)

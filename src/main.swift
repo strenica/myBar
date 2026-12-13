@@ -6,12 +6,15 @@ if CommandLine.arguments.contains("--dump") {
     // The settings that decide what the bar does with those windows, so a dump answers "why is this
     // not happening" without attaching a debugger.
     let settings = Settings.shared
-    let report = TaskWindow.dump() + """
+    var report = TaskWindow.dump() + """
 
     settings: showThumbnails=\(settings.showThumbnails) thumbnailDelay=\(settings.thumbnailDelay) \
     autoHide=\(settings.autoHide) barHeight=\(settings.barHeight) showTray=\(settings.showTray) \
-    trayCollapsed=\(settings.trayCollapsed)
+    trayCollapsed=\(settings.trayCollapsed) currentSpaceOnly=\(settings.currentSpaceOnly)
     """
+    // Which desktop the window server puts each window on, so "why is that window not on the bar" is
+    // answerable from a dump rather than from a debugger.
+    if settings.currentSpaceOnly { report += Spaces.report(TaskWindow.list()) }
     print(report)
     // Accessibility trust belongs to the app that owns it, so `open --args --dump` plus
     // MYBAR_DUMP is the only way to dump the list the way the running bar sees it.

@@ -111,6 +111,11 @@ struct SettingsView: View {
                 caption("The gear opens this window. With both hidden the bar is buttons only — right-click it for Settings… and Quit, or hold off hiding the gear until you have the layout you want.")
             }
 
+            Section("Desktops") {
+                Toggle("Only this desktop", isOn: $settings.currentSpaceOnly)
+                caption("macOS reports only the windows of the desktop you are on, so an application working on another desktop has nothing on the bar. Off, it appears at the right end with the applications that have no window open, and one click takes you to it. On, the bar describes this desktop and nothing else, and such an application is left out until you switch to it. A window that is minimized here always keeps its button.")
+            }
+
             Section("Closing windows") {
                 Toggle("Quit an app when its last window closes", isOn: $settings.quitWhenLastWindowCloses)
                 caption("Closing the last window of an application quits it, so it does not sit in the tray. Only applications the bar watched lose a window: something that keeps a palette or a hidden panel is never touched, and macOS still asks before unsaved work is lost.")

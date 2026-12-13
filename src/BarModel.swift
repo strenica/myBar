@@ -99,6 +99,15 @@ final class BarModel: ObservableObject {
             }
             .store(in: &cancellables)
 
+        Settings.shared.$currentSpaceOnly
+            .dropFirst()
+            .removeDuplicates()
+            .sink { [weak self] _ in
+                // `@Published` fires in `willSet`; one turn later the list is the new one.
+                DispatchQueue.main.async { self?.refresh() }
+            }
+            .store(in: &cancellables)
+
         Settings.shared.$groupByApp
             .dropFirst()
             .removeDuplicates()
@@ -144,6 +153,10 @@ final class BarModel: ObservableObject {
         }
 
         var next = TaskWindow.list()
+        // Accessibility already leaves out the windows of the other desktops, but it is not the only
+        // word: a window the window server puts on another desktop gets no button, and one nothing can
+        // place keeps the button it had.
+        if Settings.shared.currentSpaceOnly { next = Spaces.onActiveSpace(next) }
         if Settings.shared.keepOrder {
             next = stableOrder.apply(next)
         }
@@ -159,11 +172,18 @@ final class BarModel: ObservableObject {
 
         // Anything running with no window on the bar belongs in the tray, not in the row: the row is
         // one button per window and nothing else.
-        let trayApps = Settings.shared.showTray
+        var trayApps = Settings.shared.showTray
             ? TaskWindow.windowless(covered: shown,
                                     pinned: Set(Settings.shared.pinnedApps),
                                     includeFinder: Settings.shared.trayIncludesFinder)
             : []
+        // An application with nothing on this desktop is not the same thing as one with no window:
+        // Accessibility leaves out the windows on the other desktops, so without this the tray claims
+        // a busy application has nothing open. Off, the bar describes this desktop and nothing else.
+        if Settings.shared.currentSpaceOnly, !trayApps.isEmpty {
+            let elsewhere = Spaces.onOtherDesktops(among: Set(trayApps.map(\.id)))
+            if !elsewhere.isEmpty { trayApps.removeAll { elsewhere.contains($0.id) } }
+        }
         if !Self.sameTray(trayApps, tray) { tray = trayApps }
 
         // An application the bar has just watched lose its last window, with nothing left open at all.

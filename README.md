@@ -36,6 +36,12 @@ highlighted and minimized ones dimmed.
   here is the way to pin an application that has no button to right-click. Finder is left out unless
   **Include Finder** is on, because it always runs with no windows. **Collapse the tray into a ▴
   menu** turns the icons into one arrow that lists them, with Pin and Quit one level down.
+- **The desktop you are on is the desktop the bar describes.** macOS reports only the windows of
+  the Space in front, so switching desktop switches the buttons with it. What macOS cannot say is
+  that an application working on another desktop still has a window at all, so such an application
+  sits in the tray as if it had nothing open. **Only this desktop** (off by default) closes that gap:
+  with it on, an application whose windows are all elsewhere is left off the bar entirely until you
+  switch to it, buttons and tray alike.
 - **Quit an app when its last window closes** (off by default): closing the last window of an
   application ends the application, so it does not sit in the tray. Two sources have to agree before
   anything is ended — Accessibility reports no window and the window server draws none — and only for
@@ -219,6 +225,7 @@ screen of settings, so the table below says which page each one is on.
 | Bar | Show running apps with no windows | on | The tray left of the cup: one icon per running application that has nothing on the bar. Off, the bar is windows and pins only. |
 | Bar | Include Finder | off | Finder always runs with no windows, so it is left out of the tray unless this is on. |
 | Bar | Collapse the tray into a ▴ menu | off | One arrow instead of an icon per application. Clicking it lists the applications with no window; Pin and Quit sit one level down. |
+| Bar | Only this desktop | off | macOS reports the windows of the desktop in front only, so an application working on another desktop has no button and appears in the tray instead. Off, that tray icon is the way to reach it in one click. On, the bar describes this desktop and nothing else and the application is left out until you switch to it. A minimized window here always keeps its button. |
 | Bar | Quit an app when its last window closes | off | Ends the application instead of leaving it windowless in the tray. Only applications the bar watched lose a window are touched, and both Accessibility and the window server have to report nothing open. |
 | Bar | Show the cup | on | Off, the bar ends at the gear and the Mac can sleep on its own. |
 | Bar | Show the gear | on | Off, the gear is gone too. With both hidden the bar is buttons only — right-click it for Settings… and Quit. |
@@ -287,12 +294,15 @@ then needs its permission re-granted after each build.
 ./scripts/test.sh
 ```
 
-129 cases over the rules that are decidable without a window server: the ordering rules (a focused
+143 cases over the rules that are decidable without a window server: the ordering rules (a focused
 window must not move, a new window is appended, a closed one leaves the others in place), the occlusion
 rule (what is drawn over the strip, and what counts as a fullscreen display), the cover mode (which of
 the two takes the bar away, and that a full-screen Space takes it away unless the user asked to stay), the double-click rule (what counts as a title bar, what is left to the
 application, and the frame a zoom should produce), the tray (which applications belong in it: one with
 no window yes, one with a button no, a pinned one no, a background agent no, Finder only when asked),
+the desktops (a window drawn here stays, one the window server puts elsewhere gives its button up, one
+nothing can place — a minimized window — keeps it, and which applications count as working on another
+desktop: a real window on one, not a popover, not a menu bar strip, not one pinned to every desktop),
 the thumbnail matcher (same process and frame wins, another application in the same place does not,
 a renamed window is found by frame, two windows sharing a title are refused, a palette is never
 captured), quitting on the last window (an application the bar watched lose its last window yes, one Accessibility
@@ -377,6 +387,7 @@ aside. Either way the app keeps no code path that touches `com.apple.dock`.
 | `scripts/make-dmg.sh` | The disk image: app, Applications shortcut, and the two commands |
 | `scripts/uninstall.sh` | The way back: stop, remove, restore, delete |
 | `src/Tray.swift` | Which running applications have no window, and belong in the tray |
+| `src/Spaces.swift` | Which desktop a window is on, and what the bar does about it |
 | `src/LastWindow.swift` | Which of them to quit when the last window closes |
 | `src/Occlusion.swift` | What covers the strip, the cover modes, what counts as fullscreen, and the pids the window server is drawing |
 | `src/Zoom.swift` | The double-click rule: what counts as a title bar, the frame a zoom should produce, the AX flip |

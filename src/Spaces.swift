@@ -1,0 +1,160 @@
+import AppKit
+import CoreGraphics
+
+/// The window server's own answer to "which desktop is this window on".
+///
+/// Accessibility is already desktop-aware — asked on desktop 2 it reports none of the windows that
+/// are on desktop 1 — but it says nothing about the windows it leaves out, so an application whose
+/// windows are all on another desktop looks like an application with no window at all and lands in
+/// the tray. `currentSpaceOnly` closes that gap: the bar's buttons and its tray then describe one
+/// desktop, the one the user is looking at.
+enum Spaces {
+    /// The Space in front, as the window server numbers it. `nil` when it will not say.
+    static func active() -> UInt64? {
+        let space = CGSGetActiveSpace(CGSMainConnectionID())
+        return space == 0 ? nil : space
+    }
+
+    /// The windows being drawn right now. A window on another Space, a minimized one and the windows
+    /// of a hidden application are all absent — which is why this is only ever half the answer.
+    static func drawn() -> Set<CGWindowID> {
+        let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements],
+                                              kCGNullWindowID) as? [[String: Any]] ?? []
+        var ids: Set<CGWindowID> = []
+        ids.reserveCapacity(list.count)
+        for entry in list {
+            if let number = entry[kCGWindowNumber as String] as? CGWindowID { ids.insert(number) }
+        }
+        return ids
+    }
+
+    /// The Spaces a window lives on. Empty when the window server names none or refuses.
+    static func spaces(of window: CGWindowID) -> [UInt64] {
+        let answer = CGSCopySpacesForWindows(CGSMainConnectionID(), Self.allSpacesMask,
+                                             [window] as CFArray) as? [Int] ?? []
+        return answer.filter { $0 > 0 }.map(UInt64.init)
+    }
+
+    /// Every kind of Space at once, or the answer leaves out the desktops the user is not on.
+    private static let allSpacesMask: UInt32 = 0x7
+
+    /// The window server's id for a window Accessibility handed us. Zero when it will not say.
+    static func windowID(of element: AXUIElement) -> CGWindowID? {
+        var id: CGWindowID = 0
+        guard _AXUIElementGetWindow(element, &id) == .success, id != 0 else { return nil }
+        return id
+    }
+
+    /// Whether a window belongs on the bar while the filter is on.
+    ///
+    /// - drawn: the window server is drawing it, so it is on the Space in front (or another display's)
+    /// - spaces: the desktops it lives on, as far as the window server will say; empty means unknown
+    ///
+    /// A window with no answer is kept: a minimized window belongs to the Space it was minimized on,
+    /// and dropping it would take away the only way to bring it back.
+    static func isOnActiveSpace(drawn: Bool, spaces: [UInt64], active: UInt64) -> Bool {
+        if drawn { return true }
+        if spaces.isEmpty { return true }
+        return spaces.contains(active)
+    }
+
+    /// The windows that belong on the bar now. Anything this cannot place is left alone, so the worst
+    /// case of a window server that will not answer is the bar as it was before the setting existed.
+    static func onActiveSpace(_ windows: [TaskWindow]) -> [TaskWindow] {
+        guard !windows.isEmpty, let active = active() else { return windows }
+        let drawnNow = drawn()
+        return windows.filter { window in
+            guard let id = windowID(of: window.element) else { return true }
+            return isOnActiveSpace(drawn: drawnNow.contains(id),
+                                   spaces: spaces(of: id),
+                                   active: active)
+        }
+    }
+
+    /// One of an application's windows, as the window server describes it: enough to tell a real
+    /// window from a menu bar strip or a popover, and enough to say which desktops it lives on.
+    struct Sheet {
+        let pid: pid_t
+        let layer: Int
+        let side: CGFloat
+        let spaces: [UInt64]
+    }
+
+    /// A window smaller than this is a popover, a shadow or a helper of no desktop.
+    static let minimumSide: CGFloat = 40
+
+    /// The applications among `pids` that have a real window, and that window is on another desktop.
+    ///
+    /// This is the question the tray cannot answer by itself: an application with nothing on this
+    /// desktop is either running with no window at all — which is what the tray is for — or busy on
+    /// another desktop, which is not the same thing. A window on a layer of its own, a menu bar strip,
+    /// a popover, a window the window server cannot place, and one that also sits on this desktop
+    /// (pinned to every desktop) all leave the application in the tray.
+    static func onOtherDesktops(_ windows: [Sheet], among pids: Set<pid_t>, active: UInt64) -> Set<pid_t> {
+        var found: Set<pid_t> = []
+        for window in windows where pids.contains(window.pid) {
+            guard window.layer == 0, window.side >= minimumSide, !window.spaces.isEmpty else { continue }
+            guard !window.spaces.contains(active) else { continue }
+            found.insert(window.pid)
+        }
+        return found
+    }
+
+    /// Ask the window server about the windows of these applications, one call per window it names.
+    static func sheets(among pids: Set<pid_t>) -> [Sheet] {
+        guard !pids.isEmpty else { return [] }
+        let list = CGWindowListCopyWindowInfo([.excludeDesktopElements],
+                                              kCGNullWindowID) as? [[String: Any]] ?? []
+        var sheets: [Sheet] = []
+        for entry in list {
+            guard let pid = entry[kCGWindowOwnerPID as String] as? pid_t, pids.contains(pid),
+                  let layer = entry[kCGWindowLayer as String] as? Int,
+                  let number = entry[kCGWindowNumber as String] as? CGWindowID else { continue }
+            let bounds = entry[kCGWindowBounds as String] as? [String: Any] ?? [:]
+            let width = bounds["Width"] as? CGFloat ?? 0
+            let height = bounds["Height"] as? CGFloat ?? 0
+            sheets.append(Sheet(pid: pid, layer: layer, side: min(width, height), spaces: spaces(of: number)))
+        }
+        return sheets
+    }
+
+    /// The applications that have a window somewhere other than the desktop in front.
+    static func onOtherDesktops(among pids: Set<pid_t>) -> Set<pid_t> {
+        guard !pids.isEmpty, let active = active() else { return [] }
+        return onOtherDesktops(sheets(among: pids), among: pids, active: active)
+    }
+
+    /// What the filter decides for each window, for `--dump`: the fields a bug report needs.
+    static func report(_ windows: [TaskWindow]) -> String {
+        let active = active()
+        let drawnNow = drawn()
+        var lines = ["\nspaces: active=\(active.map(String.init) ?? "?")"]
+        for window in windows {
+            guard let id = windowID(of: window.element) else {
+                lines.append("[\(window.pid)] \(window.appName) — \(window.title) no window-server id, kept")
+                continue
+            }
+            let spaces = spaces(of: id)
+            let drawn = drawnNow.contains(id)
+            let kept = active.map { isOnActiveSpace(drawn: drawn, spaces: spaces, active: $0) } ?? true
+            lines.append("[\(window.pid)] \(window.appName) — \(window.title) id=\(id) "
+                + "spaces=\(spaces) drawn=\(drawn) onBar=\(kept)")
+        }
+        return lines.joined(separator: "\n") + "\n"
+    }
+}
+
+@_silgen_name("CGSMainConnectionID")
+private func CGSMainConnectionID() -> UInt32
+
+@_silgen_name("CGSGetActiveSpace")
+private func CGSGetActiveSpace(_ connection: UInt32) -> UInt64
+
+@_silgen_name("CGSCopySpacesForWindows")
+private func CGSCopySpacesForWindows(_ connection: UInt32, _ mask: UInt32,
+                                     _ windows: CFArray) -> CFArray?
+
+/// Maps an Accessibility window to the window server's id for the same window.
+@_silgen_name("_AXUIElementGetWindow")
+private func _AXUIElementGetWindow(_ element: AXUIElement,
+                                   _ id: UnsafeMutablePointer<CGWindowID>) -> AXError

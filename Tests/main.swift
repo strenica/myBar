@@ -343,6 +343,42 @@ check("Finder is left out unless it is asked for",
 check("the order the applications arrive in is kept",
       Tray.visible([quickTime, finderApp], covered: [], pinned: [], own: 5, includeFinder: true) == [2, 1])
 
+print("the desktops")
+check("a window on the desktop in front keeps its button",
+      Spaces.isOnActiveSpace(drawn: true, spaces: [1], active: 1))
+check("a window on another desktop gives its button up",
+      !Spaces.isOnActiveSpace(drawn: false, spaces: [280], active: 1))
+check("a window the window server puts here but is not drawing — minimized — keeps its button",
+      Spaces.isOnActiveSpace(drawn: false, spaces: [1], active: 1))
+check("a window pinned to this desktop and the next one keeps its button",
+      Spaces.isOnActiveSpace(drawn: false, spaces: [1, 280], active: 1))
+check("a window nothing can place keeps its button rather than becoming unreachable",
+      Spaces.isOnActiveSpace(drawn: false, spaces: [], active: 1))
+check("a drawn window on another display's desktop keeps its button",
+      Spaces.isOnActiveSpace(drawn: true, spaces: [48], active: 1))
+
+print("applications on other desktops")
+func sheet(_ pid: pid_t, layer: Int = 0, side: CGFloat = 400, spaces: [UInt64]) -> Spaces.Sheet {
+    Spaces.Sheet(pid: pid, layer: layer, side: side, spaces: spaces)
+}
+check("an application whose only window is on another desktop is named",
+      Spaces.onOtherDesktops([sheet(2, spaces: [280])], among: [2], active: 1) == [2])
+check("one whose window is on this desktop is not",
+      Spaces.onOtherDesktops([sheet(2, spaces: [1])], among: [2], active: 1) == [])
+check("a window that sits on every desktop keeps the application out of the answer",
+      Spaces.onOtherDesktops([sheet(2, spaces: [1, 280])], among: [2], active: 1) == [])
+check("a popover or a helper window does not count as a window",
+      Spaces.onOtherDesktops([sheet(2, side: 20, spaces: [280])], among: [2], active: 1) == [])
+check("a window on a layer of its own does not count",
+      Spaces.onOtherDesktops([sheet(2, layer: 25, spaces: [280])], among: [2], active: 1) == [])
+check("a window the window server cannot place does not count",
+      Spaces.onOtherDesktops([sheet(2, spaces: [])], among: [2], active: 1) == [])
+check("one window on another desktop names the application, whatever else it holds",
+      Spaces.onOtherDesktops([sheet(2, spaces: [280]), sheet(2, spaces: [1])],
+                             among: [2], active: 1) == [2])
+check("an application that is not a candidate is ignored",
+      Spaces.onOtherDesktops([sheet(9, spaces: [280])], among: [2], active: 1) == [])
+
 print("thumbnails")
 let thumbFrame = CGRect(x: 100, y: 200, width: 400, height: 300)
 func shot(_ id: UInt32, pid: pid_t = 7, frame: CGRect = thumbFrame,
