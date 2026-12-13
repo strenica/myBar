@@ -318,7 +318,7 @@ struct SettingsView: View {
                     }
                 }
                 .disabled(!settings.windowMove)
-                caption("Option alone is already taken inside window content: a rectangular selection in Terminal, a duplicate in Figma, Illustrator and Photoshop. Shift keeps the chord out of their way. Title bar only is the same band the double-click rule recognises.")
+                caption("Option alone is already taken inside window content: a rectangular selection in Terminal, a duplicate in Figma, Illustrator and Photoshop. Shift keeps the chord out of their way. Command + Shift is the easiest to hold and the most spoken for — a Command-drag moves a file instead of copying it in Finder. Title bar only is the same band the double-click rule recognises.")
                 caption("It needs the Accessibility grant the bar already uses, and nothing else. A window in a full-screen Space, or one whose application refuses to be moved, stays where it is.")
             }
         }

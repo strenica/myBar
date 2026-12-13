@@ -200,6 +200,15 @@ check("the device bits the flags carry do not break the chord",
       MoveChord.optionShift.tests([.maskAlternate, .maskShift, .maskNonCoalesced]))
 check("the Option chord takes Option, with or without Shift",
       MoveChord.option.tests([.maskAlternate]) && MoveChord.option.tests(chordFlags))
+check("the Command chord takes Command and Shift",
+      MoveChord.commandShift.tests([.maskCommand, .maskShift]))
+check("either half of the Command chord alone is not the chord",
+      !MoveChord.commandShift.tests([.maskCommand]) && !MoveChord.commandShift.tests([.maskShift]))
+check("the chords do not answer for each other",
+      !MoveChord.optionShift.tests([.maskCommand, .maskShift])
+      && !MoveChord.commandShift.tests(chordFlags))
+check("every chord survives the trip through the defaults",
+      MoveChord.allCases.allSatisfy { MoveChord(rawValue: $0.rawValue) == $0 })
 
 let middle = ZoomHit(role: "AXGroup", ancestors: [], point: CGPoint(x: 500, y: 400), window: windowBox)
 func takes(_ hit: ZoomHit, _ chord: MoveChord = .optionShift, _ reach: MoveReach = .content,

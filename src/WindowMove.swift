@@ -9,6 +9,11 @@ enum MoveChord: String, CaseIterable, Identifiable {
     /// mover that eats those is a window mover people turn off.
     case optionShift
     case option
+    /// The chord macOS is most busy with: Command-drag moves a file instead of copying it in Finder,
+    /// duplicates in Illustrator, and Command-Shift extends a selection in most text views. Offered
+    /// because it is the most comfortable to hold, not because it is the safest — see the caption on
+    /// the Modules page.
+    case commandShift
 
     var id: String { rawValue }
 
@@ -16,6 +21,7 @@ enum MoveChord: String, CaseIterable, Identifiable {
         switch self {
         case .optionShift: return "Option + Shift"
         case .option: return "Option"
+        case .commandShift: return "Command + Shift"
         }
     }
 
@@ -23,6 +29,7 @@ enum MoveChord: String, CaseIterable, Identifiable {
         switch self {
         case .optionShift: return [.maskAlternate, .maskShift]
         case .option: return [.maskAlternate]
+        case .commandShift: return [.maskCommand, .maskShift]
         }
     }
 
