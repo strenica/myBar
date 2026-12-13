@@ -10,13 +10,17 @@ struct BarView: View {
     /// The drag in progress, if any: the buttons report their places to it and dim while it carries
     /// one of them.
     @ObservedObject var drag: DragControl
+    /// The display this bar is on, so its row can be about that screen alone.
+    let displayID: CGDirectDisplayID?
     @ObservedObject private var settings = Settings.shared
     @ObservedObject private var access = SystemAccess.shared
+
+    private var row: [BarItem] { model.items(on: displayID) }
 
     var body: some View {
         HStack(spacing: CGFloat(settings.buttonSpacing)) {
             if model.trusted {
-                ForEach(model.items) { item in
+                ForEach(row) { item in
                     if item.windows.isEmpty {
                         // A pinned application that is not running: the icon alone, in its place.
                         LaunchButton(item: item, model: model, drag: drag)
@@ -39,7 +43,7 @@ struct BarView: View {
                         }
                     }
                 }
-                if model.items.isEmpty {
+                if row.isEmpty {
                     Text("no windows")
                         .font(.system(size: 11))
                         .foregroundStyle(.tertiary)
@@ -80,7 +84,7 @@ struct BarView: View {
         // drag works from the frames the layout reports, and frames caught mid-slide make it land a
         // slot off.
         .animation(drag.key != nil || reducedMotion ? nil : .easeOut(duration: 0.14),
-                   value: model.items.map(\.id))
+                   value: row.map(\.id))
         .onChange(of: drag.key) { key in
             if key != nil { Thumbnails.shared.cancel() }
         }

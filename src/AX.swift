@@ -152,6 +152,9 @@ struct TaskWindow: Identifiable {
     let icon: NSImage?
     let isMinimized: Bool
     let isFrontmost: Bool
+    /// The window's frame in Accessibility coordinates, which put the origin at the top of the main
+    /// display. `CGRect.null` when the window would not say, which keeps it out of no bar at all.
+    let frame: CGRect
     let element: AXUIElement
 }
 
@@ -252,12 +255,15 @@ extension TaskWindow {
         return fresh
     }
 
-    /// Read together, in one IPC round trip per window.
+    /// Read together, in one IPC round trip per window. The frame comes along because a bar per
+    /// display has to know which screen a window is on, and that is the only place it is cheap.
     private static let windowAttributes = [
         kAXRoleAttribute,
         kAXSubroleAttribute,
         kAXTitleAttribute,
-        kAXMinimizedAttribute
+        kAXMinimizedAttribute,
+        kAXPositionAttribute,
+        kAXSizeAttribute
     ]
 
     static func list() -> [TaskWindow] {
@@ -312,11 +318,28 @@ extension TaskWindow {
                     icon: icon(for: app, facts: &facts),
                     isMinimized: minimized,
                     isFrontmost: isFrontmost,
+                    frame: Self.frame(values[4], values[5]),
                     element: window
                 ))
             }
         }
         return result
+    }
+
+    /// The frame out of the two `AXValue`s the poll read with everything else.
+    ///
+    /// Checked by type id rather than cast: a missing attribute arrives as `NSNull`, and a blind
+    /// `unsafeBitCast` on that would be reading a rectangle out of the wrong object.
+    private static func frame(_ position: Any, _ size: Any) -> CGRect {
+        let positionRef = position as CFTypeRef
+        let sizeRef = size as CFTypeRef
+        guard CFGetTypeID(positionRef) == AXValueGetTypeID(),
+              CFGetTypeID(sizeRef) == AXValueGetTypeID() else { return .null }
+        var origin = CGPoint.zero
+        var extent = CGSize.zero
+        guard AXValueGetValue(unsafeBitCast(positionRef, to: AXValue.self), .cgPoint, &origin),
+              AXValueGetValue(unsafeBitCast(sizeRef, to: AXValue.self), .cgSize, &extent) else { return .null }
+        return CGRect(origin: origin, size: extent)
     }
 
     /// What a click on this window's button means.

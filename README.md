@@ -42,12 +42,13 @@ highlighted and minimized ones dimmed.
   sits in the tray as if it had nothing open. **Only this desktop** (off by default) closes that gap:
   with it on, an application whose windows are all elsewhere is left off the bar entirely until you
   switch to it, buttons and tray alike.
-- **A bar on every display** (off by default): one strip per screen, each with the same buttons —
-  the row is one button per window and every window keeps its place whichever screen you look at. A
-  click still brings its window forward on the display the window is on, the double-click rule stops
-  each window at the bar on its own screen, and "when covered" is decided display by display, so a
-  film filling one screen leaves the other bar alone. The preview card opens above the bar the pointer
-  is actually on.
+- **A bar on every display** (off by default): one strip per screen. Each bar shows the windows of its
+  own display — the bar on a second screen has no button for a window on the first one — and a switch
+  puts every window on every bar instead. A click still brings its window forward on the display the
+  window is on, the double-click rule stops each window at the bar on its own screen, and "when
+  covered" is decided display by display, so a film filling one screen leaves the other bar alone. The
+  preview card opens above the bar the pointer is actually on. A window that cannot be placed keeps
+  its button on every bar.
 - **Quit an app when its last window closes** (off by default): closing the last window of an
   application ends the application, so it does not sit in the tray. Two sources have to agree before
   anything is ended — Accessibility reports no window and the window server draws none — and only for
@@ -231,7 +232,8 @@ screen of settings, so the table below says which page each one is on.
 | Bar | Show running apps with no windows | on | The tray left of the cup: one icon per running application that has nothing on the bar. Off, the bar is windows and pins only. |
 | Bar | Include Finder | off | Finder always runs with no windows, so it is left out of the tray unless this is on. |
 | Bar | Collapse the tray into a ▴ menu | off | One arrow instead of an icon per application. Clicking it lists the applications with no window; Pin and Quit sit one level down. |
-| Bar | Show a bar on every display | off | One bar per screen, the same buttons on each. The double-click rule, "when covered" and the hover card are worked out per display. |
+| Bar | Show a bar on every display | off | One bar per screen. The double-click rule, "when covered" and the hover card are worked out per display. |
+| Bar | Only the windows on that display | on | Each bar shows the windows of its own screen, by the middle of the window. Off, every bar shows every window. A window whose screen cannot be worked out keeps its button everywhere. |
 | Bar | Only this desktop | off | macOS reports the windows of the desktop in front only, so an application working on another desktop has no button and appears in the tray instead. Off, that tray icon is the way to reach it in one click. On, the bar describes this desktop and nothing else and the application is left out until you switch to it. A minimized window here always keeps its button. |
 | Bar | Quit an app when its last window closes | off | Ends the application instead of leaving it windowless in the tray. Only applications the bar watched lose a window are touched, and both Accessibility and the window server have to report nothing open. |
 | Bar | Show the cup | on | Off, the bar ends at the gear and the Mac can sleep on its own. |

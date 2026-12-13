@@ -300,6 +300,24 @@ final class BarModel: ObservableObject {
             }
     }
 
+    /// The buttons one display's bar shows.
+    ///
+    /// With `perDisplayRows` on, a bar is about its own screen: a window whose middle is on another
+    /// display has no button here. A window that cannot be placed — one that would not report its
+    /// frame — keeps its button on every bar, because a window whose button disappears is a window the
+    /// user cannot reach from the bar at all.
+    func items(on display: CGDirectDisplayID?) -> [BarItem] {
+        guard Settings.shared.perDisplayRows, let display else { return items }
+        let windows = items.flatMap(\.windows)
+        let screens = NSScreen.screens
+        let mine = windows.filter { window in
+            guard let owner = Bars.display(of: window.frame, screens: screens) else { return true }
+            return owner == display
+        }
+        guard mine.count != windows.count else { return items }
+        return entries(for: mine, order: currentOrder)
+    }
+
     /// Run a click on the button showing `windowID`.
     ///
     /// The button's click arrives as a closure built when the view last laid out, and a place's

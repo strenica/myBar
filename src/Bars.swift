@@ -1,0 +1,52 @@
+import AppKit
+import CoreGraphics
+
+/// Which screen a window is on, and what a bar per display shows.
+///
+/// A window does not carry a display: Accessibility hands back a frame in global coordinates and
+/// nothing else that says where it is. So the screen holding the *middle* of that frame is the screen
+/// the window is on — one answer per window, which is what a row wants. A window straddling two
+/// displays stays with the one holding most of it rather than appearing on both.
+enum Bars {
+    /// The index of the screen a window belongs to.
+    ///
+    /// A null or empty frame — a window that would not report its size — has no answer, and neither
+    /// has one arranged in a gap between displays. Both are `nil`, and the caller keeps such a window
+    /// on every bar rather than losing it.
+    static func screen(of frame: CGRect, among screens: [CGRect]) -> Int? {
+        guard !frame.isNull, !frame.isEmpty else { return nil }
+        let middle = CGPoint(x: frame.midX, y: frame.midY)
+        if let exact = screens.firstIndex(where: { $0.contains(middle) }) { return exact }
+        // The middle fell in a gap, or the window is wider than the screen it is on: the largest
+        // overlap is the answer then.
+        var best: (index: Int, area: CGFloat)?
+        for (index, screen) in screens.enumerated() {
+            let overlap = screen.intersection(frame)
+            guard !overlap.isNull else { continue }
+            let area = overlap.width * overlap.height
+            if area > (best?.area ?? 0) { best = (index, area) }
+        }
+        return best?.index
+    }
+
+    /// Accessibility measures from the top of the main display, Cocoa from the bottom.
+    static func cocoa(_ frame: CGRect, mainMaxY: CGFloat) -> CGRect {
+        guard !frame.isNull else { return frame }
+        return CGRect(x: frame.minX, y: mainMaxY - frame.maxY, width: frame.width, height: frame.height)
+    }
+
+    /// The display a window is on, as the window server numbers displays.
+    static func display(of frame: CGRect, screens: [NSScreen]) -> CGDirectDisplayID? {
+        guard let index = screen(ofInCocoa: frame, screens: screens) else { return nil }
+        let key = NSDeviceDescriptionKey("NSScreenNumber")
+        return (screens[index].deviceDescription[key] as? NSNumber)?.uint32Value
+    }
+
+    private static func screen(ofInCocoa frame: CGRect, screens: [NSScreen]) -> Int? {
+        // The main display is the one with its origin at zero; its top edge is the origin of
+        // Accessibility's frame of reference for every screen.
+        let top = screens.first(where: { $0.frame.origin == .zero })?.frame.maxY
+            ?? screens.first?.frame.maxY ?? 0
+        return screen(of: cocoa(frame, mainMaxY: top), among: screens.map(\.frame))
+    }
+}

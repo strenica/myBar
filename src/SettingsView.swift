@@ -113,7 +113,9 @@ struct SettingsView: View {
 
             Section("Desktops") {
                 Toggle("Show a bar on every display", isOn: $settings.allDisplays)
-                caption("Off, the bar lives on the display it was launched on. On, every display gets one — the same buttons on each, because the row is one button per window and every window keeps its place no matter which screen you are looking at. A click still brings its window forward on the display the window is on.")
+                caption("Off, the bar lives on the display it was launched on. On, every display gets one, in the same place, and what each bar shows is decided by the switch below. A click still brings its window forward on the display the window is on.")
+                Toggle("Only the windows on that display", isOn: $settings.perDisplayRows)
+                caption("Each bar then shows the windows whose screen it is, so the bar on a second display has no button for a window on the first one. Off, every bar shows every window. A window that cannot be placed keeps its button on every bar, and a window straddling two displays stays with the one holding most of it.")
                 Toggle("Only this desktop", isOn: $settings.currentSpaceOnly)
                 caption("macOS reports only the windows of the desktop you are on, so an application working on another desktop has nothing on the bar. Off, it appears at the right end with the applications that have no window open, and one click takes you to it. On, the bar describes this desktop and nothing else, and such an application is left out until you switch to it. A window that is minimized here always keeps its button.")
             }

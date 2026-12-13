@@ -16,6 +16,7 @@ func window(_ id: UInt, _ pid: pid_t, _ bundle: String? = nil) -> TaskWindow {
         icon: nil,
         isMinimized: false,
         isFrontmost: false,
+        frame: CGRect(x: 0, y: 0, width: 800, height: 600),
         element: AXUIElementCreateSystemWide()
     )
 }
@@ -378,6 +379,32 @@ check("one window on another desktop names the application, whatever else it hol
                              among: [2], active: 1) == [2])
 check("an application that is not a candidate is ignored",
       Spaces.onOtherDesktops([sheet(9, spaces: [280])], among: [2], active: 1) == [])
+
+print("which screen a window is on")
+let builtIn = CGRect(x: 0, y: 0, width: 1470, height: 956)
+let sidecar = CGRect(x: 1470, y: 0, width: 1135, height: 789)
+let bothScreens = [builtIn, sidecar]
+check("a window wholly on the first screen is on the first screen",
+      Bars.screen(of: CGRect(x: 100, y: 100, width: 600, height: 400), among: bothScreens) == 0)
+check("a window wholly on the second screen is on the second screen",
+      Bars.screen(of: CGRect(x: 1600, y: 100, width: 600, height: 400), among: bothScreens) == 1)
+check("a window across both stays with the screen holding its middle",
+      Bars.screen(of: CGRect(x: 1000, y: 100, width: 600, height: 400), among: bothScreens) == 0
+      && Bars.screen(of: CGRect(x: 1400, y: 100, width: 600, height: 400), among: bothScreens) == 1)
+check("a window wider than a screen but centred on it still belongs to it",
+      Bars.screen(of: CGRect(x: 1500, y: 100, width: 2000, height: 400), among: bothScreens) == 1)
+check("a window that is not on any screen is on none",
+      Bars.screen(of: CGRect(x: 4000, y: 100, width: 300, height: 200), among: bothScreens) == nil)
+check("a window that would not report a frame is on none",
+      Bars.screen(of: .null, among: bothScreens) == nil
+      && Bars.screen(of: .zero, among: bothScreens) == nil)
+check("a window in the gap between two displays is on none of them",
+      Bars.screen(of: CGRect(x: 1050, y: 100, width: 100, height: 100),
+                  among: [CGRect(x: 0, y: 0, width: 1000, height: 800),
+                          CGRect(x: 1200, y: 0, width: 1000, height: 800)]) == nil)
+check("Accessibility's frame is flipped against the main display's top",
+      Bars.cocoa(CGRect(x: 10, y: 20, width: 100, height: 50), mainMaxY: 956)
+        == CGRect(x: 10, y: 886, width: 100, height: 50))
 
 print("thumbnails")
 let thumbFrame = CGRect(x: 100, y: 200, width: 400, height: 300)

@@ -216,7 +216,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let container = BarContainerView()
             let strip = Strip(screen: screen, panel: panel)
 
-            let hosting = NSHostingView(rootView: BarView(model: model, drag: strip.drag))
+            let displayID = (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")]
+                as? NSNumber)?.uint32Value
+            let hosting = NSHostingView(rootView: BarView(model: model, drag: strip.drag,
+                                                          displayID: displayID))
             hosting.frame = container.bounds
             hosting.autoresizingMask = [.width, .height]
             container.addSubview(hosting)

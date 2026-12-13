@@ -45,6 +45,7 @@ final class Settings: ObservableObject {
         static let followSystemAccessibility = "followSystemAccessibility"
         static let currentSpaceOnly = "currentSpaceOnly"
         static let allDisplays = "allDisplays"
+        static let perDisplayRows = "perDisplayRows"
     }
 
     /// Every default in one place: what is registered with the defaults domain, and what "restore the
@@ -100,6 +101,9 @@ final class Settings: ObservableObject {
             // Off: one bar, on the display it was launched on. On, every display gets the same bar —
             // every window's button, wherever the window is, which is what a taskbar does.
             Key.allDisplays: false,
+            // On: a bar per display is about its own screen. A no-op with one display, where every
+            // window is on it anyway.
+            Key.perDisplayRows: true,
             Key.iconSize: 16.0,
             // Draw over a window that slides onto the bar, rather than disappearing under it.
             // A fullscreen Space and a video fullscreen still take the bar away.
@@ -172,6 +176,7 @@ final class Settings: ObservableObject {
         followSystemAccessibility = defaults.object(forKey: Key.followSystemAccessibility) as? Bool ?? true
         currentSpaceOnly = defaults.object(forKey: Key.currentSpaceOnly) as? Bool ?? false
         allDisplays = defaults.object(forKey: Key.allDisplays) as? Bool ?? false
+        perDisplayRows = defaults.object(forKey: Key.perDisplayRows) as? Bool ?? true
     }
 
     /// Re-read every setting after an imported file.
@@ -217,6 +222,7 @@ final class Settings: ObservableObject {
         followSystemAccessibility = defaults.object(forKey: Key.followSystemAccessibility) as? Bool ?? true
         currentSpaceOnly = defaults.object(forKey: Key.currentSpaceOnly) as? Bool ?? false
         allDisplays = defaults.object(forKey: Key.allDisplays) as? Bool ?? false
+        perDisplayRows = defaults.object(forKey: Key.perDisplayRows) as? Bool ?? true
     }
 
     @Published var autoHide: Bool {
@@ -387,6 +393,11 @@ final class Settings: ObservableObject {
         didSet { defaults.set(allDisplays, forKey: Key.allDisplays) }
     }
 
+    /// Whether each bar shows the windows of its own display, or every window on every bar.
+    @Published var perDisplayRows: Bool {
+        didSet { defaults.set(perDisplayRows, forKey: Key.perDisplayRows) }
+    }
+
     /// Put every setting back the way it shipped.
     ///
     /// Pinned applications and the arrangement of the bar are the user's own content rather than
@@ -419,6 +430,7 @@ final class Settings: ObservableObject {
         followSystemAccessibility = bool(Key.followSystemAccessibility, true)
         currentSpaceOnly = bool(Key.currentSpaceOnly, false)
         allDisplays = bool(Key.allDisplays, false)
+        perDisplayRows = bool(Key.perDisplayRows, true)
         barHeight = number(Key.barHeight, 40)
         maxButtonWidth = number(Key.maxButtonWidth, 190)
         iconSize = number(Key.iconSize, 16)
