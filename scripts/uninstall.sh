@@ -43,7 +43,7 @@ for arg in "$@"; do
         --stock-dock) STOCK_DOCK=1 ;;
         --all) REMOVE_ALL=1 ;;
         -h|--help)
-            sed -n '2,30p' "$0" | sed 's/^# \{0,1\}//'
+            sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//'
             exit 0
             ;;
         *)

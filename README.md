@@ -345,7 +345,7 @@ then needs its permission re-granted after each build.
 ./scripts/test.sh
 ```
 
-258 cases over the rules that are decidable without a window server: the ordering rules (a focused
+263 cases over the rules that are decidable without a window server: the ordering rules (a focused
 window must not move, a new window is appended, a closed one leaves the others in place), the occlusion
 rule (what is drawn over the strip, and what counts as a fullscreen display), the cover mode (which of
 the two takes the bar away, and that a full-screen Space takes it away unless the user asked to stay), the double-click rule (what counts as a title bar, what is left to the
