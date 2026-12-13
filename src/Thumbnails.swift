@@ -74,11 +74,10 @@ final class Thumbnails {
     /// One frame of one window, through ScreenCaptureKit — the only supported way to ask for it since
     /// `CGWindowListCreateImage` was obsoleted in macOS 15.
     private static func capture(_ window: TaskWindow) async -> CGImage? {
-        // The poll read this frame at most one tick ago, in the same Accessibility space
-        // `ThumbnailPick` compares against; asking the hovered application again was two round trips
-        // per hover, inside the capture, for a number the bar already has.
-        let frame = window.frame
-        guard !frame.isNull, !frame.isEmpty else { return nil }
+        // Read now, not from the poll: the pick below pairs this frame with the window server's, and a
+        // frame up to a poll plus the hover delay old is how the card showed the wrong window's picture
+        // when two windows of an application had swapped places. One batched call, not two.
+        guard let frame = AX.frame(of: window.element) else { return nil }
         do {
             guard !Task.isCancelled else { return nil }
             // `onScreenWindowsOnly: false` on purpose: a minimized window is not on screen, and with

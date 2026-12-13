@@ -93,6 +93,10 @@ enum AX {
         // groups dozens of levels high — so the walk is bounded by cycles rather than by a count.
         // The old 12-level limit made the same double-click work or do nothing depending on which
         // element the page happened to expose under the pointer.
+        // Two round trips a level, deliberately: a batch of (role, parent) answers for the element in
+        // hand, so the role it returns is the one already known — the walk advanced a level and kept
+        // the old role, and the window was then found one element late: `frame(of:)` asked the
+        // application for a frame and the double-click stopped being taken at all.
         for _ in 0..<128 {
             if role == kAXWindowRole as String {
                 guard let frame = frame(of: element) else { return nil }
@@ -100,15 +104,6 @@ enum AX {
             }
             ancestors.append(role)
             guard seen.insert(CFHash(element)).inserted else { break }
-            // Role and parent in one round trip. Web content nests deeply, which is why the walk is
-            // long — and it was paying two round trips a level. Where the batch is refused, the same
-            // two reads are made one at a time, exactly as before.
-            if let values = attributes(element, [kAXRoleAttribute, kAXParentAttribute]),
-               values.count == 2, CFGetTypeID(values[1] as CFTypeRef) == AXUIElementGetTypeID() {
-                role = values[0] as? String ?? ""
-                element = unsafeBitCast(values[1] as CFTypeRef, to: AXUIElement.self)
-                continue
-            }
             guard let raw = attr(element, kAXParentAttribute) else { break }
             element = unsafeBitCast(raw, to: AXUIElement.self)
             role = string(element, kAXRoleAttribute) ?? ""
@@ -311,7 +306,6 @@ extension TaskWindow {
         var frontWindowID: UInt?
         if let frontmost {
             let appElement = AXUIElementCreateApplication(frontmost.processIdentifier)
-            AXUIElementSetMessagingTimeout(appElement, 0.25)
             if let focused = AX.attr(appElement, kAXFocusedWindowAttribute) {
                 frontWindowID = CFHash(focused)
             }
@@ -325,11 +319,10 @@ extension TaskWindow {
             // untitled and cannot become key, so the title rule below leaves it out.
             guard facts.isRegular || facts.pid == getpid() else { continue }
             let appElement = AXUIElementCreateApplication(facts.pid)
-            // Each of these calls is a message to that application, and the default timeout is
-            // seconds: one behaving badly froze the bar's paint, its clicks and the occlusion timer,
-            // once per poll. A quarter of a second bounds it, and a window list that slow loses its
-            // buttons for exactly one poll.
-            AXUIElementSetMessagingTimeout(appElement, 0.25)
+            // No messaging timeout here on purpose: at 250 ms a merely busy application answered "no
+            // windows" for one poll, and a timed-out front window read made every button of that app
+            // look unfocused — a click on the front window then brought it forward instead of sending
+            // it away. The freeze it would bound is the rarer failure.
             guard let windows = AX.attr(appElement, kAXWindowsAttribute) as? [AXUIElement] else { continue }
 
             for window in windows {

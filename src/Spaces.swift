@@ -18,23 +18,10 @@ enum Spaces {
     /// The windows being drawn right now. A window on another Space, a minimized one and the windows
     /// of a hidden application are all absent — which is why this is only ever half the answer.
     ///
-    /// The occlusion tick asks the window server this same question 3.3 times a second and hands the
-    /// answer over, so the poll reads that instead of paying for a second copy of the list. Only a
-    /// fresh one is used: past that the poll asks for itself.
+    /// Read here rather than taken from the occlusion tick: that would be up to a tick and a poll old,
+    /// and a window minimized or dragged to another desktop posts no notification, so the row would
+    /// briefly list a window that is not on this desktop.
     static func drawn() -> Set<CGWindowID> {
-        if let cache = drawnCache, Date().timeIntervalSince(cache.at) < 0.6 { return cache.ids }
-        return fetchedDrawn()
-    }
-
-    private static var drawnCache: (ids: Set<CGWindowID>, at: Date)?
-
-    /// Hand the poll the list the occlusion tick just fetched.
-    static func cache(drawn ids: Set<CGWindowID>) {
-        guard !ids.isEmpty else { return }
-        drawnCache = (ids, Date())
-    }
-
-    private static func fetchedDrawn() -> Set<CGWindowID> {
         let list = Occlusion.windowServerList() ?? []
         var ids: Set<CGWindowID> = []
         ids.reserveCapacity(list.count)
@@ -96,6 +83,13 @@ enum Spaces {
     static func onActiveSpace(_ windows: [TaskWindow]) -> [TaskWindow] {
         guard !windows.isEmpty, let active = active() else { return windows }
         let drawnNow = drawn()
+        // A window id is stable while its window lives, but its hash can be reused by a new window of
+        // the same application. Keep only the windows this poll saw.
+        var live: Set<UInt> = []
+        live.reserveCapacity(windows.count)
+        for window in windows { live.insert(UInt(CFHash(window.element))) }
+        windowIDs = windowIDs.filter { live.contains($0.key.hash) }
+
         return windows.filter { window in
             guard let id = windowID(of: window.element) else { return true }
             // Drawn means it is on the Space in front, which is the first thing `isOnActiveSpace`

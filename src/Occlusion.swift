@@ -74,27 +74,20 @@ enum Occlusion {
     struct Look {
         let windows: [CGRect]
         let fullscreen: [Bool]
-        let drawn: Set<CGWindowID>
 
         /// What a mode that can never step aside gets without asking the window server.
         static func blind(displays: Int) -> Look {
-            Look(windows: [], fullscreen: Array(repeating: false, count: displays), drawn: [])
+            Look(windows: [], fullscreen: Array(repeating: false, count: displays))
         }
     }
 
     static func look(displays: [CGRect]) -> Look {
         guard let raw = windowServerList() else { return .blind(displays: displays.count) }
-        var drawn: Set<CGWindowID> = []
-        drawn.reserveCapacity(raw.count)
-        for info in raw {
-            if let number = info[kCGWindowNumber as String] as? CGWindowID { drawn.insert(number) }
-        }
         let all = appWindowRects(raw)
         return Look(windows: all.filter { $0.alpha > 0.01 }.map(\.rect),
                     fullscreen: displays.map { display in
                         all.contains { reachesTopOfDisplay($0.rect, display: display) }
-                    },
-                    drawn: drawn)
+                    })
     }
 
     /// The window server's own list, in one call.

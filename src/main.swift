@@ -264,7 +264,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func show(_ strip: Strip) {
         strip.pendingHide?.cancel()
-        let wasPaused = model.isPaused
         strip.isShown = true
         // A window owns the strip; `updateOcclusion` brings the bar back once it is clear.
         guard !strip.isSteppedAside else { return updatePaused() }
@@ -273,10 +272,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         strip.panel.alphaValue = 1
         strip.panel.orderFrontRegardless()
         updatePaused()
-        // Only a bar that was away needs the list read now — it stopped polling while it was hidden.
-        // A bar that stayed up is kept current by the 0.7 s poll, and this ran on every pointer entry:
-        // a full Accessibility pass, ~4.5 ms of the user's click.
-        if wasPaused { model.refresh() }
+        // Kept as it was: a pointer arriving on the bar reads the list now, so a window closed in the
+        // last fraction of a poll is already gone from the row when the pointer gets there.
+        model.refresh()
     }
 
     private func showAll() {
@@ -307,7 +305,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
-        // Nothing to put back: myBar does not touch the Dock any more.
+        // Nothing to put back: myBar does not touch the Dock any more. The remembered frames are
+        // written on their own queue, so give them the chance to land.
+        ZoomTap.flushSaved()
     }
 
     // MARK: occlusion
@@ -355,9 +355,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let look = settings.cover == .stayOnTop && settings.stayOverFullScreen
             ? Occlusion.Look.blind(displays: displays.count)
             : Occlusion.look(displays: displays)
-        // The poll's Space filter asks the same server which windows are drawn; this is that answer,
-        // already paid for.
-        Spaces.cache(drawn: look.drawn)
         for (strip, fullscreen) in zip(strips, look.fullscreen) {
             updateOcclusion(strip, windows: look.windows, fullscreen: fullscreen)
         }

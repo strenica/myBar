@@ -199,6 +199,12 @@ final class ZoomTap: NSObject {
     /// tap is where every click in every application waits. A serial queue keeps the writes in order.
     private static let storeQueue = DispatchQueue(label: "dev.mybar.savedFrames")
 
+    /// Wait for a queued write to land — the frame a second double-click would restore was being lost
+    /// when the bar quit straight after a maximize.
+    static func flushSaved() {
+        storeQueue.sync {}
+    }
+
     private func storeSaved() {
         let snapshot = saved
         ZoomTap.storeQueue.async {
