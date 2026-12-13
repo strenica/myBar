@@ -63,6 +63,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// The one session tap, with both mouse rules behind it: the title-bar double-click and the window
     /// mover. See `MouseTap` for why there is only one.
     private let mouse = MouseTap()
+    /// The Command-Tab switcher, a module of its own: it reads no mouse event and owns no tap. The keys
+    /// it needs arrive through `mouse.keyHandler`, which is transport and nothing more.
+    private let switcher = Switcher()
     private var strips: [Strip] = []
     /// The display the bar lives on, by display id, resolved once at launch.
     ///
@@ -90,7 +93,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         showAll()
         startOcclusionWatch()
         updateZoomTarget()
-        updateMove()
+        // The tap delivers keys; what they mean is this module's decision.
+        mouse.keyHandler = { [weak self] type, event in
+            self?.switcher.handle(type: type, event: event) ?? Unmanaged.passUnretained(event)
+        }
+        updateRules()
         // The subscription below skips its first value, so the launch-time hide has to be
         // requested here or an auto-hiding bar would stay visible until the pointer left it.
         if settings.autoHide { for strip in strips { scheduleHide(strip, after: 2.5) } }
@@ -131,7 +138,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .sink { [weak self] _ in
                 DispatchQueue.main.async {
                     self?.updateZoomTarget()
-                    self?.updateMove()
+                    self?.updateRules()
                 }
             }
             .store(in: &cancellables)
@@ -139,13 +146,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         settings.$windowMove
             .dropFirst()
             .removeDuplicates()
-            .sink { [weak self] _ in DispatchQueue.main.async { self?.updateMove() } }
+            .sink { [weak self] _ in DispatchQueue.main.async { self?.updateRules() } }
             .store(in: &cancellables)
 
         settings.$switcher
             .dropFirst()
             .removeDuplicates()
-            .sink { [weak self] _ in DispatchQueue.main.async { self?.updateMove() } }
+            .sink { [weak self] _ in DispatchQueue.main.async { self?.updateRules() } }
             .store(in: &cancellables)
 
         // The chord and the reach are read off the tap thread for every mouse event, so a change to
@@ -153,13 +160,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         settings.$windowMoveModifiers
             .dropFirst()
             .removeDuplicates()
-            .sink { [weak self] _ in DispatchQueue.main.async { self?.updateMove() } }
+            .sink { [weak self] _ in DispatchQueue.main.async { self?.updateRules() } }
             .store(in: &cancellables)
 
         settings.$windowMoveReach
             .dropFirst()
             .removeDuplicates()
-            .sink { [weak self] _ in DispatchQueue.main.async { self?.updateMove() } }
+            .sink { [weak self] _ in DispatchQueue.main.async { self?.updateRules() } }
             .store(in: &cancellables)
 
         // `doubleClickZoom` decides whether the chord double-clicks at all, so the mover hears about it
@@ -167,7 +174,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         settings.$doubleClickZoom
             .dropFirst()
             .removeDuplicates()
-            .sink { [weak self] _ in DispatchQueue.main.async { self?.updateMove() } }
+            .sink { [weak self] _ in DispatchQueue.main.async { self?.updateRules() } }
             .store(in: &cancellables)
 
         // One bar per display, or one in total: panels are made and thrown away, so nothing about
@@ -485,16 +492,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }, mainMaxY: top)
     }
 
-    /// Hand the two rules what they should read on the next mouse event, and start or stop the tap that
-    /// carries them: it exists while either rule wants it.
-    private func updateMove() {
+    /// Hand each rule what it should read on the next event, and start or stop the tap that carries
+    /// them: it exists while any rule wants it. One function because the tap is shared — each module's
+    /// switch is still its own, and nothing here reaches into another module's rule.
+    private func updateRules() {
         let mover = Feature.windowMove.isUnlocked && settings.windowMove
-        let switcher = Feature.switcher.isUnlocked && settings.switcher
+        let switching = Feature.switcher.isUnlocked && settings.switcher
         mouse.move.update(chord: settings.windowMoveChord, reach: settings.windowMoveReach,
                           zoomsDoubleClicks: settings.doubleClickZoom, enabled: mover)
         mouse.zoom.setEnabled(settings.doubleClickZoom)
-        mouse.switcher.setEnabled(switcher)
-        if settings.doubleClickZoom || mover || switcher {
+        switcher.setEnabled(switching)
+        if settings.doubleClickZoom || mover || switching {
             mouse.start()
         } else {
             mouse.stop()

@@ -429,7 +429,7 @@ aside. Either way the app keeps no code path that touches `com.apple.dock`.
 | `src/LastWindow.swift` | Which of them to quit when the last window closes |
 | `src/Occlusion.swift` | What covers the strip, the cover modes, what counts as fullscreen, and the pids the window server is drawing |
 | `src/Zoom.swift` | The double-click rule: what counts as a title bar, the frame a zoom should produce, the AX flip |
-| `src/MouseTap.swift` | The one session event tap: hands each event to the switcher, the mover, then the double-click rule |
+| `src/MouseTap.swift` | The one session event tap: keys to whoever registered, mouse events to the mover then the double-click rule |
 | `src/Switcher.swift` | Command-Tab: which windows are on this screen, which is selected, and the panel that shows them |
 | `src/ZoomTap.swift` | The double-click rule, and the frames it remembers to put back |
 | `src/WindowMove.swift` | Alt-drag: the chord rule, the reach rule, the frame a drag produces, and the chord-held double-click |

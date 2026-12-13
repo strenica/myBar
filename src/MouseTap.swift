@@ -11,8 +11,10 @@ import Foundation
 final class MouseTap: NSObject {
     let zoom: ZoomTap
     let move: WindowMoveTap
-    /// ⌘⇥ into a panel of this screen's windows. Keys only: it never sees a mouse event.
-    let switcher = Switcher()
+
+    /// Keys, handed on untouched. The tap is transport: it does not know what a key means, and the
+    /// module that does — today the switcher — is not this object's business. Set before `start()`.
+    var keyHandler: ((CGEventType, CGEvent) -> Unmanaged<CGEvent>?)?
 
     private var port: CFMachPort?
     private var thread: Thread?
@@ -53,8 +55,9 @@ final class MouseTap: NSObject {
     }
 
     private func run() {
-        // The keys are here for the switcher: ⌘⇥ has to be taken before Dock.app's own switcher sees
-        // it, and a session tap is the only place that can happen.
+        // Keys are in the mask because a module needs them before anything else does — ⌘⇥ has to be
+        // taken before Dock.app sees it, and a session tap is the only place that can happen. What a
+        // key means is `keyHandler`'s business, not the tap's.
         let mask = (1 << CGEventType.leftMouseDown.rawValue)
             | (1 << CGEventType.leftMouseDragged.rawValue)
             | (1 << CGEventType.leftMouseUp.rawValue)
@@ -97,10 +100,11 @@ final class MouseTap: NSObject {
             break
         }
 
-        // Keys are the switcher's alone; the mouse rules never ask for them.
+        // Keys go to whoever asked for them, and to nothing else.
         switch type {
         case .keyDown, .keyUp, .flagsChanged:
-            return switcher.handle(type: type, event: event)
+            guard let keyHandler else { return pass }
+            return keyHandler(type, event)
         default:
             break
         }
