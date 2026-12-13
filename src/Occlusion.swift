@@ -124,14 +124,20 @@ enum Occlusion {
         return result
     }
 
-    /// Whether an application has taken the top of the display, which is what fullscreen looks like
-    /// from outside: a video fullscreen is one window across the whole screen, and a native
+    /// Whether an application has taken the top of *this* display, which is what fullscreen looks
+    /// like from outside: a video fullscreen is one window across the whole screen, and a native
     /// fullscreen Space puts a window across the menu bar's strip where no window may otherwise go.
     /// A window that merely fills the work area — the green button, edge tiling — stops below that
     /// strip, and is not fullscreen as far as the bar is concerned.
+    ///
+    /// The horizontal test is not decoration: without it a window on the built-in display, which is
+    /// taller than an iPad used as a second screen, "reached the top" of the iPad as well, and the
+    /// bar there stepped aside for a window that was not even on that screen.
     static func reachesTopOfDisplay(_ window: CGRect, display: CGRect) -> Bool {
         window.maxY >= display.maxY - tolerance
             && window.width >= display.width - tolerance
+            && window.minX <= display.minX + tolerance
+            && window.maxX >= display.maxX - tolerance
     }
 
     /// Whether the bar has to leave the screen, by the mode the user chose.

@@ -321,6 +321,18 @@ check("an ordinary window over the strip still takes it away in step-aside mode"
                              fullscreen: false, mode: .stepAside,
                              stepsAsideForFullScreen: false) == true)
 
+check("a window on another display is not fullscreen here",
+      Occlusion.reachesTopOfDisplay(CGRect(x: 0, y: 32, width: 1470, height: 891),
+                                    display: CGRect(x: 1470, y: 0, width: 1135, height: 789)) == false)
+check("a window over this display is fullscreen here",
+      Occlusion.reachesTopOfDisplay(CGRect(x: 1470, y: 0, width: 1135, height: 789),
+                                    display: CGRect(x: 1470, y: 0, width: 1135, height: 789)))
+check("a window across both displays is fullscreen on both",
+      Occlusion.reachesTopOfDisplay(CGRect(x: 0, y: 0, width: 2605, height: 956),
+                                    display: CGRect(x: 0, y: 0, width: 1470, height: 956))
+      && Occlusion.reachesTopOfDisplay(CGRect(x: 0, y: 0, width: 2605, height: 956),
+                                       display: CGRect(x: 1470, y: 0, width: 1135, height: 789)))
+
 print("the tray")
 let finderApp = Tray.Candidate(pid: 1, bundle: "com.apple.finder", isRegular: true)
 let quickTime = Tray.Candidate(pid: 2, bundle: "com.apple.QuickTimePlayerX", isRegular: true)
