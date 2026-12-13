@@ -351,8 +351,8 @@ does not work either: a window that has already zoomed refuses the new size — 
 which accepted the write and stayed 923 pt tall through three seconds of polling — while a window that
 never zoomed takes it.
 
-So myBar takes the double-click before the application sees it. An event tap looks for a double-click
-in the top 40 pt of a window; if it is not on a control, a tab, a link or a text area, the click is
+So myBar takes the double-click before the application sees it. The event tap looks for a double-click
+in the top 40 pt of a window — and, with the module's chord held, anywhere on it; if it is not on a control, a tab, a link or a text area, the click is
 swallowed and the window gets the frame a zoom would have if the screen ended at the bar. That band is
 chrome even for a window that draws its own title bar as web content — a frameless app reports nothing
 else there — while a page keeps its double-clicks below the band. Windows that are already lower than
@@ -420,8 +420,9 @@ aside. Either way the app keeps no code path that touches `com.apple.dock`.
 | `src/LastWindow.swift` | Which of them to quit when the last window closes |
 | `src/Occlusion.swift` | What covers the strip, the cover modes, what counts as fullscreen, and the pids the window server is drawing |
 | `src/Zoom.swift` | The double-click rule: what counts as a title bar, the frame a zoom should produce, the AX flip |
-| `src/ZoomTap.swift` | The event tap that takes the double-click, on its own thread |
-| `src/WindowMove.swift` | Alt-drag: the chord rule, the reach rule, the frame a drag produces, and the event tap |
+| `src/MouseTap.swift` | The one session event tap: hands each mouse event to the mover, then to the double-click rule |
+| `src/ZoomTap.swift` | The double-click rule, and the frames it remembers to put back |
+| `src/WindowMove.swift` | Alt-drag: the chord rule, the reach rule, the frame a drag produces, and the chord-held double-click |
 | `src/Features.swift` | The optional modules, and the one place a licence would be asked |
 | `src/Caffeine.swift` | The cup's power assertions |
 | `src/SystemAccess.swift` | The system's Reduce Motion, Reduce Transparency and Increase Contrast switches |
