@@ -36,12 +36,23 @@ struct ResizeZone: Equatable {
 /// arithmetic is the part worth pinning down, and it can be tested without a window server, an event
 /// tap or a permission.
 enum Resize {
-    /// How close to an edge counts as that edge.
+    /// The circle in the middle, as a share of the window's shorter side.
     ///
-    /// A fixed distance rather than a share of the window, because a band that scaled would put a
-    /// 40 pt dialog's corner somewhere other than where the same corner is on a full screen window.
-    /// 24 pt is roughly what the system's own resize edge is made of.
-    static let band: CGFloat = 24
+    /// The window is four corners and this circle: press anywhere in a corner and that corner is what
+    /// moves, press inside the circle and the window grows and shrinks around its own middle. A share
+    /// rather than a fixed radius so a small window keeps a circle that is worth aiming at and a big
+    /// one does not have a disc the size of a plate in the middle of it.
+    static let circleShare: CGFloat = 1 / 8
+
+    /// The circle is never smaller than this, nor bigger, in points.
+    static let smallestCircle: CGFloat = 32
+    static let largestCircle: CGFloat = 120
+
+    /// The radius of the middle circle for a window of this size.
+    static func circle(in frame: CGRect) -> CGFloat {
+        let share = min(frame.width, frame.height) * circleShare
+        return min(largestCircle, max(smallestCircle, share))
+    }
 
     /// The smallest frame the arithmetic will produce, in points.
     ///
@@ -52,33 +63,19 @@ enum Resize {
 
     /// Which edges a press at `point` has hold of.
     ///
-    /// Three answers, and the pointer's distance from each edge decides which: within the band of
-    /// one vertical and one horizontal edge is a corner and both axes move; within one edge only is
-    /// a side and the other axis is left alone; anywhere else is the middle, and both axes move
-    /// around the centre.
-    ///
-    /// The band is capped at a third of the window so a small window still has a middle: without the
-    /// cap a 40 pt wide dialog was band from edge to edge and had no centre to grab.
-    static func zone(at point: CGPoint, in frame: CGRect, band: CGFloat = Resize.band) -> ResizeZone {
+    /// The whole window is four corners — the quadrant the pointer is in decides which one, so there
+    /// is no side band to be careful of and no dead space to hunt for — except for a circle in the
+    /// middle, where both axes move around the centre: the window grows and shrinks from its own
+    /// middle rather than from one of its corners.
+    static func zone(at point: CGPoint, in frame: CGRect) -> ResizeZone {
         guard frame.width > 0, frame.height > 0 else { return .none }
-        let bandX = min(band, frame.width / 3)
-        let bandY = min(band, frame.height / 3)
-        let left = point.x - frame.minX <= bandX
-        let right = frame.maxX - point.x <= bandX
-        let top = point.y - frame.minY <= bandY
-        let bottom = frame.maxY - point.y <= bandY
-        let horizontal: ResizeAxis = left ? .start : (right ? .end : .none)
-        let vertical: ResizeAxis = top ? .start : (bottom ? .end : .none)
-        switch (horizontal, vertical) {
-        case (.none, .none):
+        let dx = point.x - frame.midX
+        let dy = point.y - frame.midY
+        if hypot(dx, dy) <= circle(in: frame) {
             return ResizeZone(horizontal: .both, vertical: .both)
-        case (.none, _):
-            return ResizeZone(horizontal: .none, vertical: vertical)
-        case (_, .none):
-            return ResizeZone(horizontal: horizontal, vertical: .none)
-        default:
-            return ResizeZone(horizontal: horizontal, vertical: vertical)
         }
+        // Accessibility's y grows downwards, so above the middle is the smaller y — the top.
+        return ResizeZone(horizontal: dx < 0 ? .start : .end, vertical: dy < 0 ? .start : .end)
     }
 
     /// Whether a right-button press at a hit belongs to the resizer.

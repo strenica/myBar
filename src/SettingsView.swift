@@ -346,7 +346,8 @@ struct SettingsView: View {
                           detail: "A slider for each application, and the output.")
             }
             Section {
-                caption("Each module is its own switch on its own page, and nothing on this one is on unless you turn it on: taking a chord away from every application, taking a keyboard chord away from the system and capturing an application's sound are all things nobody should discover by accident. Switching one off stops the work it does — none of it is a setting that is remembered and then started again by itself.")
+                caption("Each module is its own switch on its own page, and nothing on this one is on unless you turn it on: taking a chord away from every application, taking a keyboard chord away from the system and capturing an application's sound are all things nobody should discover by accident.")
+                caption("Every switch is remembered — a module you turn off is off after a restart, and one you turn on comes back on — and switching one off stops the work it does straight away rather than at the next launch.")
             }
         }
         .formStyle(.grouped)
@@ -423,9 +424,8 @@ struct SettingsView: View {
                 Toggle("Resize by right-dragging with the chord held", isOn: $settings.windowResize)
                     .disabled(!settings.windowMove)
                 caption("The same chord as moving, and part of this module: hold it, press the right button on a window, and drag. Without the chord a right-button press is left entirely to the application.")
-                caption("Within \(Int(Resize.band)) pt of a corner, that corner: the one opposite stays where it is and both edges follow the pointer.")
-                caption("Within the same distance of one side, that side alone — wider or narrower with the height unchanged, taller or shorter with the width unchanged.")
-                caption("Anywhere else, the middle: the edge you drag toward follows your hand exactly and the opposite edge mirrors it, so the window grows and shrinks around its own centre.")
+                caption("The window is four corners: the quadrant you press decides which one, so anywhere in the top-right moves the top-right corner and the one opposite stays where it is.")
+                caption("Except the circle in the middle — about an eighth of the window's shorter side, never under \(Int(Resize.smallestCircle)) pt nor over \(Int(Resize.largestCircle)) pt — which resizes the whole window around its own centre: the edge you drag toward follows your hand exactly and the opposite edge mirrors it.")
                 caption("A write is carried out by the application, and a resize makes it lay itself out again, so the bar writes as often as the window can take and always lands the newest position — which is what keeps a heavy window following the hand instead of trailing it.")
                 caption("A chord-held right-click that does not move is handed back as a click, so a context menu still opens — on release rather than on press. A window that will not take a size keeps its gesture.")
             }

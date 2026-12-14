@@ -295,31 +295,43 @@ check("a hit with no window behind it is not zoomed",
 // Right-drag resizing: where the press landed decides which edges move, and the frame follows the
 // pointer from the grab. The same `windowBox` as above: 100…900 across, 100…700 down.
 print("resizing by right-drag")
+// windowBox is 100…900 across and 100…700 down, so its middle is 500,400 and its middle circle has a
+// radius of 75 pt (an eighth of the 600 pt shorter side).
 func zone(_ point: CGPoint, in frame: CGRect = windowBox) -> ResizeZone {
     Resize.zone(at: point, in: frame)
 }
-check("a press in the bottom-right corner grabs the bottom and the right",
+check("the middle circle is an eighth of the shorter side",
+      Resize.circle(in: windowBox) == 75)
+check("a small window still gets a circle worth aiming at",
+      Resize.circle(in: CGRect(x: 0, y: 0, width: 60, height: 60)) == Resize.smallestCircle)
+check("a big window does not get a plate in the middle",
+      Resize.circle(in: CGRect(x: 0, y: 0, width: 4000, height: 1200)) == Resize.largestCircle)
+check("a press in the bottom-right quadrant grabs the bottom and the right",
       zone(CGPoint(x: 890, y: 690)) == ResizeZone(horizontal: .end, vertical: .end))
-check("a press in the top-left corner grabs the other two",
+check("a press in the top-left quadrant grabs the other two",
       zone(CGPoint(x: 110, y: 110)) == ResizeZone(horizontal: .start, vertical: .start))
-check("a press in the top-right corner grabs the right and the top",
+check("a press in the top-right quadrant grabs the right and the top",
       zone(CGPoint(x: 890, y: 110)) == ResizeZone(horizontal: .end, vertical: .start))
-check("a press on a side grabs that side and leaves the height alone",
-      zone(CGPoint(x: 890, y: 400)) == ResizeZone(horizontal: .end, vertical: .none))
-check("a press just inside the top band grabs the top alone",
-      zone(CGPoint(x: 400, y: 110)) == ResizeZone(horizontal: .none, vertical: .start))
-check("a press at the exact edge is still that edge",
-      zone(CGPoint(x: 900, y: 700)) == ResizeZone(horizontal: .end, vertical: .end))
-check("a press one point past the band is the middle, not the side",
-      zone(CGPoint(x: 875, y: 400)) == ResizeZone(horizontal: .both, vertical: .both))
-check("a press in the middle resizes around the centre in both directions",
+check("a press in the bottom-left quadrant grabs the left and the bottom",
+      zone(CGPoint(x: 110, y: 690)) == ResizeZone(horizontal: .start, vertical: .end))
+check("the middle of a side is that side's two corners now, not a band of its own",
+      zone(CGPoint(x: 890, y: 400)) == ResizeZone(horizontal: .end, vertical: .end))
+check("the very middle of the window resizes around the centre",
       zone(CGPoint(x: 500, y: 400)) == ResizeZone(horizontal: .both, vertical: .both))
-// A band that scaled would leave a small window with no middle to grab; the cap is what keeps one.
-let smallBox = CGRect(x: 0, y: 0, width: 60, height: 60)
-check("a window smaller than two bands still has a middle",
-      zone(CGPoint(x: 30, y: 30), in: smallBox) == ResizeZone(horizontal: .both, vertical: .both))
-check("and its corner is still a corner",
-      zone(CGPoint(x: 4, y: 4), in: smallBox) == ResizeZone(horizontal: .start, vertical: .start))
+check("a press inside the circle is still the middle",
+      zone(CGPoint(x: 560, y: 400)) == ResizeZone(horizontal: .both, vertical: .both))
+check("a press a few points outside the circle is the corner it points at",
+      zone(CGPoint(x: 580, y: 400)) == ResizeZone(horizontal: .end, vertical: .end))
+check("the circle is round: 56 pt out on both axes is 79 pt away, so it is the corner",
+      zone(CGPoint(x: 556, y: 456)) == ResizeZone(horizontal: .end, vertical: .end))
+check("and just inside that diagonal is the middle",
+      zone(CGPoint(x: 550, y: 450)) == ResizeZone(horizontal: .both, vertical: .both))
+check("a window with no size has no zones", zone(CGPoint(x: 0, y: 0), in: .zero) == .none)
+check("a 60 pt window keeps a circle of 32, so its corners are still reachable",
+      zone(CGPoint(x: 4, y: 4), in: CGRect(x: 0, y: 0, width: 60, height: 60))
+      == ResizeZone(horizontal: .start, vertical: .start)
+      && zone(CGPoint(x: 30, y: 30), in: CGRect(x: 0, y: 0, width: 60, height: 60))
+      == ResizeZone(horizontal: .both, vertical: .both))
 
 func resized(from grab: CGPoint, to point: CGPoint, in frame: CGRect = windowBox) -> CGRect {
     Resize.frame(frame, from: grab, to: point, zone: Resize.zone(at: grab, in: frame))
@@ -332,14 +344,14 @@ check("dragging it back in shrinks the window instead",
 check("the corner being dragged keeps its opposite corner exactly where it was",
       resized(from: corner, to: CGPoint(x: 990, y: 790)).minX == windowBox.minX
       && resized(from: corner, to: CGPoint(x: 990, y: 790)).minY == windowBox.minY)
-let side = CGPoint(x: 110, y: 400)
-check("dragging the left edge out widens the window without moving its right edge",
-      resized(from: side, to: CGPoint(x: 60, y: 500)) == CGRect(x: 50, y: 100, width: 850, height: 600))
-check("a side drag ignores the movement across it",
-      resized(from: side, to: CGPoint(x: 60, y: 500)) == resized(from: side, to: CGPoint(x: 60, y: 300)))
-check("dragging the bottom edge down makes the window taller and leaves the width alone",
-      resized(from: CGPoint(x: 400, y: 690), to: CGPoint(x: 500, y: 740))
-      == CGRect(x: 100, y: 100, width: 800, height: 650))
+let farCorner = CGPoint(x: 110, y: 110)
+check("the opposite corner moves its own origin and keeps the far corner still",
+      resized(from: farCorner, to: CGPoint(x: 60, y: 60)) == CGRect(x: 50, y: 50, width: 850, height: 650)
+      && resized(from: farCorner, to: CGPoint(x: 60, y: 60)).maxX == windowBox.maxX
+      && resized(from: farCorner, to: CGPoint(x: 60, y: 60)).maxY == windowBox.maxY)
+check("a press on the middle of a side now moves that side's corner in both directions",
+      resized(from: CGPoint(x: 890, y: 400), to: CGPoint(x: 940, y: 460))
+      == CGRect(x: 100, y: 100, width: 850, height: 660))
 check("the middle grows around the centre: both edges move, and the centre stays",
       resized(from: CGPoint(x: 500, y: 400), to: CGPoint(x: 520, y: 420))
       == CGRect(x: 80, y: 80, width: 840, height: 640))
@@ -349,8 +361,9 @@ check("the same from the middle inwards",
 check("a window never takes a size below the floor, and the edges it was not dragged from stay put",
       resized(from: corner, to: CGPoint(x: 0, y: 690))
       == CGRect(x: 100, y: 100, width: Resize.minimum.width, height: 600))
-check("the same from the left edge, which moves the origin to keep the right edge still",
-      resized(from: side, to: CGPoint(x: 2000, y: 400)) == CGRect(x: 860, y: 100, width: 40, height: 600))
+check("the same from the far corner, which moves the origin to keep the opposite one still",
+      resized(from: farCorner, to: CGPoint(x: 2000, y: 2000))
+      == CGRect(x: 860, y: 660, width: 40, height: 40))
 check("a half point the pointer moved is not rounded away",
       resized(from: corner, to: CGPoint(x: 890.5, y: 690.5)).size == CGSize(width: 800.5, height: 600.5))
 check("how many events the drag took does not change the frame: each is measured from the grab",
