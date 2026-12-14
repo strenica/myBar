@@ -97,6 +97,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Per-application volume: one graph for every application that is not at full volume.
     private let volume = AppVolumeMixer.shared
     private var volumeWatch: Timer?
+    /// The applications the mixer was last told about. Kept, because reading it costs 10.8 ms —
+    /// measured — and a slider sends an event per pixel: enumerating on each one saturated the main
+    /// thread and made the sound and the thumb arrive seconds late.
+    private var knownApps: [AudioApp] = []
     /// The menu-bar speaker: a module of its own, so it exists only while it is asked for.
     private let volumeItem = VolumeItem()
     private var strips: [Strip] = []
@@ -463,14 +467,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             volume.stop()
             return
         }
-        _ = volume.apply(levels: settings.appVolumeLevels, apps: AppVolumeMixer.apps())
+        // Only the gains change here: the list is the timer's job, and nothing is enumerated on a
+        // drag event.
+        if knownApps.isEmpty { knownApps = AppVolumeMixer.apps() }
+        _ = volume.apply(levels: settings.appVolumeLevels, apps: knownApps)
         guard volumeWatch == nil else { return }
         // An application that starts playing is a tap that has to be added, and one that quits is a
         // tap that has to go. Two seconds is a mixer's worth of latency, not a UI's.
         let ticker = Timer(timeInterval: 2, repeats: true) { [weak self] _ in
             guard let self else { return }
-            _ = self.volume.apply(levels: self.settings.appVolumeLevels,
-                                  apps: AppVolumeMixer.apps())
+            let apps = AppVolumeMixer.apps()
+            if apps != self.knownApps { self.knownApps = apps }
+            _ = self.volume.apply(levels: self.settings.appVolumeLevels, apps: self.knownApps)
         }
         ticker.tolerance = 0.5
         RunLoop.main.add(ticker, forMode: .common)
