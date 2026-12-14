@@ -11,6 +11,7 @@ enum Feature: String, CaseIterable, Identifiable {
     case windowMove
     case switcher
     case appVolume
+    case pager
 
     var id: String { rawValue }
 
@@ -19,6 +20,7 @@ enum Feature: String, CaseIterable, Identifiable {
         case .windowMove: return "Move and resize windows by dragging"
         case .switcher: return "Switch windows from the keyboard"
         case .appVolume: return "Set a volume for each application"
+        case .pager: return "A pager of the desktops"
         }
     }
 
@@ -28,6 +30,8 @@ enum Feature: String, CaseIterable, Identifiable {
             return "Hold the chord and drag a window to move it, the way Alt-drag works on Windows and Linux — or hold it and right-drag to resize it. A plain drag, and a plain right-click, still belong to the application."
         case .switcher:
             return "Hold the chord and tap Tab for a panel of the windows on this screen, on the current desktop: the window in front first, then the order the bar shows. Tab again to move, Shift-Tab to go back, and let go of the chord's modifier to switch. Command + Tab works by switching the system's own binding off while this module is on it; Option + Tab needs nothing from the system."
+        case .pager:
+            return "A small map of this display's desktops in the bottom right corner, the way KDE's Pager has it: one cell per desktop with the windows drawn inside it, a click to go to that desktop, and a drag of one of those little windows to another cell to move it there. Needs nothing from the system — no Accessibility grant, no screen recording."
         case .appVolume:
             return "One level per application, the way a Windows mixer has it: a slider for each thing that makes a sound, remembered for that application after it quits. macOS cannot do this itself — there is no per-application volume anywhere in it — so each application at less than full is captured through a CoreAudio process tap and mixed back at its own level. Needs macOS 14.2 and the audio-capture permission."
         }
@@ -39,6 +43,7 @@ enum Feature: String, CaseIterable, Identifiable {
         case .windowMove: return true
         case .switcher: return true
         case .appVolume: return true
+        case .pager: return true
         }
     }
 }

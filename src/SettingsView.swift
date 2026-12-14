@@ -83,6 +83,7 @@ struct SettingsView: View {
         case .moduleMove: movePage
         case .moduleSwitcher: switcherPage
         case .moduleVolume: volumePage
+        case .modulePager: pagerPage
         case .pins: pinsPage
         case .sleep: sleepPage
         case .about: aboutPage
@@ -344,6 +345,8 @@ struct SettingsView: View {
                           detail: "\(settings.switcherChord.title) opens the panel.")
                 moduleRow(.moduleVolume, Feature.appVolume, on: settings.appVolume,
                           detail: "A slider for each application, and the output.")
+                moduleRow(.modulePager, Feature.pager, on: settings.pager,
+                          detail: "The desktops in the bottom right corner.")
             }
             Section {
                 caption("Each module is its own switch on its own page, and nothing on this one is on unless you turn it on: taking a chord away from every application, taking a keyboard chord away from the system and capturing an application's sound are all things nobody should discover by accident.")
@@ -536,6 +539,42 @@ struct SettingsView: View {
         .formStyle(.grouped)
         .onAppear { VolumeList.shared.start() }
         .onDisappear { VolumeList.shared.stop() }
+    }
+
+    /// The pager: a map of the desktops in the bottom right corner, as KDE's Pager has it.
+    private var pagerPage: some View {
+        Form {
+            Section {
+                Toggle("Show the desktops in the bottom right corner", isOn: $settings.pager)
+                    .disabled(!Feature.pager.isUnlocked)
+                caption(Feature.pager.summary)
+            }
+            Section("Layout") {
+                Picker("Rows", selection: $settings.pagerRows) {
+                    Text("1 — one row").tag(1)
+                    Text("2 — two rows").tag(2)
+                    Text("3 — three rows").tag(3)
+                }
+                .disabled(!settings.pager)
+                caption("One row puts the desktops side by side, so two desktops read as the screen and the one beside it. More rows stack them, and the columns follow from how many desktops there are.")
+                HStack(spacing: 8) {
+                    Text("Size")
+                    Slider(value: $settings.pagerCellWidth, in: 56...200, step: 4)
+                    Text("\(Int(settings.pagerCellWidth)) pt")
+                        .monospacedDigit()
+                        .foregroundStyle(.secondary)
+                        .frame(width: 46, alignment: .trailing)
+                }
+                .disabled(!settings.pager)
+                caption("The width of one desktop. Its height follows the display, so a cell is the shape of the screen it stands for.")
+            }
+            Section("What it does") {
+                caption("Click a cell to switch to that desktop. Drag one of the little windows from one cell to another to move that window to the other desktop — the current desktop stays where it is, as it does in KDE.")
+                caption("Every window on every desktop is drawn, because the window server names them all — Accessibility only ever reports the desktop in front. The module therefore needs no Accessibility grant and no screen recording.")
+                caption("A window that will not move — a full-screen Space has no desktop to move to, and the system refuses some windows outright — leaves the pager outlined in red for a moment rather than disappearing silently.")
+            }
+        }
+        .formStyle(.grouped)
     }
 
     /// One line of the mixer: icon, name, slider, number.
@@ -799,6 +838,7 @@ enum Page: String, CaseIterable {
     case moduleMove
     case moduleSwitcher
     case moduleVolume
+    case modulePager
     case pins
     case sleep
     case about
@@ -813,6 +853,7 @@ enum Page: String, CaseIterable {
         case .moduleMove: return "Move"
         case .moduleSwitcher: return "Switcher"
         case .moduleVolume: return "Volume"
+        case .modulePager: return "Pager"
         case .pins: return "Pins"
         case .sleep: return "Sleep"
         case .about: return "About"
@@ -830,6 +871,7 @@ enum Page: String, CaseIterable {
         case .moduleMove: return "arrow.up.and.down.and.arrow.left.and.right"
         case .moduleSwitcher: return "rectangle.on.rectangle"
         case .moduleVolume: return "speaker.wave.2"
+        case .modulePager: return "rectangle.split.2x1"
         case .pins: return "pin"
         case .sleep: return "moon"
         case .about: return "info.circle"

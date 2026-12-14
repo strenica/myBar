@@ -99,6 +99,77 @@ enum Spaces {
         return nil
     }
 
+    /// The desktops a display has, in the order macOS numbers them, without the full-screen Spaces.
+    ///
+    /// A full-screen Space is a Space the system made for one window: it has a `type` of its own, it is
+    /// not in the user's list, and drawing it in a pager would be a cell that appears and disappears.
+    static func desktops(of display: CGDirectDisplayID) -> [UInt64] {
+        guard let uuid = CGDisplayCreateUUIDFromDisplayID(display)?.takeRetainedValue() else { return [] }
+        let id = (CFUUIDCreateString(nil, uuid) as String?) ?? ""
+        guard let displays = CGSCopyManagedDisplaySpaces(CGSMainConnectionID()) as? [[String: Any]],
+              let entry = displays.first(where: { ($0["Display Identifier"] as? String) == id }),
+              let spaces = entry["Spaces"] as? [[String: Any]] else { return [] }
+        return spaces.compactMap { space in
+            guard (space["type"] as? Int ?? 99) == 0, let number = space["ManagedSpaceID"] as? Int,
+                  number != 0 else { return nil }
+            return UInt64(number)
+        }
+    }
+
+    /// Switch a display to one of its desktops. True when the window server now says it is there.
+    ///
+    /// The private call the Dock itself uses; measured working from this process — the active Space
+    /// changes within a few hundred milliseconds, which is why the answer is read back rather than
+    /// taken from the return value (the call's own error code is not to be trusted: it has been
+    /// observed returning 0 for a switch that happened and 3 for one that happened as well).
+    static func switchTo(_ space: UInt64, on display: CGDirectDisplayID, wait: Bool = false) -> Bool {
+        guard space != 0,
+              let uuid = CGDisplayCreateUUIDFromDisplayID(display)?.takeRetainedValue() else { return false }
+        let id = (CFUUIDCreateString(nil, uuid) as String?) ?? ""
+        _ = CGSManagedDisplaySetCurrentSpace(CGSMainConnectionID(), id as CFString, space)
+        guard wait else { return true }
+        for _ in 0..<40 {
+            if active() == space { return true }
+            usleep(50_000)
+        }
+        return active() == space
+    }
+
+    /// Move a window to another desktop: out of the Spaces it is on, into the one asked for.
+    ///
+    /// Returns whether the window server agrees afterwards — the calls themselves report a code that
+    /// means nothing (measured returning 3 for a move that did happen), so the only honest answer is to
+    /// ask again. A window that did not move is put back where it was, so the caller can say so rather
+    /// than leave a window half-way.
+    static func move(_ window: CGWindowID, to space: UInt64) -> Bool {
+        guard window != 0, space != 0 else { return false }
+        let before = spaces(of: window)
+        guard !before.contains(space) else { return true }
+        let connection = CGSMainConnectionID()
+        if !before.isEmpty {
+            _ = CGSRemoveWindowsFromSpaces(connection, [window] as CFArray,
+                                           before.map(Int.init) as CFArray)
+        }
+        _ = CGSAddWindowsToSpaces(connection, [window] as CFArray, [Int(space)] as CFArray)
+        // The window server applies this on its own time; a few reads beat a sleep, because the usual
+        // case answers on the first one.
+        var landed = false
+        for _ in 0..<20 {
+            if spaces(of: window).contains(space) {
+                landed = true
+                break
+            }
+            usleep(40_000)
+        }
+        guard landed else { return false }
+        // Added but not removed — a window that is on both desktops is worse than one that stayed put.
+        let strays = spaces(of: window).filter { $0 != space && before.contains($0) }
+        if !strays.isEmpty {
+            _ = CGSRemoveWindowsFromSpaces(connection, [window] as CFArray, strays.map(Int.init) as CFArray)
+        }
+        return true
+    }
+
     /// Whether a window belongs on the bar while the filter is on.
     ///
     /// - drawn: the window server is drawing it, so it is on the Space in front (or another display's)
@@ -224,6 +295,14 @@ private func CGSCopyManagedDisplaySpaces(_ connection: UInt32) -> CFArray?
 @_silgen_name("CGSAddWindowsToSpaces")
 private func CGSAddWindowsToSpaces(_ connection: UInt32, _ windows: CFArray,
                                    _ spaces: CFArray) -> Int32
+
+@_silgen_name("CGSRemoveWindowsFromSpaces")
+private func CGSRemoveWindowsFromSpaces(_ connection: UInt32, _ windows: CFArray,
+                                        _ spaces: CFArray) -> Int32
+
+@_silgen_name("CGSManagedDisplaySetCurrentSpace")
+private func CGSManagedDisplaySetCurrentSpace(_ connection: UInt32, _ display: CFString,
+                                              _ space: UInt64) -> Int32
 
 @_silgen_name("CGSCopySpacesForWindows")
 private func CGSCopySpacesForWindows(_ connection: UInt32, _ mask: UInt32,

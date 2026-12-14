@@ -7,9 +7,13 @@
 #   ./scripts/bench.sh --quick    one of each
 #
 # The budgets below were re-recorded on 2026-12-14 (macOS 27.2.1, arm64, swiftc 6.4.2). They were
-# first set on 2026-12-13 at fd06c25, where the binary was 890,864 B; two modules have landed since —
-# the per-application mixer (+120,832 B) and the window module's own pages with the right-drag resizer
-# (+49,840 B) — so the size ceilings start from 1,061,536 B rather than from the stripped build alone.
+# first set on 2026-12-13 at fd06c25, where the binary was 890,864 B; three modules have landed since —
+# the per-application mixer (+120,832 B), the window module's own pages with the right-drag resizer
+# (+49,840 B) and the pager (+69,440 B, most of it SwiftUI) — so the size ceilings start from
+# 1,130,976 B rather than from the stripped build alone. The stripped build was the whole app; what is
+# here now is that plus three modules, which is why the number has moved and why it is still worth
+# watching: 27 % over 890,864 B for three features is the budget's business to hold, not to explain
+# away.
 # They stay deliberately loose. They catch the regressions this project has actually had — a whole-file
 # symbol table in the binary, a system call per window in a render — not the noise of a busy machine:
 # the same tree has been timed from 6.6 to 8.1 s of build and from 28.6 to 35.3 µs of render depending
@@ -25,10 +29,10 @@ RUNS=3
 [ "${1:-}" = "--quick" ] && RUNS=1
 
 # recorded 2026-12-14                   budget
-BUDGET_BINARY=1150000                   # bytes, was 950,000 at fd06c25
-BUDGET_BUNDLE=2000                      # KB, from du -sk, was 1,900
-BUDGET_BUILD=9.0                        # seconds, median
-BUDGET_TESTS=5.0                        # seconds, median
+BUDGET_BINARY=1250000                   # bytes, was 950,000 at fd06c25, 1,150,000 before the pager
+BUDGET_BUNDLE=2100                      # KB, from du -sk, was 1,900
+BUDGET_BUILD=10.0                       # seconds, median
+BUDGET_TESTS=5.5                        # seconds, median
 BUDGET_RENDER=45000                     # ns per items(on:) render, 40 windows
 
 WORK=$(mktemp -d)
@@ -109,10 +113,10 @@ thousands() {
 row() { printf '  %-16s %-12s %-12s %s\n' "$1" "$2" "$3" "$4"; }
 echo
 row "" "now" "budget" "recorded"
-row "binary" "$(thousands "$BINARY") B" "$(thousands "$BUDGET_BINARY") B" "1,061,536 B"
-row "bundle" "$(thousands "$BUNDLE") KB" "$(thousands "$BUDGET_BUNDLE") KB" "1,936 KB"
-row "build" "${BUILD} s" "${BUDGET_BUILD} s" "6.6-8.1 s"
-row "tests" "${TESTS} s" "${BUDGET_TESTS} s" "3.4-4.3 s"
+row "binary" "$(thousands "$BINARY") B" "$(thousands "$BUDGET_BINARY") B" "1,130,976 B"
+row "bundle" "$(thousands "$BUNDLE") KB" "$(thousands "$BUDGET_BUNDLE") KB" "2,004 KB"
+row "build" "${BUILD} s" "${BUDGET_BUILD} s" "6.6-9.0 s"
+row "tests" "${TESTS} s" "${BUDGET_TESTS} s" "3.4-4.4 s"
 row "render / 40" "$(thousands "$RENDER") ns" "$(thousands "$BUDGET_RENDER") ns" "about 30 us"
 echo
 

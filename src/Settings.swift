@@ -32,6 +32,9 @@ final class Settings: ObservableObject {
         static let windowMoveReach = "windowMoveReach"
         static let windowMoveFocus = "windowMoveFocus"
         static let windowResize = "windowResize"
+        static let pager = "pager"
+        static let pagerRows = "pagerRows"
+        static let pagerCellWidth = "pagerCellWidth"
         static let switcher = "switcher"
         static let switcherChord = "switcherChord"
         static let switcherStyle = "switcherStyle"
@@ -145,6 +148,12 @@ final class Settings: ObservableObject {
             // On, and only ever with the chord held: it is part of the window module, so switching the
             // module on gets both gestures, and a right-button press without the chord is untouched.
             Key.windowResize: true,
+            // Off: a pager is a thing you ask for. On a Mac with one desktop it would draw a single cell
+            // and say nothing.
+            Key.pager: false,
+            // One row: two desktops side by side, the way the author asked for it.
+            Key.pagerRows: 1,
+            Key.pagerCellWidth: 96.0,
             // Off: it takes ⌘⇥ away from the Dock, and nobody should discover that by accident.
             Key.switcher: false,
             // Option-Tab, not Command-Tab: the system's own chord cannot be taken away from it here,
@@ -204,6 +213,9 @@ final class Settings: ObservableObject {
         windowMoveReach = MoveReach(rawValue: defaults.string(forKey: Key.windowMoveReach) ?? "") ?? .content
         windowMoveFocus = defaults.object(forKey: Key.windowMoveFocus) as? Bool ?? true
         windowResize = defaults.object(forKey: Key.windowResize) as? Bool ?? true
+        pager = defaults.object(forKey: Key.pager) as? Bool ?? false
+        pagerRows = defaults.object(forKey: Key.pagerRows) as? Int ?? 1
+        pagerCellWidth = defaults.object(forKey: Key.pagerCellWidth) as? Double ?? 96
         appVolume = defaults.object(forKey: Key.appVolume) as? Bool ?? false
         showVolumeItem = defaults.object(forKey: Key.showVolumeItem) as? Bool ?? false
         showVolumeItem = defaults.object(forKey: Key.showVolumeItem) as? Bool ?? false
@@ -273,6 +285,9 @@ final class Settings: ObservableObject {
         windowMoveReach = MoveReach(rawValue: defaults.string(forKey: Key.windowMoveReach) ?? "") ?? .content
         windowMoveFocus = defaults.object(forKey: Key.windowMoveFocus) as? Bool ?? true
         windowResize = defaults.object(forKey: Key.windowResize) as? Bool ?? true
+        pager = defaults.object(forKey: Key.pager) as? Bool ?? false
+        pagerRows = defaults.object(forKey: Key.pagerRows) as? Int ?? 1
+        pagerCellWidth = defaults.object(forKey: Key.pagerCellWidth) as? Double ?? 96
         appVolume = defaults.object(forKey: Key.appVolume) as? Bool ?? false
         showVolumeItem = defaults.object(forKey: Key.showVolumeItem) as? Bool ?? false
         showVolumeItem = defaults.object(forKey: Key.showVolumeItem) as? Bool ?? false
@@ -413,6 +428,21 @@ final class Settings: ObservableObject {
     /// and on with it: without the chord a right-button press is left to the application entirely.
     @Published var windowResize: Bool {
         didSet { defaults.set(windowResize, forKey: Key.windowResize) }
+    }
+
+    /// The pager: a small map of the desktops in the bottom right corner.
+    @Published var pager: Bool {
+        didSet { defaults.set(pager, forKey: Key.pager) }
+    }
+
+    /// How many rows of desktops the pager draws. One row is two desktops side by side.
+    @Published var pagerRows: Int {
+        didSet { defaults.set(pagerRows, forKey: Key.pagerRows) }
+    }
+
+    /// How wide one desktop is in the pager, in points.
+    @Published var pagerCellWidth: Double {
+        didSet { defaults.set(pagerCellWidth, forKey: Key.pagerCellWidth) }
     }
 
     /// Bundle identifiers of the applications that keep a place in the bar, left to right, whether

@@ -28,6 +28,16 @@ if CommandLine.arguments.contains("--dump") {
     if settings.currentSpaceOnly { report += Spaces.report(TaskWindow.list()) }
     // Whether per-application volume can work here at all: 0 means a tap was made and taken away,
     // anything else is the reason it will not.
+    // The pager's own account: how many desktops it can see, and how many windows it can place on them.
+    // A pager that draws one empty cell is usually a display whose Spaces the window server would not
+    // name, and this says so without a debugger.
+    let pagerDesktops = Spaces.desktops(of: CGMainDisplayID())
+    let pagerWindows = PagerList.windows(excluding: ProcessInfo.processInfo.processIdentifier)
+    report += "pager=\(settings.pager) rows=\(settings.pagerRows) cell=\(Int(settings.pagerCellWidth)) "
+    let paged = Pager.byDesktop(pagerWindows, desktops: pagerDesktops)
+    let perDesktop = pagerDesktops.map { "\($0):\(paged[$0]?.count ?? 0)" }.joined(separator: " ")
+    report += "desktops=\(pagerDesktops.count) active=\(Spaces.active() ?? 0) "
+    report += "windows=\(pagerWindows.count) [\(perDesktop)]\n"
     report += "appVolume=\(settings.appVolume) levels=\(settings.appVolumeLevels.count) "
     report += "tap=\(AppVolumeMixer.tapAvailability())\n"
     print(report)
@@ -36,6 +46,31 @@ if CommandLine.arguments.contains("--dump") {
     if let path = ProcessInfo.processInfo.environment["MYBAR_DUMP"] {
         try? report.write(toFile: path, atomically: true, encoding: .utf8)
     }
+    exit(0)
+}
+
+// `--pager-probe`: what one refresh of the pager costs, phase by phase. The pager redraws once a
+// second, so the only figure that matters is how small one of these is.
+if CommandLine.arguments.contains("--pager-probe") {
+    let own = ProcessInfo.processInfo.processIdentifier
+    let display = CGMainDisplayID()
+    func clock() -> Double { Double(DispatchTime.now().uptimeNanoseconds) / 1_000_000_000 }
+    func milliseconds(_ work: () -> Void) -> Double {
+        // Warm, then measured: the first call in a process pays for the window server connection.
+        for _ in 0..<3 { work() }
+        let rounds = 30
+        let began = clock()
+        for _ in 0..<rounds { work() }
+        return (clock() - began) / Double(rounds) * 1000
+    }
+    let list = milliseconds { _ = PagerList.windowServerWindows() }
+    let withSpaces = milliseconds { _ = PagerList.windows(excluding: own) }
+    let desktops = milliseconds { _ = Spaces.desktops(of: display) }
+    let current = milliseconds { _ = Spaces.currentSpace(of: display) }
+    let all = PagerList.windows(excluding: own)
+    print(String(format: "window list %.2f ms, with the Spaces query %.2f ms (%d windows), "
+                 + "desktops %.2f ms, current Space %.2f ms",
+                 list, withSpaces, all.count, desktops, current))
     exit(0)
 }
 
@@ -87,6 +122,8 @@ private final class Strip {
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private let model = BarModel()
+    /// The pager in the corner, when the module is on.
+    private let pager = PagerController()
     /// The one session tap, with both mouse rules behind it: the title-bar double-click and the window
     /// mover. See `MouseTap` for why there is only one.
     private let mouse = MouseTap()
@@ -269,6 +306,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .removeDuplicates()
             .sink { [weak self] _ in DispatchQueue.main.async { self?.updateRules() } }
             .store(in: &cancellables)
+
+        // The pager is a panel of its own: a switch builds or removes it, and the two layout settings
+        // are read by its own refresh, so they only need to be nudged.
+        for change in [settings.$pager.eraseToAnyPublisher(),
+                       settings.$pagerRows.map { _ in true }.eraseToAnyPublisher(),
+                       settings.$pagerCellWidth.map { _ in true }.eraseToAnyPublisher()] {
+            change
+                .dropFirst()
+                .removeDuplicates()
+                .sink { [weak self] _ in DispatchQueue.main.async { self?.updatePager() } }
+                .store(in: &cancellables)
+        }
 
         // `doubleClickZoom` decides whether the chord double-clicks at all, so the mover hears about it
         // as well as the tap that does the title-bar half.
@@ -465,6 +514,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         SystemHotKey.setEnabled(SystemHotKey.appSwitcher, true)
         // Every tapped application is heard through this graph and nowhere else.
         volume.stop()
+        pager.stop()
     }
 
     // MARK: per-application volume
@@ -544,6 +594,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         // Launching while something already covers the strip must not flash the bar on top of it.
         updateOcclusion()
+        updatePager()
     }
 
     private func updateOcclusion() {
@@ -657,6 +708,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }, mainMaxY: top)
     }
 
+    /// The pager on or off, and its settings pushed to it.
+    private func updatePager() {
+        pager.show(Feature.pager.isUnlocked && settings.pager)
+    }
+
     /// Hand each rule what it should read on the next event, and start or stop the tap that carries
     /// them: it exists while any rule wants it. One function because the tap is shared — each module's
     /// switch is still its own, and nothing here reaches into another module's rule.
@@ -708,6 +764,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             ZoomTap.flushSaved()
             SystemHotKey.setEnabled(SystemHotKey.appSwitcher, true)
             self.volume.stop()
+            self.pager.stop()
             exit(0)
         }
         source.resume()
