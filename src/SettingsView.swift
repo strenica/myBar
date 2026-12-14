@@ -80,6 +80,9 @@ struct SettingsView: View {
         case .buttons: buttonsPage
         case .access: accessPage
         case .modules: modulesPage
+        case .moduleMove: movePage
+        case .moduleResize: resizePage
+        case .moduleSwitcher: switcherPage
         case .moduleVolume: volumePage
         case .pins: pinsPage
         case .sleep: sleepPage
@@ -324,21 +327,77 @@ struct SettingsView: View {
         .disabled(chord.flags == flag)
     }
 
-    /// The optional parts, one section each. A module that is locked still draws its row, with
-    /// the switch disabled: a feature that vanishes is a feature nobody knows is for sale.
+    // MARK: modules
+
+    /// The optional parts, one row each, and one page each. A module that is locked still draws its
+    /// row, with the state it would have: a feature that vanishes is a feature nobody knows is for
+    /// sale.
+    ///
+    /// The row carries the state, which is the reason this is a list and not three sections that
+    /// grow as long as the settings inside them: "what is on" is one glance down the column, and
+    /// every module reached from here is one page away from being turned off.
     private var modulesPage: some View {
         Form {
-            Section("Volume") {
-                Toggle("Set a level for each application", isOn: $settings.appVolume)
-                caption(Feature.appVolume.summary)
-                Button("Open the mixer…") { nav.page = .moduleVolume }
-                    .disabled(!settings.appVolume)
+            Section("Modules") {
+                moduleRow(.moduleMove, Feature.windowMove, on: settings.windowMove,
+                          detail: "Hold \(settings.windowMoveChord.title) and drag a window.")
+                moduleRow(.moduleResize, Feature.windowResize, on: settings.windowResize,
+                          detail: "Right-drag a corner, a side, or the middle.")
+                moduleRow(.moduleSwitcher, Feature.switcher, on: settings.switcher,
+                          detail: "\(settings.switcherChord.title) opens the panel.")
+                moduleRow(.moduleVolume, Feature.appVolume, on: settings.appVolume,
+                          detail: "A slider for each application, and the output.")
             }
-            Section(Feature.windowMove.title) {
-                Toggle("On", isOn: $settings.windowMove)
+            Section {
+                caption("Each module is its own switch on its own page, and nothing on this one is on unless you turn it on: taking a chord away from every application, taking a keyboard chord away from the system and capturing an application's sound are all things nobody should discover by accident. Switching one off stops the work it does — none of it is a setting that is remembered and then started again by itself.")
+            }
+        }
+        .formStyle(.grouped)
+    }
+
+    /// One module: what it is called, whether it is on, and the way into its page.
+    private func moduleRow(_ page: Page, _ feature: Feature, on: Bool, detail: String) -> some View {
+        Button {
+            nav.page = page
+        } label: {
+            HStack(spacing: 10) {
+                Image(systemName: page.symbol)
+                    .font(.system(size: 13))
+                    .frame(width: 18)
+                    .foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(feature.title).font(.system(size: 12, weight: .medium))
+                    Text(detail).font(.system(size: 10)).foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 8)
+                // The state, in the row: its switch is a page away, and a list of four modules that
+                // said nothing about them would be a list of four things to open.
+                Text(on ? "On" : "Off")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(on ? Color.accentColor : Color.secondary)
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 2)
+                    .background(Capsule().fill((on ? Color.accentColor : Color.secondary).opacity(0.14)))
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(.tertiary)
+            }
+            .padding(.vertical, 2)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    /// Moving a window: the chord, how much of it the chord may grab, and whether the grab brings it
+    /// forward.
+    private var movePage: some View {
+        Form {
+            Section {
+                Toggle(Feature.windowMove.title, isOn: $settings.windowMove)
                     .disabled(!Feature.windowMove.isUnlocked)
                 caption(Feature.windowMove.summary)
-                caption("A double-click with the chord held gets the title-bar zoom anywhere on the window, and the second one puts it back. It follows the double-click switch on the Bar page, and Title bar only leaves it to the title bar.")
+            }
+            Section("The chord") {
                 // Four switches rather than a menu of chords: the chord worth having is the one the
                 // applications in use leave alone, and that is not a list anyone can write down.
                 ForEach(MoveChord.menu, id: \.key) { entry in
@@ -346,19 +405,58 @@ struct SettingsView: View {
                         .disabled(!settings.windowMove)
                 }
                 caption("Held: \(settings.windowMoveChord.title). The last one cannot be switched off — a chord with no modifiers would take every drag in every application.")
+                caption("Option alone is already taken inside window content: a rectangular selection in Terminal, a duplicate in Figma, Illustrator and Photoshop. Command is the most spoken for — a Command-drag moves a file instead of copying it in Finder.")
+            }
+            Section("Grab") {
                 Picker("Grab", selection: $settings.windowMoveReach) {
                     ForEach(MoveReach.allCases) { reach in
                         Text(reach.title).tag(reach)
                     }
                 }
                 .disabled(!settings.windowMove)
-                caption("Option alone is already taken inside window content: a rectangular selection in Terminal, a duplicate in Figma, Illustrator and Photoshop. Command is the most spoken for — a Command-drag moves a file instead of copying it in Finder. Title bar only is the same band the double-click rule recognises.")
+                caption("Title bar only is the same band the double-click rule recognises.")
+                caption("A double-click with the chord held gets the title-bar zoom anywhere on the window, and the second one puts it back. It follows the double-click switch on the Bar page, and Title bar only leaves the zoom to the title bar.")
+            }
+            Section("Bringing it forward") {
+                Toggle("Bring the window to the front when I drag it", isOn: $settings.windowMoveFocus)
+                    .disabled(!settings.windowMove)
+                caption("On by default. The press a drag swallows is the click that would have raised the window, and without the raise a window in the background slides about behind the one in front of it. Off, it is moved where it lies — which is what lining two windows up side by side wants.")
+            }
+            Section {
                 caption("It needs the Accessibility grant the bar already uses, and nothing else. A window in a full-screen Space, or one whose application refuses to be moved, stays where it is.")
             }
-            Section(Feature.switcher.title) {
-                Toggle("On", isOn: $settings.switcher)
+        }
+        .formStyle(.grouped)
+    }
+
+    /// Right-drag resizing, and what a press grabs.
+    private var resizePage: some View {
+        Form {
+            Section {
+                Toggle(Feature.windowResize.title, isOn: $settings.windowResize)
+                    .disabled(!Feature.windowResize.isUnlocked)
+                caption(Feature.windowResize.summary)
+            }
+            Section("What a press grabs") {
+                caption("Within \(Int(Resize.band)) pt of a corner, that corner: the one opposite stays where it is and both edges follow the pointer.")
+                caption("Within the same distance of one side, that side alone — wider or narrower with the height unchanged, taller or shorter with the width unchanged.")
+                caption("Anywhere else, the middle: the edge you drag toward follows your hand exactly and the opposite edge mirrors it, so the window grows and shrinks around its own centre.")
+                caption("A right-click that travels less than \(Int(ResizeTap.threshold)) pt is handed back to the application as a click, so a context menu still opens — on release rather than on press.")
+                caption("A window that will not take a size — a dialog, a palette, a full-screen Space — keeps the right-drag it had. It needs the Accessibility grant the bar already uses, and nothing else.")
+            }
+        }
+        .formStyle(.grouped)
+    }
+
+    /// The keyboard switcher: which chord, and how the panel is drawn.
+    private var switcherPage: some View {
+        Form {
+            Section {
+                Toggle(Feature.switcher.title, isOn: $settings.switcher)
                     .disabled(!Feature.switcher.isUnlocked)
                 caption(Feature.switcher.summary)
+            }
+            Section("The chord") {
                 Picker("Trigger", selection: $settings.switcherChord) {
                     ForEach(SwitchChord.allCases) { chord in
                         Text(chord.title).tag(chord)
@@ -366,6 +464,8 @@ struct SettingsView: View {
                 }
                 .disabled(!settings.switcher)
                 caption("Option + Tab needs nothing from the system. Command + Tab does: macOS owns that shortcut and no event tap can take it, so while this module is on that chord the bar switches the system's own binding off (symbolic hotkey 1) and gives it back when you switch to Option + Tab, turn the module off or quit. It is the only thing this app ever changes outside its own preferences.")
+            }
+            Section("The panel") {
                 Picker("Layout", selection: $settings.switcherStyle) {
                     ForEach(SwitchStyle.allCases) { style in
                         Text(style.title).tag(style)
@@ -394,6 +494,7 @@ struct SettingsView: View {
         }
         .formStyle(.grouped)
     }
+
 
     /// The mixer: the output and its level at the top, then one row per running application, each
     /// with its own icon, slider and number — the Windows mixer, in this system's materials.
@@ -600,7 +701,7 @@ struct SettingsView: View {
             }
             Section("Reset") {
                 Button("Stop every interception") { stopIntercepting() }
-                caption("The bar keeps drawing, and stops watching the keyboard and the mouse: window moving, the switcher and the double-click tap all go off. Nothing outside this Mac's own preferences is left changed — the one thing that is not a preference is the system's command-tab binding, and switching the switcher off above puts it straight back — so this and Quit are the same thing said twice, and Quit takes the bar off the screen as well.")
+                caption("The bar keeps drawing, and stops watching the keyboard and the mouse: window moving and resizing, the switcher and the double-click tap all go off. Nothing outside this Mac's own preferences is left changed — the one thing that is not a preference is the system's command-tab binding, and switching the switcher off above puts it straight back — so this and Quit are the same thing said twice, and Quit takes the bar off the screen as well.")
                 Button("Restore the defaults…") { confirmRestore() }
                 caption("Puts every setting on these pages back the way it shipped. " + Self.restoreKeeps)
             }
@@ -649,6 +750,7 @@ struct SettingsView: View {
     /// turning one back on is a switch, not a re-setup.
     private func stopIntercepting() {
         settings.windowMove = false
+        settings.windowResize = false
         settings.switcher = false
         settings.doubleClickZoom = false
     }
@@ -707,6 +809,9 @@ enum Page: String, CaseIterable {
     case buttons
     case access
     case modules
+    case moduleMove
+    case moduleResize
+    case moduleSwitcher
     case moduleVolume
     case pins
     case sleep
@@ -719,6 +824,9 @@ enum Page: String, CaseIterable {
         case .buttons: return "Buttons"
         case .access: return "Access"
         case .modules: return "Modules"
+        case .moduleMove: return "Move"
+        case .moduleResize: return "Resize"
+        case .moduleSwitcher: return "Switcher"
         case .moduleVolume: return "Volume"
         case .pins: return "Pins"
         case .sleep: return "Sleep"
@@ -734,6 +842,9 @@ enum Page: String, CaseIterable {
         case .buttons: return "rectangle.split.3x1"
         case .access: return "figure.stand"
         case .modules: return "puzzlepiece.extension"
+        case .moduleMove: return "arrow.up.and.down.and.arrow.left.and.right"
+        case .moduleResize: return "arrow.down.right.and.arrow.up.left"
+        case .moduleSwitcher: return "rectangle.on.rectangle"
         case .moduleVolume: return "speaker.wave.2"
         case .pins: return "pin"
         case .sleep: return "moon"

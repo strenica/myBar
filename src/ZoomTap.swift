@@ -72,6 +72,14 @@ final class ZoomTap: NSObject {
         state.unlock()
     }
 
+    /// Whether the rule is on, so the tap that carries it can skip the work a press would otherwise
+    /// cost when nothing is listening.
+    var isOn: Bool {
+        state.lock()
+        defer { state.unlock() }
+        return enabled
+    }
+
     // MARK: the decision
 
     func handle(type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {

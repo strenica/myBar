@@ -177,6 +177,10 @@ final class WindowMoveTap: NSObject {
     /// Whether a chord-held double-click is the double-click rule's. Follows `doubleClickZoom`: a
     /// zoom the user turned off is off for the chord too.
     private var zoomsDoubleClicks = true
+    /// Whether a grab brings the window forward. On by default: the press that started the drag was
+    /// the click that would have raised it, and one that is swallowed without a raise moves a window
+    /// about behind the one in front of it.
+    private var focusOnDrag = true
     /// Whether the module is switched on. Read on the tap thread, written from the main thread.
     private var enabled = false
 
@@ -194,13 +198,25 @@ final class WindowMoveTap: NSObject {
     /// until the pointer comes up.
     private var swallowing = false
 
-    func update(chord: MoveChord, reach: MoveReach, zoomsDoubleClicks: Bool, enabled: Bool) {
+    func update(chord: MoveChord, reach: MoveReach, zoomsDoubleClicks: Bool, focusOnDrag: Bool,
+                enabled: Bool) {
         state.lock()
         self.chord = chord
         self.reach = reach
         self.zoomsDoubleClicks = zoomsDoubleClicks
+        self.focusOnDrag = focusOnDrag
         self.enabled = enabled
         state.unlock()
+    }
+
+    /// Whether this press would even be looked at: the module on and the chord held.
+    ///
+    /// Asked by the tap that carries the rule, so an ordinary click costs it nothing — the chord is
+    /// read once here instead of the hit test being paid for on every press in every application.
+    func wants(_ flags: CGEventFlags) -> Bool {
+        state.lock()
+        defer { state.unlock() }
+        return enabled && chord.tests(flags)
     }
 
     // MARK: the gesture
@@ -225,6 +241,7 @@ final class WindowMoveTap: NSObject {
             let chord = self.chord
             let reach = self.reach
             let zoomsDoubleClicks = self.zoomsDoubleClicks
+            let focusOnDrag = self.focusOnDrag
             state.unlock()
             guard chord.tests(event.flags) else { return pass }
             // The hit test walks the application's tree — a web page nests dozens deep — so it
@@ -251,8 +268,9 @@ final class WindowMoveTap: NSObject {
                         point: event.location, written: probe.hit.window.origin)
             // The down being swallowed is the click that would have brought this window forward,
             // so the raise has to happen here or a window in the background slides about behind
-            // the one in front of it.
-            AXUIElementPerformAction(probe.window, kAXRaiseAction as CFString)
+            // the one in front of it — unless the user asked for the plain move, which is what
+            // someone lining two windows up side by side wants.
+            if focusOnDrag { AXUIElementPerformAction(probe.window, kAXRaiseAction as CFString) }
             return nil
 
         case .leftMouseDragged:

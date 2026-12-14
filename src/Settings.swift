@@ -30,6 +30,8 @@ final class Settings: ObservableObject {
         // way to say the same thing is how settings drift apart.
         static let windowMoveChord = "windowMoveChord"
         static let windowMoveReach = "windowMoveReach"
+        static let windowMoveFocus = "windowMoveFocus"
+        static let windowResize = "windowResize"
         static let switcher = "switcher"
         static let switcherChord = "switcherChord"
         static let switcherStyle = "switcherStyle"
@@ -137,6 +139,12 @@ final class Settings: ObservableObject {
             Key.windowMove: false,
             Key.windowMoveModifiers: Int(MoveChord.optionShift.flags.rawValue),
             Key.windowMoveReach: MoveReach.content.rawValue,
+            // On: the press a drag swallows is the click that would have raised the window, and a
+            // window dragged about behind another one is not what a drag was asked for.
+            Key.windowMoveFocus: true,
+            // Off: while it is on, a right-drag that belonged to an application belongs to the
+            // window instead, which is not a gesture to switch on for someone by default.
+            Key.windowResize: false,
             // Off: it takes ⌘⇥ away from the Dock, and nobody should discover that by accident.
             Key.switcher: false,
             // Option-Tab, not Command-Tab: the system's own chord cannot be taken away from it here,
@@ -194,6 +202,8 @@ final class Settings: ObservableObject {
         windowMoveModifiers = defaults.object(forKey: Key.windowMoveModifiers) as? Int
             ?? Int(MoveChord.optionShift.flags.rawValue)
         windowMoveReach = MoveReach(rawValue: defaults.string(forKey: Key.windowMoveReach) ?? "") ?? .content
+        windowMoveFocus = defaults.object(forKey: Key.windowMoveFocus) as? Bool ?? true
+        windowResize = defaults.object(forKey: Key.windowResize) as? Bool ?? false
         appVolume = defaults.object(forKey: Key.appVolume) as? Bool ?? false
         showVolumeItem = defaults.object(forKey: Key.showVolumeItem) as? Bool ?? false
         showVolumeItem = defaults.object(forKey: Key.showVolumeItem) as? Bool ?? false
@@ -261,6 +271,8 @@ final class Settings: ObservableObject {
         windowMoveModifiers = defaults.object(forKey: Key.windowMoveModifiers) as? Int
             ?? Int(MoveChord.optionShift.flags.rawValue)
         windowMoveReach = MoveReach(rawValue: defaults.string(forKey: Key.windowMoveReach) ?? "") ?? .content
+        windowMoveFocus = defaults.object(forKey: Key.windowMoveFocus) as? Bool ?? true
+        windowResize = defaults.object(forKey: Key.windowResize) as? Bool ?? false
         appVolume = defaults.object(forKey: Key.appVolume) as? Bool ?? false
         showVolumeItem = defaults.object(forKey: Key.showVolumeItem) as? Bool ?? false
         showVolumeItem = defaults.object(forKey: Key.showVolumeItem) as? Bool ?? false
@@ -389,6 +401,18 @@ final class Settings: ObservableObject {
     /// How much of a window the chord grabs.
     @Published var windowMoveReach: MoveReach {
         didSet { defaults.set(windowMoveReach.rawValue, forKey: Key.windowMoveReach) }
+    }
+
+    /// Whether a grabbed window is also brought to the front. On by default; off moves it about
+    /// where it lies, which is what someone lining two windows up wants.
+    @Published var windowMoveFocus: Bool {
+        didSet { defaults.set(windowMoveFocus, forKey: Key.windowMoveFocus) }
+    }
+
+    /// Resize a window by right-dragging it. Its own module: off, a right-drag belongs to the
+    /// application, which is where most applications want it.
+    @Published var windowResize: Bool {
+        didSet { defaults.set(windowResize, forKey: Key.windowResize) }
     }
 
     /// Bundle identifiers of the applications that keep a place in the bar, left to right, whether

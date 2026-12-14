@@ -20,7 +20,8 @@ if CommandLine.arguments.contains("--dump") {
     autoHide=\(settings.autoHide) barHeight=\(settings.barHeight) showTray=\(settings.showTray) \
     trayCollapsed=\(settings.trayCollapsed) currentSpaceOnly=\(settings.currentSpaceOnly) \
     windowMove=\(settings.windowMove) windowMoveChord=\(settings.windowMoveChord.title) \
-    windowMoveReach=\(settings.windowMoveReach.rawValue)
+    windowMoveReach=\(settings.windowMoveReach.rawValue) windowMoveFocus=\(settings.windowMoveFocus) \
+    windowResize=\(settings.windowResize)
     """
     // Which desktop the window server puts each window on, so "why is that window not on the bar" is
     // answerable from a dump rather than from a debugger.
@@ -251,6 +252,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .store(in: &cancellables)
 
         settings.$windowMoveReach
+            .dropFirst()
+            .removeDuplicates()
+            .sink { [weak self] _ in DispatchQueue.main.async { self?.updateRules() } }
+            .store(in: &cancellables)
+
+        // Bringing the window to the front is read off the tap thread at the grab, like the chord.
+        settings.$windowMoveFocus
+            .dropFirst()
+            .removeDuplicates()
+            .sink { [weak self] _ in DispatchQueue.main.async { self?.updateRules() } }
+            .store(in: &cancellables)
+
+        settings.$windowResize
             .dropFirst()
             .removeDuplicates()
             .sink { [weak self] _ in DispatchQueue.main.async { self?.updateRules() } }
@@ -648,9 +662,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// switch is still its own, and nothing here reaches into another module's rule.
     private func updateRules() {
         let mover = Feature.windowMove.isUnlocked && settings.windowMove
+        let resizer = Feature.windowResize.isUnlocked && settings.windowResize
         let switching = Feature.switcher.isUnlocked && settings.switcher
         mouse.move.update(chord: settings.windowMoveChord, reach: settings.windowMoveReach,
-                          zoomsDoubleClicks: settings.doubleClickZoom, enabled: mover)
+                          zoomsDoubleClicks: settings.doubleClickZoom,
+                          focusOnDrag: settings.windowMoveFocus, enabled: mover)
+        mouse.resize.update(enabled: resizer)
         mouse.zoom.setEnabled(settings.doubleClickZoom)
         switcher.configure(enabled: switching, chord: settings.switcherChord,
                            style: settings.switcherStyle, entry: settings.switcherEntries,
@@ -658,7 +675,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Two taps, two levels, two reasons: the mouse one sits where a mouse event is still a mouse
         // event, the key one upstream of the system's hotkeys. Each runs only while a rule of its own
         // kind wants it.
-        if settings.doubleClickZoom || mover {
+        if settings.doubleClickZoom || mover || resizer {
             mouse.start()
         } else {
             mouse.stop()

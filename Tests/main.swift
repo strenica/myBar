@@ -292,6 +292,84 @@ check("the bar does not zoom its own windows", !zoomsDoubleClick(middle, pid: 42
 check("a hit with no window behind it is not zoomed",
       !zoomsDoubleClick(ZoomHit(role: "AXGroup", ancestors: [], point: CGPoint(x: 500, y: 400), window: .zero)))
 
+// Right-drag resizing: where the press landed decides which edges move, and the frame follows the
+// pointer from the grab. The same `windowBox` as above: 100…900 across, 100…700 down.
+print("resizing by right-drag")
+func zone(_ point: CGPoint, in frame: CGRect = windowBox) -> ResizeZone {
+    Resize.zone(at: point, in: frame)
+}
+check("a press in the bottom-right corner grabs the bottom and the right",
+      zone(CGPoint(x: 890, y: 690)) == ResizeZone(horizontal: .end, vertical: .end))
+check("a press in the top-left corner grabs the other two",
+      zone(CGPoint(x: 110, y: 110)) == ResizeZone(horizontal: .start, vertical: .start))
+check("a press in the top-right corner grabs the right and the top",
+      zone(CGPoint(x: 890, y: 110)) == ResizeZone(horizontal: .end, vertical: .start))
+check("a press on a side grabs that side and leaves the height alone",
+      zone(CGPoint(x: 890, y: 400)) == ResizeZone(horizontal: .end, vertical: .none))
+check("a press just inside the top band grabs the top alone",
+      zone(CGPoint(x: 400, y: 110)) == ResizeZone(horizontal: .none, vertical: .start))
+check("a press at the exact edge is still that edge",
+      zone(CGPoint(x: 900, y: 700)) == ResizeZone(horizontal: .end, vertical: .end))
+check("a press one point past the band is the middle, not the side",
+      zone(CGPoint(x: 875, y: 400)) == ResizeZone(horizontal: .both, vertical: .both))
+check("a press in the middle resizes around the centre in both directions",
+      zone(CGPoint(x: 500, y: 400)) == ResizeZone(horizontal: .both, vertical: .both))
+// A band that scaled would leave a small window with no middle to grab; the cap is what keeps one.
+let smallBox = CGRect(x: 0, y: 0, width: 60, height: 60)
+check("a window smaller than two bands still has a middle",
+      zone(CGPoint(x: 30, y: 30), in: smallBox) == ResizeZone(horizontal: .both, vertical: .both))
+check("and its corner is still a corner",
+      zone(CGPoint(x: 4, y: 4), in: smallBox) == ResizeZone(horizontal: .start, vertical: .start))
+
+func resized(from grab: CGPoint, to point: CGPoint, in frame: CGRect = windowBox) -> CGRect {
+    Resize.frame(frame, from: grab, to: point, zone: Resize.zone(at: grab, in: frame))
+}
+let corner = CGPoint(x: 890, y: 690)
+check("dragging a corner out grows the window by the distance the pointer travelled",
+      resized(from: corner, to: CGPoint(x: 990, y: 790)) == CGRect(x: 100, y: 100, width: 900, height: 700))
+check("dragging it back in shrinks the window instead",
+      resized(from: corner, to: CGPoint(x: 790, y: 590)) == CGRect(x: 100, y: 100, width: 700, height: 500))
+check("the corner being dragged keeps its opposite corner exactly where it was",
+      resized(from: corner, to: CGPoint(x: 990, y: 790)).minX == windowBox.minX
+      && resized(from: corner, to: CGPoint(x: 990, y: 790)).minY == windowBox.minY)
+let side = CGPoint(x: 110, y: 400)
+check("dragging the left edge out widens the window without moving its right edge",
+      resized(from: side, to: CGPoint(x: 60, y: 500)) == CGRect(x: 50, y: 100, width: 850, height: 600))
+check("a side drag ignores the movement across it",
+      resized(from: side, to: CGPoint(x: 60, y: 500)) == resized(from: side, to: CGPoint(x: 60, y: 300)))
+check("dragging the bottom edge down makes the window taller and leaves the width alone",
+      resized(from: CGPoint(x: 400, y: 690), to: CGPoint(x: 500, y: 740))
+      == CGRect(x: 100, y: 100, width: 800, height: 650))
+check("the middle grows around the centre: both edges move, and the centre stays",
+      resized(from: CGPoint(x: 500, y: 400), to: CGPoint(x: 520, y: 420))
+      == CGRect(x: 80, y: 80, width: 840, height: 640))
+check("the same from the middle inwards",
+      resized(from: CGPoint(x: 500, y: 400), to: CGPoint(x: 480, y: 380))
+      == CGRect(x: 120, y: 120, width: 760, height: 560))
+check("a window never takes a size below the floor, and the edges it was not dragged from stay put",
+      resized(from: corner, to: CGPoint(x: 0, y: 690))
+      == CGRect(x: 100, y: 100, width: Resize.minimum.width, height: 600))
+check("the same from the left edge, which moves the origin to keep the right edge still",
+      resized(from: side, to: CGPoint(x: 2000, y: 400)) == CGRect(x: 860, y: 100, width: 40, height: 600))
+check("a half point the pointer moved is not rounded away",
+      resized(from: corner, to: CGPoint(x: 890.5, y: 690.5)).size == CGSize(width: 800.5, height: 600.5))
+check("how many events the drag took does not change the frame: each is measured from the grab",
+      resized(from: corner, to: CGPoint(x: 910, y: 690)) == CGRect(x: 100, y: 100, width: 820, height: 600))
+check("nothing is written for a pointer that has not moved",
+      resized(from: corner, to: corner) == windowBox)
+
+// Who a right-drag belongs to.
+func grabs(_ hit: ZoomHit, pid: pid_t = 900, own: pid_t = 4242) -> Bool {
+    Resize.claims(hit: hit, pid: pid, own: own)
+}
+check("a press on an application's window is the resizer's", grabs(middle))
+check("the bar never resizes its own windows", !grabs(middle, pid: 4242))
+check("a window that has no pid is not resized", !grabs(middle, pid: 0))
+check("a hit with no window behind it is not resized",
+      !grabs(ZoomHit(role: "AXGroup", ancestors: [], point: CGPoint(x: 500, y: 400), window: .zero)))
+check("a press reported outside the window it found is not a resize of it",
+      !grabs(ZoomHit(role: "AXGroup", ancestors: [], point: CGPoint(x: 5000, y: 400), window: windowBox)))
+
 print("the command-tab switcher")
 var switcherList = SwitchList([window(1, 10), window(2, 10), window(3, 10)])
 check("a new list starts on the window in front", switcherList.selected?.id == 1)

@@ -115,6 +115,31 @@ enum AX {
         }
     }
 
+    /// Resizes a window without asking for a position.
+    ///
+    /// The half a resize write is: an edge that moves the origin as well as the size is two writes,
+    /// and which one goes first is the resizer's business, not this function's.
+    static func setSize(_ size: CGSize, of window: AXUIElement) {
+        var extent = size
+        if let value = AXValueCreate(.cgSize, &extent) {
+            AXUIElementSetAttributeValue(window, kAXSizeAttribute as CFString, value)
+        }
+    }
+
+    /// Whether the window will take a size at all.
+    ///
+    /// A dialog, a palette, a window in a full-screen Space all refuse one. Asked once before a
+    /// resize gesture is claimed, so a window that cannot be resized keeps the gesture it had.
+    /// The timeout is set here because the answer is a round trip to the application, and a hung
+    /// application must not stall the event tap that asked.
+    static func canResize(_ window: AXUIElement) -> Bool {
+        AXUIElementSetMessagingTimeout(window, 0.2)
+        var settable = DarwinBoolean(false)
+        guard AXUIElementIsAttributeSettable(window, kAXSizeAttribute as CFString, &settable) == .success
+        else { return false }
+        return settable.boolValue
+    }
+
     /// The element under a point, the roles between it and its window, and that window.
     ///
     /// `AXUIElementCopyElementAtPosition` is a round trip to whichever application owns the point,
