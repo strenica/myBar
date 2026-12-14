@@ -15,6 +15,7 @@ final class Settings: ObservableObject {
         static let showTitles = "showTitles"
         static let appVolume = "appVolume"
         static let appVolumeLevels = "appVolumeLevels"
+        static let showVolumeItem = "showVolumeItem"
         static let keepDisplayAwake = "keepDisplayAwake"
         static let iconSize = "iconSize"
         static let cover = "coverMode"
@@ -123,6 +124,8 @@ final class Settings: ObservableObject {
             // on, never one that is on at launch. The levels are content, like pins: they stay.
             Key.appVolume: false,
             Key.appVolumeLevels: [String: Double](),
+            // Off: nothing in the menu bar until it is asked for.
+            Key.showVolumeItem: false,
             // Draw over a window that slides onto the bar, rather than disappearing under it.
             // A fullscreen Space and a video fullscreen still take the bar away.
             Key.cover: CoverMode.stayOnTop.rawValue,
@@ -192,6 +195,8 @@ final class Settings: ObservableObject {
             ?? Int(MoveChord.optionShift.flags.rawValue)
         windowMoveReach = MoveReach(rawValue: defaults.string(forKey: Key.windowMoveReach) ?? "") ?? .content
         appVolume = defaults.object(forKey: Key.appVolume) as? Bool ?? false
+        showVolumeItem = defaults.object(forKey: Key.showVolumeItem) as? Bool ?? false
+        showVolumeItem = defaults.object(forKey: Key.showVolumeItem) as? Bool ?? false
         appVolumeLevels = (defaults.dictionary(forKey: Key.appVolumeLevels) as? [String: Double]) ?? [:]
         switcher = defaults.object(forKey: Key.switcher) as? Bool ?? false
         switcherChord = SwitchChord(rawValue: defaults.string(forKey: Key.switcherChord) ?? "") ?? .optionTab
@@ -257,6 +262,8 @@ final class Settings: ObservableObject {
             ?? Int(MoveChord.optionShift.flags.rawValue)
         windowMoveReach = MoveReach(rawValue: defaults.string(forKey: Key.windowMoveReach) ?? "") ?? .content
         appVolume = defaults.object(forKey: Key.appVolume) as? Bool ?? false
+        showVolumeItem = defaults.object(forKey: Key.showVolumeItem) as? Bool ?? false
+        showVolumeItem = defaults.object(forKey: Key.showVolumeItem) as? Bool ?? false
         appVolumeLevels = (defaults.dictionary(forKey: Key.appVolumeLevels) as? [String: Double]) ?? [:]
         switcher = defaults.object(forKey: Key.switcher) as? Bool ?? false
         switcherChord = SwitchChord(rawValue: defaults.string(forKey: Key.switcherChord) ?? "") ?? .optionTab
@@ -541,6 +548,11 @@ final class Settings: ObservableObject {
 
     @Published var appVolumeLevels: [String: Double] {
         didSet { defaults.set(appVolumeLevels, forKey: Key.appVolumeLevels) }
+    }
+
+    /// The mixer in the menu bar: a speaker in the menu bar that opens the same levels.
+    @Published var showVolumeItem: Bool {
+        didSet { defaults.set(showVolumeItem, forKey: Key.showVolumeItem) }
     }
 
     /// Also hold off display sleep while the wake state is on (`caffeinate -d` as well as `-i`).

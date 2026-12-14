@@ -43,7 +43,7 @@ if CommandLine.arguments.contains("--dump") {
 // changes nothing anyone can hear or see.
 if CommandLine.arguments.contains("--volume-probe") {
     let mixer = AppVolumeMixer.shared
-    let apps = AppVolumeMixer.audioApps()
+    let apps = AppVolumeMixer.apps()
     let held = Settings.shared.appVolumeLevels
     let built = mixer.apply(levels: held, apps: apps)
     print("apps=\(apps.count) levels=\(held.count) built=\(built) running=\(mixer.isRunning) " +
@@ -97,6 +97,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Per-application volume: one graph for every application that is not at full volume.
     private let volume = AppVolumeMixer.shared
     private var volumeWatch: Timer?
+    /// The menu-bar speaker: a module of its own, so it exists only while it is asked for.
+    private let volumeItem = VolumeItem()
     private var strips: [Strip] = []
     /// The display the bar lives on, by display id, resolved once at launch.
     ///
@@ -195,6 +197,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .dropFirst()
             .removeDuplicates()
             .sink { [weak self] _ in DispatchQueue.main.async { self?.updateVolume() } }
+            .store(in: &cancellables)
+
+        settings.$showVolumeItem
+            .dropFirst()
+            .removeDuplicates()
+            .sink { [weak self] _ in DispatchQueue.main.async { self?.updateVolumeItem() } }
             .store(in: &cancellables)
 
         settings.$windowMove
@@ -448,24 +456,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// The graph is what mutes a tapped application: it plays back through `volume` or not at all, so
     /// the one thing that must never happen is leaving it up after the module is switched off.
     private func updateVolume() {
+        updateVolumeItem()
         guard Feature.appVolume.isUnlocked, settings.appVolume else {
             volumeWatch?.invalidate()
             volumeWatch = nil
             volume.stop()
             return
         }
-        _ = volume.apply(levels: settings.appVolumeLevels, apps: AppVolumeMixer.audioApps())
+        _ = volume.apply(levels: settings.appVolumeLevels, apps: AppVolumeMixer.apps())
         guard volumeWatch == nil else { return }
         // An application that starts playing is a tap that has to be added, and one that quits is a
         // tap that has to go. Two seconds is a mixer's worth of latency, not a UI's.
         let ticker = Timer(timeInterval: 2, repeats: true) { [weak self] _ in
             guard let self else { return }
             _ = self.volume.apply(levels: self.settings.appVolumeLevels,
-                                  apps: AppVolumeMixer.audioApps())
+                                  apps: AppVolumeMixer.apps())
         }
         ticker.tolerance = 0.5
         RunLoop.main.add(ticker, forMode: .common)
         volumeWatch = ticker
+    }
+
+    /// The menu-bar speaker exists while the module is on and its own switch is on. Both, because a
+    /// speaker that opens levels for a module that is off would do nothing when moved.
+    private func updateVolumeItem() {
+        if Feature.appVolume.isUnlocked, settings.appVolume, settings.showVolumeItem {
+            volumeItem.show()
+        } else {
+            volumeItem.hide()
+        }
     }
 
     // MARK: occlusion

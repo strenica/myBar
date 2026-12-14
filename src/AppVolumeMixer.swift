@@ -1,6 +1,62 @@
 import AppKit
 import CoreAudio
 
+/// The system output volume: the lane at the top of a mixer.
+///
+/// A device may offer one volume for the whole device or one per channel — the AirPods here offer
+/// the channels only, which is why reading the main element alone answered nothing.
+enum SystemVolume {
+    /// 0…1, or nil when the device offers no volume at all (some USB and virtual devices do not).
+    static func level() -> Double? {
+        guard let device = outputDevice() else { return nil }
+        if let whole = read(device, element: kAudioObjectPropertyElementMain) { return Double(whole) }
+        let channels = [read(device, element: 1), read(device, element: 2)].compactMap { $0 }
+        guard !channels.isEmpty else { return nil }
+        return Double(channels.reduce(0, +) / Float32(channels.count))
+    }
+
+    static func set(_ level: Double) {
+        guard let device = outputDevice() else { return }
+        let value = Float32(min(1, max(0, level)))
+        if write(device, element: kAudioObjectPropertyElementMain, value) { return }
+        _ = write(device, element: 1, value)
+        _ = write(device, element: 2, value)
+    }
+
+    static func outputDevice() -> AudioObjectID? {
+        var address = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDefaultOutputDevice,
+                                                 mScope: kAudioObjectPropertyScopeGlobal,
+                                                 mElement: kAudioObjectPropertyElementMain)
+        var device: AudioObjectID = 0
+        var size = UInt32(MemoryLayout<AudioObjectID>.size)
+        guard AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &size, &device) == noErr,
+              device != 0 else { return nil }
+        return device
+    }
+
+    private static func read(_ device: AudioObjectID, element: UInt32) -> Float32? {
+        var address = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyVolumeScalar,
+                                                 mScope: kAudioObjectPropertyScopeOutput,
+                                                 mElement: element)
+        guard AudioObjectHasProperty(device, &address) else { return nil }
+        var value: Float32 = 0
+        var size = UInt32(MemoryLayout<Float32>.size)
+        return AudioObjectGetPropertyData(device, &address, 0, nil, &size, &value) == noErr ? value : nil
+    }
+
+    private static func write(_ device: AudioObjectID, element: UInt32, _ value: Float32) -> Bool {
+        var address = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyVolumeScalar,
+                                                 mScope: kAudioObjectPropertyScopeOutput,
+                                                 mElement: element)
+        var settable: DarwinBoolean = false
+        guard AudioObjectHasProperty(device, &address),
+              AudioObjectIsPropertySettable(device, &address, &settable) == noErr, settable.boolValue
+        else { return false }
+        var level = value
+        return AudioObjectSetPropertyData(device, &address, 0, nil, UInt32(MemoryLayout<Float32>.size), &level) == noErr
+    }
+}
+
 /// Per-application volume: one process tap per application whose level is not 100 %, all carried by
 /// one private aggregate device, and one render callback that scales each tap into the output.
 ///
@@ -13,8 +69,7 @@ import CoreAudio
 ///   output is a buffer of the same shape (4096 B, 512 frames): 55 callbacks in 600 ms.
 /// - A tap created with `.mutedWhenTapped` is the only copy of that application's sound, so if the
 ///   render callback does not run, that application is silent. Every failure path below therefore
-///   tears the tap down again rather than leaving it muted; the callback is started before the tap
-///   can be heard, and `stop()` puts the audio back.
+///   tears the tap down again rather than leaving it muted, and `stop()` puts the audio back.
 final class AppVolumeMixer {
     /// The one mixer: the delegate builds and tears it down, and the volume page reports on it.
     static let shared = AppVolumeMixer()
@@ -24,7 +79,7 @@ final class AppVolumeMixer {
     private static let untouched = 0.999
 
     private struct Tap {
-        let pid: pid_t
+        /// The row this tap belongs to: one tap per application, covering every one of its processes.
         let bundleID: String
         let object: AudioObjectID
         let uid: String
@@ -37,34 +92,31 @@ final class AppVolumeMixer {
     /// store is atomic on this architecture, and a callback that sees last poll's value for one
     /// buffer is a slider moving one frame late.
     private var gains: UnsafeMutablePointer<Float>?
-    private var gainCount = 0
-
-    /// Build the graph for whichever applications are below 100 %, and set the levels of the ones
-    /// already tapped. Returns false when the graph could not be built and nothing is being changed.
-    @discardableResult
-    func apply(levels: [String: Double], apps: [AudioApp]) -> Bool {
-        let wanted = apps.filter { $0.pid > 0 && AppVolume.level(for: $0.bundleID, in: levels) < Self.untouched }
-        let wantedPids = Set(wanted.map(\.pid))
-        if Set(taps.map(\.pid)) != wantedPids {
-            return rebuild(for: wanted, levels: levels)
-        }
-        if gains == nil || gainCount != taps.count { return rebuild(for: wanted, levels: levels) }
-        for (index, tap) in taps.enumerated() {
-            gains?[index] = Float(AppVolume.level(for: tap.bundleID, in: levels))
-        }
-        return true
-    }
-
-    var isRunning: Bool { proc != nil }
 
     /// Why the last build refused, if it did: 0 when it worked. Nothing on screen can say this, and
-    /// a refused build is silent, so it is kept where `--volume-probe` can read it.
+    /// a refused build is silent, so it is kept where `--volume-probe` and the page can read it.
     private(set) var failure: OSStatus = noErr
     private(set) var tapCount = 0
 
     /// The result of the last teardown. A graph that will not go away is worse than one that would
     /// not build: it holds the hardware and the application stays muted by a tap nobody is mixing.
     private(set) var teardown: OSStatus = noErr
+
+    var isRunning: Bool { proc != nil }
+
+    /// Build the graph for whichever applications are below 100 %, and set the levels of the ones
+    /// already tapped. Returns false when the graph could not be built and nothing is being changed.
+    @discardableResult
+    func apply(levels: [String: Double], apps: [AudioApp]) -> Bool {
+        let wanted = apps.filter { !$0.pids.isEmpty && AppVolume.level(for: $0.bundleID, in: levels) < Self.untouched }
+        guard gains != nil, Set(taps.map(\.bundleID)) == Set(wanted.map(\.bundleID)) else {
+            return rebuild(for: wanted, levels: levels)
+        }
+        for (index, tap) in taps.enumerated() {
+            gains?[index] = Float(AppVolume.level(for: tap.bundleID, in: levels))
+        }
+        return true
+    }
 
     /// Take the whole graph away: the hardware hears every application again.
     func stop() {
@@ -86,7 +138,7 @@ final class AppVolumeMixer {
         taps = []
         gains?.deallocate()
         gains = nil
-        gainCount = 0
+        tapCount = 0
     }
 
     deinit { stop() }
@@ -98,15 +150,18 @@ final class AppVolumeMixer {
         failure = noErr
         guard !apps.isEmpty else { return true }
         guard #available(macOS 14.2, *) else { failure = -1; return false }
-        guard let outputUID = Self.uid(of: Self.defaultOutput()) else { failure = -3; return false }
+        guard let outputUID = Self.uid(of: SystemVolume.outputDevice()) else { failure = -3; return false }
 
         // Taps first: a failure here means nothing is muted and nothing is heard differently.
         for app in apps {
-            guard let processObject = Self.processObject(for: app.pid) else { continue }
-            let description = CATapDescription(stereoMixdownOfProcesses: [processObject])
+            // Every process of the application at once: a browser plays from a helper, and one tap
+            // covers the application and its helpers together.
+            let objects = app.pids.compactMap { Self.processObject(for: $0) }
+            guard !objects.isEmpty else { continue }
+            let description = CATapDescription(stereoMixdownOfProcesses: objects)
             // The tap replaces the application's own sound, so it is never heard twice — and only
-            // once the callback below is running, which is why the device is started before this
-            // is true of any tap.
+            // once the callback below is running, which is why the device is started before this is
+            // true of any tap.
             description.muteBehavior = .mutedWhenTapped
             description.name = "myBar \(app.name)"
             description.isPrivate = true
@@ -117,14 +172,10 @@ final class AppVolumeMixer {
                 if failure == noErr { failure = tapStatus == noErr ? -4 : tapStatus }
                 continue
             }
-            taps.append(Tap(pid: app.pid, bundleID: app.bundleID, object: object, uid: tapUID))
+            taps.append(Tap(bundleID: app.bundleID, object: object, uid: tapUID))
         }
         tapCount = taps.count
         guard !taps.isEmpty else { if failure == noErr { failure = -5 }; return false }
-
-        let tapList: [[String: Any]] = taps.map {
-            [kAudioSubTapUIDKey: $0.uid, kAudioSubTapDriftCompensationKey: 1]
-        }
 
         let description: [String: Any] = [
             kAudioAggregateDeviceNameKey: "myBar Volume",
@@ -133,7 +184,9 @@ final class AppVolumeMixer {
             kAudioAggregateDeviceIsStackedKey: 0,
             kAudioAggregateDeviceMainSubDeviceKey: outputUID,
             kAudioAggregateDeviceSubDeviceListKey: [[kAudioSubDeviceUIDKey: outputUID]],
-            kAudioAggregateDeviceTapListKey: tapList
+            kAudioAggregateDeviceTapListKey: taps.map {
+                [kAudioSubTapUIDKey: $0.uid, kAudioSubTapDriftCompensationKey: 1]
+            }
         ]
         var made: AudioObjectID = 0
         let aggregateStatus = AudioHardwareCreateAggregateDevice(description as CFDictionary, &made)
@@ -148,7 +201,6 @@ final class AppVolumeMixer {
         let buffer = UnsafeMutablePointer<Float>.allocate(capacity: taps.count)
         buffer.initialize(repeating: 1, count: taps.count)
         gains = buffer
-        gainCount = taps.count
         for (index, tap) in taps.enumerated() {
             buffer[index] = Float(AppVolume.level(for: tap.bundleID, in: levels))
         }
@@ -185,8 +237,8 @@ final class AppVolumeMixer {
     /// silent — a refused tap is simply no sound changed, and no error on screen.
     static func tapAvailability() -> OSStatus {
         guard #available(macOS 14.2, *) else { return -1 }
-        guard let quiet = audioApps().first(where: { !$0.playing }),
-              let object = processObject(for: quiet.pid) else { return -2 }
+        guard let quiet = apps().first(where: { !$0.playing && $0.pids.contains(where: { processObject(for: $0) != nil }) }),
+              let object = quiet.pids.lazy.compactMap({ processObject(for: $0) }).first else { return -2 }
         let description = CATapDescription(stereoMixdownOfProcesses: [object])
         description.muteBehavior = .unmuted          // nothing is silenced by asking
         description.name = "myBar availability"
@@ -199,14 +251,17 @@ final class AppVolumeMixer {
 
     // MARK: CoreAudio lookups
 
-    private static func defaultOutput() -> AudioObjectID {
-        var address = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDefaultOutputDevice,
+    private static func uid(of object: AudioObjectID?) -> String? {
+        guard let object else { return nil }
+        var address = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyDeviceUID,
                                                  mScope: kAudioObjectPropertyScopeGlobal,
                                                  mElement: kAudioObjectPropertyElementMain)
-        var device: AudioObjectID = 0
-        var size = UInt32(MemoryLayout<AudioObjectID>.size)
-        AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &size, &device)
-        return device
+        var value: CFString?
+        var size = UInt32(MemoryLayout<CFString?>.size)
+        let status = withUnsafeMutablePointer(to: &value) {
+            AudioObjectGetPropertyData(object, &address, 0, nil, &size, $0)
+        }
+        return status == noErr ? value as String? : nil
     }
 
     /// A tap's own uid, which is how it is named in an aggregate device.
@@ -222,21 +277,15 @@ final class AppVolumeMixer {
         return status == noErr ? value as String? : nil
     }
 
-    /// A device's uid, which is how it is named in an aggregate device.
-    private static func uid(of object: AudioObjectID) -> String? {
-        var address = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyDeviceUID,
-                                                 mScope: kAudioObjectPropertyScopeGlobal,
-                                                 mElement: kAudioObjectPropertyElementMain)
-        var value: CFString?
-        var size = UInt32(MemoryLayout<CFString?>.size)
-        let status = withUnsafeMutablePointer(to: &value) {
-            AudioObjectGetPropertyData(object, &address, 0, nil, &size, $0)
-        }
-        return status == noErr ? value as String? : nil
-    }
-
     /// The CoreAudio object for a process, which is what a tap description wants (not the pid).
     private static func processObject(for pid: pid_t) -> AudioObjectID? {
+        guard let processes = processObjects() else { return nil }
+        for (object, processPID) in processes where processPID == pid { return object }
+        return nil
+    }
+
+    /// Every process object CoreAudio knows, with its pid.
+    private static func processObjects() -> [(AudioObjectID, pid_t)]? {
         var address = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyProcessObjectList,
                                                  mScope: kAudioObjectPropertyScopeGlobal,
                                                  mElement: kAudioObjectPropertyElementMain)
@@ -246,6 +295,8 @@ final class AppVolumeMixer {
         var objects = [AudioObjectID](repeating: 0, count: Int(size) / MemoryLayout<AudioObjectID>.size)
         guard AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &size, &objects) == noErr
         else { return nil }
+
+        var found: [(AudioObjectID, pid_t)] = []
         for object in objects {
             var pidAddress = AudioObjectPropertyAddress(mSelector: kAudioProcessPropertyPID,
                                                         mScope: kAudioObjectPropertyScopeGlobal,
@@ -253,24 +304,54 @@ final class AppVolumeMixer {
             var value: pid_t = 0
             var valueSize = UInt32(MemoryLayout<pid_t>.size)
             guard AudioObjectGetPropertyData(object, &pidAddress, 0, nil, &valueSize, &value) == noErr else { continue }
-            if value == pid { return object }
+            found.append((object, value))
         }
-        return nil
+        return found
     }
 
-    /// The applications CoreAudio knows about, with whether they are making sound and what they are
-    /// called. No permission is needed for any of this.
-    static func audioApps() -> [AudioApp] {
-        var address = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyProcessObjectList,
-                                                 mScope: kAudioObjectPropertyScopeGlobal,
-                                                 mElement: kAudioObjectPropertyElementMain)
-        var size: UInt32 = 0
-        guard AudioObjectGetPropertyDataSize(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &size) == noErr,
-              size > 0 else { return [] }
-        var objects = [AudioObjectID](repeating: 0, count: Int(size) / MemoryLayout<AudioObjectID>.size)
-        guard AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &size, &objects) == noErr
-        else { return [] }
+    // MARK: the rows
 
+    /// Every running application, with what CoreAudio knows about its sound.
+    ///
+    /// The rows are applications, not processes: a browser plays from a helper, and "Helium 40 %" is
+    /// what a mixer should say. A process no application claims — a WebKit audio process has no
+    /// regular application of its own — becomes its own row rather than being dropped, because a row
+    /// that is missing is an application nobody can turn down.
+    static func apps() -> [AudioApp] {
+        let processes = audioProcesses()
+        var apps: [AudioApp] = []
+        var claimed = Set<pid_t>()
+
+        for application in NSWorkspace.shared.runningApplications
+        where application.activationPolicy == .regular && application.processIdentifier > 0 {
+            guard let bundle = application.bundleIdentifier, !bundle.isEmpty else { continue }
+            let mine = processes.filter { $0.bundle == bundle || $0.bundle.hasPrefix(bundle + ".") }
+            claimed.formUnion(mine.map(\.pid))
+            apps.append(AudioApp(bundleID: bundle,
+                                 name: application.localizedName ?? bundle,
+                                 icon: application.icon,
+                                 pids: mine.map(\.pid),
+                                 playing: mine.contains { $0.playing }))
+        }
+
+        for process in processes where process.playing && !claimed.contains(process.pid) {
+            let name = NSRunningApplication(processIdentifier: process.pid)?.localizedName
+                ?? (process.bundle.split(separator: ".").last.map(String.init) ?? process.bundle)
+            apps.append(AudioApp(bundleID: process.bundle, name: name, icon: nil,
+                                 pids: [process.pid], playing: true))
+        }
+        return apps
+    }
+
+    private struct AudioProcess {
+        let pid: pid_t
+        let bundle: String
+        let playing: Bool
+    }
+
+    /// Every process CoreAudio is carrying audio for, with its bundle and whether it is producing.
+    private static func audioProcesses() -> [AudioProcess] {
+        guard let objects = processObjects() else { return [] }
         func number(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector) -> UInt32 {
             var address = AudioObjectPropertyAddress(mSelector: selector, mScope: kAudioObjectPropertyScopeGlobal,
                                                      mElement: kAudioObjectPropertyElementMain)
@@ -289,33 +370,20 @@ final class AppVolumeMixer {
             return status == noErr ? value as String? : nil
         }
 
-        var apps: [AudioApp] = []
-        for object in objects {
-            let pid = pid_t(bitPattern: number(object, kAudioProcessPropertyPID))
+        var found: [AudioProcess] = []
+        for (object, pid) in objects {
             guard pid > 0, pid != getpid() else { continue }
-            let bundle = text(object, kAudioProcessPropertyBundleID) ?? ""
-            guard !bundle.isEmpty else { continue }
-            // A grid of helper processes is one application to the user: keep the one that is
-            // playing, or the first seen.
-            let playing = number(object, kAudioProcessPropertyIsRunningOutput) != 0
-            let name = NSRunningApplication(processIdentifier: pid)?.localizedName
-                ?? bundle.split(separator: ".").last.map(String.init) ?? bundle
-            if let index = apps.firstIndex(where: { $0.bundleID == bundle }) {
-                if playing && !apps[index].playing {
-                    apps[index] = AudioApp(bundleID: bundle, pid: pid, name: apps[index].name, playing: true)
-                }
-                continue
-            }
-            apps.append(AudioApp(bundleID: bundle, pid: pid, name: name, playing: playing))
+            guard let bundle = text(object, kAudioProcessPropertyBundleID), !bundle.isEmpty else { continue }
+            found.append(AudioProcess(pid: pid, bundle: bundle,
+                                      playing: number(object, kAudioProcessPropertyIsRunningOutput) != 0))
         }
-        return apps
+        return found
     }
 }
 
-/// The applications the volume page draws, refreshed while that page is open.
+/// The applications the mixer draws, refreshed while something is showing them.
 ///
-/// A timer rather than the bar's poll: this is about what CoreAudio is doing, not about windows, and
-/// the page is the only thing that reads it.
+/// A timer rather than the bar's poll: this is about what CoreAudio is doing, not about windows.
 final class VolumeList: ObservableObject {
     static let shared = VolumeList()
     @Published private(set) var apps: [AudioApp] = []
@@ -336,7 +404,7 @@ final class VolumeList: ObservableObject {
     }
 
     private func refresh() {
-        let found = AppVolumeMixer.audioApps()
+        let found = AppVolumeMixer.apps()
         if found != apps { apps = found }
     }
 }

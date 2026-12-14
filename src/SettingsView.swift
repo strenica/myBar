@@ -1,4 +1,5 @@
 import AppKit
+import CoreAudio
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -79,7 +80,7 @@ struct SettingsView: View {
         case .buttons: buttonsPage
         case .access: accessPage
         case .modules: modulesPage
-        case .volume: volumePage
+        case .moduleVolume: volumePage
         case .pins: pinsPage
         case .sleep: sleepPage
         case .about: aboutPage
@@ -327,6 +328,12 @@ struct SettingsView: View {
     /// the switch disabled: a feature that vanishes is a feature nobody knows is for sale.
     private var modulesPage: some View {
         Form {
+            Section("Volume") {
+                Toggle("Set a level for each application", isOn: $settings.appVolume)
+                caption(Feature.appVolume.summary)
+                Button("Open the mixer…") { nav.page = .moduleVolume }
+                    .disabled(!settings.appVolume)
+            }
             Section(Feature.windowMove.title) {
                 Toggle("On", isOn: $settings.windowMove)
                     .disabled(!Feature.windowMove.isUnlocked)
@@ -388,33 +395,52 @@ struct SettingsView: View {
         .formStyle(.grouped)
     }
 
-    /// One slider per application that makes a sound, the way a Windows mixer has it, plus one for
-    /// every application that already has a level of its own.
+    /// The mixer: the output and its level at the top, then one row per running application, each
+    /// with its own icon, slider and number — the Windows mixer, in this system's materials.
     private var volumePage: some View {
         Form {
-            Section("Per-application volume") {
+            Section {
                 Toggle("Set a level for each application", isOn: $settings.appVolume)
-                caption("macOS has no volume of its own for an application, so a level below 100 % is done here: that application's sound is captured, scaled and played back. Needs the audio-capture permission the first time, and macOS 14.2 or later.")
+                caption("macOS has no volume of its own for an application, so a level below 100 % is done here: that application's sound is captured, scaled and played back. Applications at 100 % are not touched at all.")
                 if settings.appVolume {
-                    caption(mixerStatus)
+                    Toggle("Show a speaker in the menu bar", isOn: $settings.showVolumeItem)
+                    caption("The same list, one click from the top of the screen. Off, the menu bar is left as it was.")
                 }
+                caption(mixerStatus)
             }
 
-            Section("Making a sound") {
+            Section("Output") {
+                mixerRow(icon: Image(systemName: "hifispeaker.fill"),
+                         name: deviceName, detail: "System volume", playing: true,
+                         level: Binding(get: { SystemVolume.level() ?? 1 }, set: { SystemVolume.set($0) }))
+            }
+
+            Section("Applications") {
                 ForEach(rows, id: \.bundleID) { app in
-                    HStack(spacing: 8) {
-                        Text(app.name)
-                        Slider(value: level(app.bundleID), in: 0...1)
-                        Text("\(Int((AppVolume.level(for: app.bundleID, in: settings.appVolumeLevels) * 100).rounded())) %")
-                            .monospacedDigit()
-                            .foregroundStyle(.secondary)
-                            .frame(width: 44, alignment: .trailing)
+                    mixerRow(icon: app.icon.map { Image(nsImage: $0).resizable() }
+                                ?? Image(systemName: "app.dashed"),
+                             name: app.name,
+                             detail: app.playing ? "playing" : "not playing",
+                             playing: app.playing,
+                             level: level(app.bundleID))
+                }
+                if rows.isEmpty { caption("Nothing is open.") }
+            }
+
+            if !asleep.isEmpty {
+                Section("Set, but not running") {
+                    ForEach(asleep, id: \.bundleID) { entry in
+                        HStack {
+                            Text(entry.bundleID).font(.system(size: 11)).foregroundStyle(.secondary)
+                            Spacer()
+                            Text("\(Int((entry.level * 100).rounded())) %")
+                                .monospacedDigit().foregroundStyle(.secondary)
+                            Button("Forget") { settings.appVolumeLevels.removeValue(forKey: entry.bundleID) }
+                                .buttonStyle(.link)
+                        }
                     }
+                    caption("A level is kept for the application, not for this window: it comes back with the application.")
                 }
-                if rows.isEmpty {
-                    caption("Nothing is making a sound right now.")
-                }
-                caption("A level is kept for the application, not for this window: it is still there after the application quits and comes back.")
             }
         }
         .formStyle(.grouped)
@@ -422,9 +448,50 @@ struct SettingsView: View {
         .onDisappear { VolumeList.shared.stop() }
     }
 
-    /// The rows: what is playing now, and anything else with a level of its own.
+    /// One line of the mixer: icon, name, slider, number.
+    private func mixerRow(icon: Image, name: String, detail: String, playing: Bool,
+                          level: Binding<Double>) -> some View {
+        HStack(spacing: 10) {
+            icon
+                .renderingMode(.original)
+                .aspectRatio(contentMode: .fit)
+                .frame(width: 18, height: 18)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(name).font(.system(size: 12))
+                Text(detail).font(.system(size: 9)).foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 8)
+            Slider(value: level, in: 0...1)
+                .frame(width: 150)
+            Text("\(Int((level.wrappedValue * 100).rounded()))")
+                .font(.system(size: 11, design: .rounded))
+                .monospacedDigit()
+                .foregroundStyle(.secondary)
+                .frame(width: 26, alignment: .trailing)
+        }
+        .opacity(playing ? 1 : 0.7)
+    }
+
+    private var deviceName: String {
+        guard let device = SystemVolume.outputDevice() else { return "Output" }
+        var address = AudioObjectPropertyAddress(mSelector: kAudioObjectPropertyName,
+                                                 mScope: kAudioObjectPropertyScopeGlobal,
+                                                 mElement: kAudioObjectPropertyElementMain)
+        var value: CFString?
+        var size = UInt32(MemoryLayout<CFString?>.size)
+        _ = withUnsafeMutablePointer(to: &value) {
+            AudioObjectGetPropertyData(device, &address, 0, nil, &size, $0)
+        }
+        return value as String? ?? "Output"
+    }
+
+    /// The rows: every running application, the ones making a sound first.
     private var rows: [AudioApp] {
         AppVolume.rows(running: volumeApps, saved: settings.appVolumeLevels)
+    }
+
+    private var asleep: [(bundleID: String, level: Double)] {
+        AppVolume.asleep(running: volumeApps, saved: settings.appVolumeLevels)
     }
 
     @ObservedObject private var volume = VolumeList.shared
@@ -441,9 +508,9 @@ struct SettingsView: View {
             return "The audio graph could not be taken apart (status \(mixer.teardown)). Switch this off and back on, or restart the bar, to give every application its own sound again."
         }
         if mixer.isRunning {
-            return "Running: every application below 100 % is played back through here at its own level. Applications at 100 % are not touched at all. Switching this off, or quitting the bar, gives every application its own sound back."
+            return "Running, with \(mixer.tapCount) application(s) captured. Switching this off, or quitting the bar, gives every application its own sound back."
         }
-        return "Not running yet. It starts as soon as an application is below 100 % — and the first time, macOS asks for permission to capture another application's audio. Without that permission nothing is changed; with it, an application below 100 % is heard through the bar."
+        return "Not running yet: it starts as soon as an application is below 100 %. The first time, macOS asks for permission to capture another application's audio."
     }
 
     private func level(_ bundle: String) -> Binding<Double> {
@@ -637,7 +704,7 @@ enum Page: String, CaseIterable {
     case buttons
     case access
     case modules
-    case volume
+    case moduleVolume
     case pins
     case sleep
     case about
@@ -649,7 +716,7 @@ enum Page: String, CaseIterable {
         case .buttons: return "Buttons"
         case .access: return "Access"
         case .modules: return "Modules"
-        case .volume: return "Volume"
+        case .moduleVolume: return "Volume"
         case .pins: return "Pins"
         case .sleep: return "Sleep"
         case .about: return "About"
@@ -664,7 +731,7 @@ enum Page: String, CaseIterable {
         case .buttons: return "rectangle.split.3x1"
         case .access: return "figure.stand"
         case .modules: return "puzzlepiece.extension"
-        case .volume: return "speaker.wave.2"
+        case .moduleVolume: return "speaker.wave.2"
         case .pins: return "pin"
         case .sleep: return "moon"
         case .about: return "info.circle"

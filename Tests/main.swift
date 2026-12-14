@@ -649,16 +649,25 @@ check("a level is clamped to what a slider can say",
 check("full volume is not worth saving", !AppVolume.worthSaving(1) && !AppVolume.worthSaving(0.9995))
 check("anything else is", AppVolume.worthSaving(0.5) && AppVolume.worthSaving(0))
 
-let playing = AudioApp(bundleID: "com.play", pid: 1, name: "Play", playing: true)
-let quietWithLevel = AudioApp(bundleID: "com.quiet", pid: 2, name: "Quiet", playing: false)
-let quietPlain = AudioApp(bundleID: "com.plain", pid: 3, name: "Plain", playing: false)
-check("a row for what is playing and a row for what has a level, and none for the rest",
-      AppVolume.rows(running: [quietPlain, quietWithLevel, playing],
-                     saved: ["com.quiet": 0.4]).map(\.bundleID) == ["com.play", "com.quiet"])
-// Two helper processes of one application are one row, and a silent application with no level of
-// its own is no row at all.
-check("one row per application, whatever CoreAudio lists",
-      AppVolume.rows(running: [playing, playing, quietPlain], saved: [:]).map(\.bundleID) == ["com.play"])
+let playing = AudioApp(bundleID: "com.play", name: "Play", icon: nil, pids: [1], playing: true)
+let playingLater = AudioApp(bundleID: "com.other", name: "Aardvark", icon: nil, pids: [2], playing: true)
+let quietWithLevel = AudioApp(bundleID: "com.quiet", name: "Quiet", icon: nil, pids: [3], playing: false)
+let quietPlain = AudioApp(bundleID: "com.plain", name: "Plain", icon: nil, pids: [4], playing: false)
+// Every running application gets a row — that is what a Windows mixer shows — and the ones making a
+// sound come first, because that is the row you are reaching for.
+check("a row for every running application, the ones playing first",
+      AppVolume.rows(running: [quietPlain, quietWithLevel, playing, playingLater],
+                     saved: [:]).map(\.bundleID) == ["com.other", "com.play", "com.plain", "com.quiet"])
+check("one row per application, whatever the list repeats",
+      AppVolume.rows(running: [playing, playing, quietPlain], saved: [:]).map(\.bundleID)
+          == ["com.play", "com.plain"])
+// A level set for an application that is not running is still worth showing, so it can be put back
+// without waiting for the application to open.
+check("a level with no application to attach it to is listed on its own",
+      AppVolume.asleep(running: [playing], saved: ["com.gone": 0.3, "com.play": 0.4])
+          .map(\.bundleID) == ["com.gone"])
+check("and full volume is not one of them",
+      AppVolume.asleep(running: [], saved: ["com.gone": 1]).isEmpty)
 
 var mix: Float = 0.25
 AppVolume.add(1, at: 0.5, to: &mix)
