@@ -378,7 +378,15 @@ final class Switcher {
         model.windows = []
         model.index = 0
         guard commit, let chosen else { return }
-        chosen.focus()
+        // The focus is not this thread's work. It is a run of Accessibility calls into another
+        // application, and un-minimizing one is the slowest of them: `raise` waits for the window's
+        // own animation — measured on a minimized Chromium window, 380 of the 414 ms `focus()` takes.
+        // A window that has been ordered out only leaves the screen when the main thread is free to
+        // get back to its event loop (measured: ordered out, then blocked 700 ms, still drawn for the
+        // whole block), so focusing here kept the panel over the animation the switch had just
+        // started. Our own window is the exception: AppKit orders it front, so it has to be here.
+        guard chosen.pid != getpid() else { return chosen.focus() }
+        DispatchQueue.global(qos: .userInitiated).async { chosen.focus() }
     }
 
     private func makePanel() -> NSPanel {
