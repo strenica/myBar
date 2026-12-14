@@ -72,7 +72,17 @@ highlighted and minimized ones dimmed.
   default. At least one modifier is required. A plain drag is never touched. **The same chord on a
   double-click** gets the title-bar zoom anywhere on the window: it stops at the bar, and the second
   chord double-click puts the window back — the same remembered frame the title-bar double-click uses.
-- **Switch windows with Option-Tab** (off by default, **Modules** page): holding Option and tapping Tab
+  A grabbed window is brought to the front, because the press the drag swallows is the click that would
+  have raised it; **Bring the window to the front when I drag it** turns that off, for lining two
+  windows up without the one in front getting in the way.
+- **Resize a window by right-dragging it** (off by default, **Modules** page): press the right button
+  and drag. Where you press decides what moves — within 24 pt of a corner, that corner, the one opposite
+  staying put; within 24 pt of one side, that side alone; anywhere else, the middle, where the edge you
+  drag toward follows your hand and the opposite edge mirrors it so the window grows and shrinks around
+  its own centre. A right-click that travels less than 3 pt is handed back to the application as a
+  click, so context menus are unchanged — they open on release rather than on press. A window that
+  cannot be resized (a dialog, a palette, a full-screen Space) keeps the right-drag it had.
+- **Switch windows from the keyboard** (off by default, **Modules** page): holding Option and tapping Tab
   opens a panel of the windows on this screen, on this desktop — the window in front first, then the
   order the bar shows. Tab again moves, Shift-Tab goes back, letting go of Option switches, Escape
   stays, and any other key commits and goes to the window. Option-Tab needs nothing from the system.
@@ -245,8 +255,10 @@ them go away.
 
 Click the gear at the right end of the bar, or right-click the bar and choose **Settings…**.
 Changes apply as you make them. The window is a list of pages down the left — **Bar**,
-**Appearance**, **Buttons**, **Access**, **Modules**, **Pins**, **Sleep**, **About** — and each
-page holds one screen of settings, so the table below says which page each one is on.
+**Appearance**, **Buttons**, **Access**, **Modules**, **Move**, **Resize**, **Switcher**, **Volume**,
+**Pins**, **Sleep**, **About** — and each page holds one screen of settings, so the table below says
+which page each one is on. **Modules** lists every module with its state and opens its page; the
+modules' own pages are in the same list, so a module is one click from being turned off.
 
 | Page | Setting | Default | Effect |
 | --- | --- | --- | --- |
@@ -284,9 +296,12 @@ page holds one screen of settings, so the table below says which page each one i
 | Access | Use the system's accessibility settings | on | Follows Reduce Motion (no slide when buttons change places), Reduce Transparency (the bar is opaque) and Increase Contrast. |
 | Modules | Move windows by dragging | off | Hold the chord and drag a window to move it. The window follows the pointer by the distance the pointer travels, its size never changes, and it is measured from the frame it had when the drag started, so an application that rounds the position it is given does not make it drift. A chord-held double-click gets the title-bar zoom anywhere on the window, and the second one puts it back. A drag without the chord still belongs to the application. Needs the Accessibility grant the bar already uses, and nothing else. A window in a full-screen Space, or one whose application refuses to be moved, stays where it is. |
 | Modules | Control / Option / Shift / Command | Option + Shift | Four switches — Control, Option, Shift, Command — and the chord is whichever of them are on. Any combination works; the last one on cannot be switched off, because a chord with no modifiers would take every drag in every application. Option alone is taken inside window content already: a rectangular selection in Terminal, a duplicate in Figma, Illustrator and Photoshop. Command is the most spoken for — Command-drag moves a file instead of copying it in Finder — which is why it is not the default. A chord saved by an earlier version as one of three names is migrated on first launch. |
+| Modules | Bring the window to the front when I drag it | on | The press a chord-drag swallows is the click that would have raised the window, so the raise is done by the rule instead — a window in the background sliding about behind the one in front is what this avoids. Off, the window is moved where it lies: the drag does not raise it and does not change what has the keyboard. |
+| Modules | Resize windows by right-dragging | off | Right-drag a window to resize it. **A corner**: the corner opposite stays where it is and both edges follow the pointer. **A side band**: that side alone, so the height or the width is untouched. **The middle**: the edge you drag toward follows your hand exactly and the opposite edge mirrors it, so the window grows and shrinks around its own centre. The band is 24 pt, capped at a third of the window so a small window still has a middle to grab. Measured from the frame at the press, like a move, so an application that rounds a size does not make the edge drift. Off by default: while it is on, a right-drag that belonged to an application belongs to the window instead. Needs Accessibility and nothing else. |
+| Modules | What a right-click costs | — | A right-drag writes the window's size and position once per pointer event — the same cross-process write a title-bar double-click already makes — but a right-click must stay a right-click: the press is swallowed, and if the pointer never travels 3 pt the click is posted back to the application on release, carrying a marker that stops the rule from claiming it twice. So a context menu opens on release rather than on press, and nothing else about it changes. A window that will not take a size — a dialog, a palette, a full-screen Space — is never claimed at all, so it keeps the gesture it had. |
 | Modules | Grab | Anywhere in the window | **Anywhere in the window** (Alt-drag as Windows and Linux have it), or **Title bar only** — the same top band the double-click rule recognises — to leave the content of every window alone. Title bar only also leaves the chord double-click to the title bar, where the double-click rule is on it anyway. |
-| Modules | Switch windows with Option-Tab | off | Hold Option, tap Tab: a panel of the windows on this screen, on this desktop, in front-window-first bar order. Tab again to move, Shift-Tab to go back, release Option to switch, Escape to stay. Needs the same Accessibility grant as the bar, and nothing else. |
-| Modules | Trigger | Option + Tab | **Option + Tab** or **Command + Tab**. Command-Tab is macOS's own and cannot be taken from it on 26/27: the system's panel opens first, so both appear. Option-Tab is claimed by nothing, so it needs no suppressing. |
+| Modules | Switch windows from the keyboard | off | Hold Option, tap Tab: a panel of the windows on this screen, on this desktop, in front-window-first bar order. Tab again to move, Shift-Tab to go back, release Option to switch, Escape to stay. Needs the same Accessibility grant as the bar, and nothing else. |
+| Modules | Trigger | Option + Tab | **Option + Tab** or **Command + Tab**. Option-Tab is claimed by nothing, so it needs no suppressing. Command-Tab is macOS's own and no event tap can take it, so choosing it switches the symbolic hotkey behind it (1) off while the module is on that chord — and puts it back when the chord or the module changes, when the bar quits, and when the uninstall script runs. It is the only thing this app changes outside its own preferences. |
 | Modules | Layout | List | **List** — icon, title and application per row, stacked — **Cards** — one card per window, left to right, icon above the title — **Icons** — large icons in one row, with the selected window named underneath — **Grid** — the same icons wrapped into rows of five — or **Previews** — each window's picture with its title underneath and the application's own icon in the picture's top-left corner, the shape Alt-Tab has on Windows, one ScreenCaptureKit frame per window at the size the tile draws, captured after the panel opens (the icon fills the whole tile, centred, until the picture arrives, and stands in for good if Screen Recording is off). A drawing, not a behaviour: the keys work the same in every one. The panel is sized to the layout and to the screen it opens on, and windows that do not fit are on the next page. |
 | Modules | Order | As they come | **As they come** — the window in front, then the rest in the order their applications are running — or **Most recent** — the application you were last in, then the one before that, each application's windows with the window in front first. macOS keeps no history of its own, so the order is recorded from the bar's launch: every activation, and every switch the panel makes. |
 | Modules | Entries | Every window | **Every window** — two windows of one application are two entries — or **One per application**, each with the number of windows it stands for. Choosing an application's entry raises that application exactly as its window's entry would. |
@@ -388,12 +403,15 @@ or a half point keeps its coordinates, and never a change of size).
 ./scripts/bench.sh --quick   # one of each
 ```
 
-Five numbers, measured on this machine at `fd06c25`, with budgets loose enough that only a
-real regression trips them: the binary (890,864 B), the bundle (1,768 KB), a build (6.7 s), the suite
-(3.4 s), and one bar render for forty windows (about 30 µs). It exits non-zero when one is well over, so
+Five numbers, measured on this machine, with budgets loose enough that only a real regression trips
+them: the binary (1,061,536 B), the bundle (1,936 KB), a build (6.7–8.3 s), the suite (3.4–4.3 s),
+and one bar render for forty windows (about 30 µs). The stripped build was 890,864 B at `fd06c25`;
+the per-application mixer added 120,832 B and the window module's own pages with the right-drag
+resizer 49,840 B, which is where the ceilings start now. It exits non-zero when one is well over, so
 it can be run after a change without a second thought. Build and test time are the compiler's, not
 the app's — what the bar costs while it runs is about 0.2 % of a core with the row drawn and a screen
-full of windows, and nothing at all when nothing changes.
+full of windows, and nothing at all when nothing changes. The resizer adds no timer and no polling:
+it is one bit in the mouse tap's mask, and the only work it does is per right-click.
 
 Between renders the bar does one Accessibility pass every 0.7 s (a window list cannot be subscribed
 to on macOS) and one window-server scan three times a second to know what is over its strip. Both are
@@ -480,7 +498,7 @@ aside. Either way the app keeps no code path that touches `com.apple.dock`.
 | `src/LastWindow.swift` | Which of them to quit when the last window closes |
 | `src/Occlusion.swift` | What covers the strip, the cover modes, what counts as fullscreen, and the pids the window server is drawing |
 | `src/Zoom.swift` | The double-click rule: what counts as a title bar, the frame a zoom should produce, the AX flip |
-| `src/MouseTap.swift` | The session event tap for the mouse: the mover, then the double-click rule |
+| `src/MouseTap.swift` | The session event tap for the mouse: whose window the press is over, then the mover, the resizer, then the double-click rule |
 | `src/KeyTap.swift` | The session event tap for keys: the switcher's keys, ahead of the application and in front of the session's own panels |
 | `src/SystemHotKey.swift` | The system's command-tab binding, off while the switcher owns that chord |
 | `src/Switcher.swift` | Command-Tab: which windows are on this screen, which is selected, and the panel that shows them |
@@ -490,6 +508,8 @@ aside. Either way the app keeps no code path that touches `com.apple.dock`.
 | `src/WindowShot.swift` | One ScreenCaptureKit frame of a window, at the size the caller is going to draw it — shared by the hover card and the previews |
 | `src/ZoomTap.swift` | The double-click rule, and the frames it remembers to put back |
 | `src/WindowMove.swift` | Alt-drag: the chord rule, the reach rule, the frame a drag produces, and the chord-held double-click |
+| `src/Resize.swift` | Right-drag resizing as arithmetic: which edges a press grabs, and the frame the drag produces |
+| `src/ResizeTap.swift` | The right-button rule: the press it swallows, and the click it hands back |
 | `src/Features.swift` | The optional modules, and the one place a licence would be asked |
 | `src/Caffeine.swift` | The cup's power assertions |
 | `src/SystemAccess.swift` | The system's Reduce Motion, Reduce Transparency and Increase Contrast switches |
