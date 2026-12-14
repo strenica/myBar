@@ -25,12 +25,30 @@ if CommandLine.arguments.contains("--dump") {
     // Which desktop the window server puts each window on, so "why is that window not on the bar" is
     // answerable from a dump rather than from a debugger.
     if settings.currentSpaceOnly { report += Spaces.report(TaskWindow.list()) }
+    // Whether per-application volume can work here at all: 0 means a tap was made and taken away,
+    // anything else is the reason it will not.
+    report += "appVolume=\(settings.appVolume) levels=\(settings.appVolumeLevels.count) "
+    report += "tap=\(AppVolumeMixer.tapAvailability())\n"
     print(report)
     // Accessibility trust belongs to the app that owns it, so `open --args --dump` plus
     // MYBAR_DUMP is the only way to dump the list the way the running bar sees it.
     if let path = ProcessInfo.processInfo.environment["MYBAR_DUMP"] {
         try? report.write(toFile: path, atomically: true, encoding: .utf8)
     }
+    exit(0)
+}
+
+// `--volume-probe`: build the per-application graph for the levels in the settings, say what
+// happened, and take it away. The one way to see why the mixer will not run, since a refused build
+// changes nothing anyone can hear or see.
+if CommandLine.arguments.contains("--volume-probe") {
+    let mixer = AppVolumeMixer.shared
+    let apps = AppVolumeMixer.audioApps()
+    let held = Settings.shared.appVolumeLevels
+    let built = mixer.apply(levels: held, apps: apps)
+    print("apps=\(apps.count) levels=\(held.count) built=\(built) running=\(mixer.isRunning) " +
+          "taps=\(mixer.tapCount) failure=\(mixer.failure) teardown=\(mixer.teardown)")
+    mixer.stop()
     exit(0)
 }
 
@@ -76,6 +94,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// hotkeys — the mouse rules stay at the session level, where the mouse actually works.
     private let keys = KeyTap()
     private let switcher = Switcher()
+    /// Per-application volume: one graph for every application that is not at full volume.
+    private let volume = AppVolumeMixer.shared
+    private var volumeWatch: Timer?
     private var strips: [Strip] = []
     /// The display the bar lives on, by display id, resolved once at launch.
     ///
@@ -114,6 +135,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.switcher.handle(type: type, event: event) ?? Unmanaged.passUnretained(event)
         }
         updateRules()
+        // The module can be on at launch; nothing is applied until it has been asked once.
+        updateVolume()
         // The subscription below skips its first value, so the launch-time hide has to be
         // requested here or an auto-hiding bar would stay visible until the pointer left it.
         if settings.autoHide { for strip in strips { scheduleHide(strip, after: 2.5) } }
@@ -157,6 +180,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     self?.updateRules()
                 }
             }
+            .store(in: &cancellables)
+
+        // Per-application volume: the switch builds the graph, and every level change goes straight
+        // through to it. A timer watches the applications themselves, because one of them starting
+        // to play is what adds a tap.
+        settings.$appVolume
+            .dropFirst()
+            .removeDuplicates()
+            .sink { [weak self] _ in DispatchQueue.main.async { self?.updateVolume() } }
+            .store(in: &cancellables)
+
+        settings.$appVolumeLevels
+            .dropFirst()
+            .removeDuplicates()
+            .sink { [weak self] _ in DispatchQueue.main.async { self?.updateVolume() } }
             .store(in: &cancellables)
 
         settings.$windowMove
@@ -399,6 +437,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // preferences.
         ZoomTap.flushSaved()
         SystemHotKey.setEnabled(SystemHotKey.appSwitcher, true)
+        // Every tapped application is heard through this graph and nowhere else.
+        volume.stop()
+    }
+
+    // MARK: per-application volume
+
+    /// Build the mixer's graph while the module is on, and take it away the moment it is not.
+    ///
+    /// The graph is what mutes a tapped application: it plays back through `volume` or not at all, so
+    /// the one thing that must never happen is leaving it up after the module is switched off.
+    private func updateVolume() {
+        guard Feature.appVolume.isUnlocked, settings.appVolume else {
+            volumeWatch?.invalidate()
+            volumeWatch = nil
+            volume.stop()
+            return
+        }
+        _ = volume.apply(levels: settings.appVolumeLevels, apps: AppVolumeMixer.audioApps())
+        guard volumeWatch == nil else { return }
+        // An application that starts playing is a tap that has to be added, and one that quits is a
+        // tap that has to go. Two seconds is a mixer's worth of latency, not a UI's.
+        let ticker = Timer(timeInterval: 2, repeats: true) { [weak self] _ in
+            guard let self else { return }
+            _ = self.volume.apply(levels: self.settings.appVolumeLevels,
+                                  apps: AppVolumeMixer.audioApps())
+        }
+        ticker.tolerance = 0.5
+        RunLoop.main.add(ticker, forMode: .common)
+        volumeWatch = ticker
     }
 
     // MARK: occlusion
@@ -594,6 +661,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             // double-click would put back is the thing that makes the rule survive a restart.
             ZoomTap.flushSaved()
             SystemHotKey.setEnabled(SystemHotKey.appSwitcher, true)
+            self.volume.stop()
             exit(0)
         }
         source.resume()

@@ -13,6 +13,8 @@ final class Settings: ObservableObject {
         static let barHeight = "barHeight"
         static let maxButtonWidth = "maxButtonWidth"
         static let showTitles = "showTitles"
+        static let appVolume = "appVolume"
+        static let appVolumeLevels = "appVolumeLevels"
         static let keepDisplayAwake = "keepDisplayAwake"
         static let iconSize = "iconSize"
         static let cover = "coverMode"
@@ -117,6 +119,10 @@ final class Settings: ObservableObject {
             // window is on it anyway.
             Key.perDisplayRows: true,
             Key.iconSize: 16.0,
+            // Off: a module that takes an application's sound and re-renders it is one the user turns
+            // on, never one that is on at launch. The levels are content, like pins: they stay.
+            Key.appVolume: false,
+            Key.appVolumeLevels: [String: Double](),
             // Draw over a window that slides onto the bar, rather than disappearing under it.
             // A fullscreen Space and a video fullscreen still take the bar away.
             Key.cover: CoverMode.stayOnTop.rawValue,
@@ -185,6 +191,8 @@ final class Settings: ObservableObject {
         windowMoveModifiers = defaults.object(forKey: Key.windowMoveModifiers) as? Int
             ?? Int(MoveChord.optionShift.flags.rawValue)
         windowMoveReach = MoveReach(rawValue: defaults.string(forKey: Key.windowMoveReach) ?? "") ?? .content
+        appVolume = defaults.object(forKey: Key.appVolume) as? Bool ?? false
+        appVolumeLevels = (defaults.dictionary(forKey: Key.appVolumeLevels) as? [String: Double]) ?? [:]
         switcher = defaults.object(forKey: Key.switcher) as? Bool ?? false
         switcherChord = SwitchChord(rawValue: defaults.string(forKey: Key.switcherChord) ?? "") ?? .optionTab
         switcherStyle = SwitchStyle(rawValue: defaults.string(forKey: Key.switcherStyle) ?? "") ?? .list
@@ -248,6 +256,8 @@ final class Settings: ObservableObject {
         windowMoveModifiers = defaults.object(forKey: Key.windowMoveModifiers) as? Int
             ?? Int(MoveChord.optionShift.flags.rawValue)
         windowMoveReach = MoveReach(rawValue: defaults.string(forKey: Key.windowMoveReach) ?? "") ?? .content
+        appVolume = defaults.object(forKey: Key.appVolume) as? Bool ?? false
+        appVolumeLevels = (defaults.dictionary(forKey: Key.appVolumeLevels) as? [String: Double]) ?? [:]
         switcher = defaults.object(forKey: Key.switcher) as? Bool ?? false
         switcherChord = SwitchChord(rawValue: defaults.string(forKey: Key.switcherChord) ?? "") ?? .optionTab
         switcherStyle = SwitchStyle(rawValue: defaults.string(forKey: Key.switcherStyle) ?? "") ?? .list
@@ -521,6 +531,16 @@ final class Settings: ObservableObject {
             defaults.removeObject(forKey: key)
         }
         reload()
+    }
+
+    /// Per-application volume: the module's switch, and the level each application is played at,
+    /// kept by bundle identifier so it outlives the application.
+    @Published var appVolume: Bool {
+        didSet { defaults.set(appVolume, forKey: Key.appVolume) }
+    }
+
+    @Published var appVolumeLevels: [String: Double] {
+        didSet { defaults.set(appVolumeLevels, forKey: Key.appVolumeLevels) }
     }
 
     /// Also hold off display sleep while the wake state is on (`caffeinate -d` as well as `-i`).

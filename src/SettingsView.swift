@@ -79,6 +79,7 @@ struct SettingsView: View {
         case .buttons: buttonsPage
         case .access: accessPage
         case .modules: modulesPage
+        case .volume: volumePage
         case .pins: pinsPage
         case .sleep: sleepPage
         case .about: aboutPage
@@ -387,6 +388,77 @@ struct SettingsView: View {
         .formStyle(.grouped)
     }
 
+    /// One slider per application that makes a sound, the way a Windows mixer has it, plus one for
+    /// every application that already has a level of its own.
+    private var volumePage: some View {
+        Form {
+            Section("Per-application volume") {
+                Toggle("Set a level for each application", isOn: $settings.appVolume)
+                caption("macOS has no volume of its own for an application, so a level below 100 % is done here: that application's sound is captured, scaled and played back. Needs the audio-capture permission the first time, and macOS 14.2 or later.")
+                if settings.appVolume {
+                    caption(mixerStatus)
+                }
+            }
+
+            Section("Making a sound") {
+                ForEach(rows, id: \.bundleID) { app in
+                    HStack(spacing: 8) {
+                        Text(app.name)
+                        Slider(value: level(app.bundleID), in: 0...1)
+                        Text("\(Int((AppVolume.level(for: app.bundleID, in: settings.appVolumeLevels) * 100).rounded())) %")
+                            .monospacedDigit()
+                            .foregroundStyle(.secondary)
+                            .frame(width: 44, alignment: .trailing)
+                    }
+                }
+                if rows.isEmpty {
+                    caption("Nothing is making a sound right now.")
+                }
+                caption("A level is kept for the application, not for this window: it is still there after the application quits and comes back.")
+            }
+        }
+        .formStyle(.grouped)
+        .onAppear { VolumeList.shared.start() }
+        .onDisappear { VolumeList.shared.stop() }
+    }
+
+    /// The rows: what is playing now, and anything else with a level of its own.
+    private var rows: [AudioApp] {
+        AppVolume.rows(running: volumeApps, saved: settings.appVolumeLevels)
+    }
+
+    @ObservedObject private var volume = VolumeList.shared
+    private var volumeApps: [AudioApp] { volume.apps }
+
+    /// What the mixer is doing, said plainly, because "no sound from that app" is the failure this
+    /// module can cause and the first thing to look at.
+    private var mixerStatus: String {
+        guard #available(macOS 14.2, *) else {
+            return "This Mac is older than macOS 14.2, which is where capturing one application's audio arrived. The levels are kept, and do nothing here."
+        }
+        let mixer = AppVolumeMixer.shared
+        if mixer.teardown != 0 {
+            return "The audio graph could not be taken apart (status \(mixer.teardown)). Switch this off and back on, or restart the bar, to give every application its own sound again."
+        }
+        if mixer.isRunning {
+            return "Running: every application below 100 % is played back through here at its own level. Applications at 100 % are not touched at all. Switching this off, or quitting the bar, gives every application its own sound back."
+        }
+        return "Not running yet. It starts as soon as an application is below 100 % — and the first time, macOS asks for permission to capture another application's audio. Without that permission nothing is changed; with it, an application below 100 % is heard through the bar."
+    }
+
+    private func level(_ bundle: String) -> Binding<Double> {
+        Binding(
+            get: { AppVolume.level(for: bundle, in: settings.appVolumeLevels) },
+            set: { new in
+                if AppVolume.worthSaving(new) {
+                    settings.appVolumeLevels[bundle] = new
+                } else {
+                    settings.appVolumeLevels.removeValue(forKey: bundle)
+                }
+            }
+        )
+    }
+
     private var pinsPage: some View {
         Form {
             Section("Pinned applications") {
@@ -565,6 +637,7 @@ enum Page: String, CaseIterable {
     case buttons
     case access
     case modules
+    case volume
     case pins
     case sleep
     case about
@@ -576,6 +649,7 @@ enum Page: String, CaseIterable {
         case .buttons: return "Buttons"
         case .access: return "Access"
         case .modules: return "Modules"
+        case .volume: return "Volume"
         case .pins: return "Pins"
         case .sleep: return "Sleep"
         case .about: return "About"
@@ -590,6 +664,7 @@ enum Page: String, CaseIterable {
         case .buttons: return "rectangle.split.3x1"
         case .access: return "figure.stand"
         case .modules: return "puzzlepiece.extension"
+        case .volume: return "speaker.wave.2"
         case .pins: return "pin"
         case .sleep: return "moon"
         case .about: return "info.circle"

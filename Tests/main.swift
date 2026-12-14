@@ -641,6 +641,32 @@ check("a click below every display is on none",
       Zoom.display(containing: CGPoint(x: 2000, y: 1000), displays: screenFrames, mainMaxY: 956) == nil
       && Zoom.display(containing: CGPoint(x: 3000, y: 200), displays: screenFrames, mainMaxY: 956) == nil)
 
+print("per-application volume")
+check("a bundle with no level of its own is at full volume", AppVolume.level(for: "com.a", in: [:]) == 1)
+check("a level is clamped to what a slider can say",
+      AppVolume.level(for: "com.a", in: ["com.a": 1.4]) == 1
+          && AppVolume.level(for: "com.a", in: ["com.a": -0.2]) == 0)
+check("full volume is not worth saving", !AppVolume.worthSaving(1) && !AppVolume.worthSaving(0.9995))
+check("anything else is", AppVolume.worthSaving(0.5) && AppVolume.worthSaving(0))
+
+let playing = AudioApp(bundleID: "com.play", pid: 1, name: "Play", playing: true)
+let quietWithLevel = AudioApp(bundleID: "com.quiet", pid: 2, name: "Quiet", playing: false)
+let quietPlain = AudioApp(bundleID: "com.plain", pid: 3, name: "Plain", playing: false)
+check("a row for what is playing and a row for what has a level, and none for the rest",
+      AppVolume.rows(running: [quietPlain, quietWithLevel, playing],
+                     saved: ["com.quiet": 0.4]).map(\.bundleID) == ["com.play", "com.quiet"])
+// Two helper processes of one application are one row, and a silent application with no level of
+// its own is no row at all.
+check("one row per application, whatever CoreAudio lists",
+      AppVolume.rows(running: [playing, playing, quietPlain], saved: [:]).map(\.bundleID) == ["com.play"])
+
+var mix: Float = 0.25
+AppVolume.add(1, at: 0.5, to: &mix)
+check("a level scales what it is given, into what is already there", mix == 0.75)
+var silent: Float = 0.25
+AppVolume.add(1, at: 0, to: &silent)
+check("a level of zero leaves silence behind", silent == 0.25)
+
 print("the tray")
 let finderApp = Tray.Candidate(pid: 1, bundle: "com.apple.finder", isRegular: true)
 let quickTime = Tray.Candidate(pid: 2, bundle: "com.apple.QuickTimePlayerX", isRegular: true)

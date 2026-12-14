@@ -26,5 +26,10 @@
     <true/>
     <key>NSHighResolutionCapable</key>
     <true/>
+    <!-- A process tap is how one application's audio is captured, which is the only way to give it
+         a volume of its own: macOS has no per-application volume. Asked for the first time the
+         Volume module is switched on. -->
+    <key>NSAudioCaptureUsageDescription</key>
+    <string>myBar sets a volume for each application by capturing that application's audio and playing it back at the level you chose.</string>
 </dict>
 </plist>

@@ -10,6 +10,7 @@ import Foundation
 enum Feature: String, CaseIterable, Identifiable {
     case windowMove
     case switcher
+    case appVolume
 
     var id: String { rawValue }
 
@@ -17,6 +18,7 @@ enum Feature: String, CaseIterable, Identifiable {
         switch self {
         case .windowMove: return "Move windows by dragging"
         case .switcher: return "Switch windows with Option-Tab"
+        case .appVolume: return "Set a volume for each application"
         }
     }
 
@@ -26,6 +28,8 @@ enum Feature: String, CaseIterable, Identifiable {
             return "Hold the chord and drag a window to move it, the way Alt-drag works on Windows and Linux. A plain drag still belongs to the application."
         case .switcher:
             return "Hold the chord and tap Tab for a panel of the windows on this screen, on the current desktop: the window in front first, then the order the bar shows. Tab again to move, Shift-Tab to go back, and let go of the chord's modifier to switch. Command + Tab works by switching the system's own binding off while this module is on it; Option + Tab needs nothing from the system."
+        case .appVolume:
+            return "One level per application, the way a Windows mixer has it: a slider for each thing that makes a sound, remembered for that application after it quits. macOS cannot do this itself — there is no per-application volume anywhere in it — so each application at less than full is captured through a CoreAudio process tap and mixed back at its own level. Needs macOS 14.2 and the audio-capture permission."
         }
     }
 
@@ -34,6 +38,7 @@ enum Feature: String, CaseIterable, Identifiable {
         switch self {
         case .windowMove: return true
         case .switcher: return true
+        case .appVolume: return true
         }
     }
 }
