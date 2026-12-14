@@ -33,8 +33,7 @@ final class Settings: ObservableObject {
         static let windowMoveFocus = "windowMoveFocus"
         static let windowResize = "windowResize"
         static let pager = "pager"
-        static let pagerRows = "pagerRows"
-        static let pagerCellWidth = "pagerCellWidth"
+        static let barModules = "barModules"
         static let switcher = "switcher"
         static let switcherChord = "switcherChord"
         static let switcherStyle = "switcherStyle"
@@ -151,9 +150,8 @@ final class Settings: ObservableObject {
             // Off: a pager is a thing you ask for. On a Mac with one desktop it would draw a single cell
             // and say nothing.
             Key.pager: false,
-            // One row: two desktops side by side, the way the author asked for it.
-            Key.pagerRows: 1,
-            Key.pagerCellWidth: 96.0,
+            // The order the bar's own modules are drawn in, left to right, before the window buttons.
+            Key.barModules: ["pager"],
             // Off: it takes ⌘⇥ away from the Dock, and nobody should discover that by accident.
             Key.switcher: false,
             // Option-Tab, not Command-Tab: the system's own chord cannot be taken away from it here,
@@ -173,7 +171,10 @@ final class Settings: ObservableObject {
         self.defaults = defaults
         // Keys left behind by the Dock-strip borrowing that was removed. Nothing reads them any
         // more, and a stale `reserveSpace = 1` misleads whoever inspects the domain next.
-        for stale in ["reserveSpace", "dockSettingsSaved", "dockSavedAutohide", "dockSavedTilesize"]
+        for stale in ["reserveSpace", "dockSettingsSaved", "dockSavedAutohide", "dockSavedTilesize",
+                      // The pager's two layout settings, from when it was a panel of its own in the
+                      // corner rather than a row of desktops in the bar.
+                      "pagerRows", "pagerCellWidth"]
         where defaults.object(forKey: stale) != nil {
             defaults.removeObject(forKey: stale)
         }
@@ -214,8 +215,7 @@ final class Settings: ObservableObject {
         windowMoveFocus = defaults.object(forKey: Key.windowMoveFocus) as? Bool ?? true
         windowResize = defaults.object(forKey: Key.windowResize) as? Bool ?? true
         pager = defaults.object(forKey: Key.pager) as? Bool ?? false
-        pagerRows = defaults.object(forKey: Key.pagerRows) as? Int ?? 1
-        pagerCellWidth = defaults.object(forKey: Key.pagerCellWidth) as? Double ?? 96
+        barModules = defaults.stringArray(forKey: Key.barModules) ?? ["pager"]
         appVolume = defaults.object(forKey: Key.appVolume) as? Bool ?? false
         showVolumeItem = defaults.object(forKey: Key.showVolumeItem) as? Bool ?? false
         showVolumeItem = defaults.object(forKey: Key.showVolumeItem) as? Bool ?? false
@@ -286,8 +286,7 @@ final class Settings: ObservableObject {
         windowMoveFocus = defaults.object(forKey: Key.windowMoveFocus) as? Bool ?? true
         windowResize = defaults.object(forKey: Key.windowResize) as? Bool ?? true
         pager = defaults.object(forKey: Key.pager) as? Bool ?? false
-        pagerRows = defaults.object(forKey: Key.pagerRows) as? Int ?? 1
-        pagerCellWidth = defaults.object(forKey: Key.pagerCellWidth) as? Double ?? 96
+        barModules = defaults.stringArray(forKey: Key.barModules) ?? ["pager"]
         appVolume = defaults.object(forKey: Key.appVolume) as? Bool ?? false
         showVolumeItem = defaults.object(forKey: Key.showVolumeItem) as? Bool ?? false
         showVolumeItem = defaults.object(forKey: Key.showVolumeItem) as? Bool ?? false
@@ -435,14 +434,10 @@ final class Settings: ObservableObject {
         didSet { defaults.set(pager, forKey: Key.pager) }
     }
 
-    /// How many rows of desktops the pager draws. One row is two desktops side by side.
-    @Published var pagerRows: Int {
-        didSet { defaults.set(pagerRows, forKey: Key.pagerRows) }
-    }
-
-    /// How wide one desktop is in the pager, in points.
-    @Published var pagerCellWidth: Double {
-        didSet { defaults.set(pagerCellWidth, forKey: Key.pagerCellWidth) }
+    /// The bar's own modules, in the order they are drawn at its left end. The pager is the first one;
+    /// a module added later joins the end of this list rather than needing a preference edited.
+    @Published var barModules: [String] {
+        didSet { defaults.set(barModules, forKey: Key.barModules) }
     }
 
     /// Bundle identifiers of the applications that keep a place in the bar, left to right, whether

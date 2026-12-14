@@ -403,38 +403,28 @@ check("a slow window buys itself twice its cost, which is what stops the queue g
 check("and never more than 40 ms between writes, so a window that is very slow still follows",
       Resize.pause(after: 0.9) == Resize.longestPause)
 
-// The pager: a grid of desktops, the little windows inside them, and where the panel goes.
+// The pager: a row of desktop cells that fits in the bar, the little windows inside them, and which
+// cell a point is over. Also the order the bar draws its own modules in.
 print("the pager")
 let desktopSize = CGSize(width: 1470, height: 956)
-check("one row puts two desktops side by side",
-      Pager.rows(count: 2, asking: 1) == 1 && Pager.columns(count: 2, rows: 1) == 2)
-check("asking for more rows than there are desktops is clamped to the desktops",
-      Pager.rows(count: 2, asking: 3) == 2 && Pager.columns(count: 2, rows: 2) == 1)
-check("no desktops still answers a row of nothing",
-      Pager.rows(count: 0, asking: 2) == 1 && Pager.columns(count: 0, rows: 1) == 0)
-check("five desktops in two rows are three columns, the last one short",
-      Pager.columns(count: 5, rows: 2) == 3)
-check("a cell is the shape of the display it stands for",
-      Pager.cellSize(width: 96, display: desktopSize) == CGSize(width: 96, height: 62))
-check("a cell is never narrower than 56 pt nor wider than 200",
-      Pager.cellSize(width: 10, display: desktopSize).width == 56
-      && Pager.cellSize(width: 900, display: desktopSize).width == 200)
-check("the panel is the padding, the cells and the gap between them",
-      Pager.size(count: 2, rows: 1, cellWidth: 96, display: desktopSize)
-      == CGSize(width: 16 + 192 + 6, height: 16 + 62))
-let cells = Pager.cells(count: 2, rows: 1, cellWidth: 96, display: desktopSize)
-check("the first cell sits inside the padding and the second one gap to its right",
-      cells[0] == CGRect(x: 8, y: 8, width: 96, height: 62)
-      && cells[1] == CGRect(x: 110, y: 8, width: 96, height: 62))
-let pagerGrid = Pager.cells(count: 4, rows: 2, cellWidth: 96, display: desktopSize)
-check("a second row starts under the first, at the same left edge",
-      pagerGrid[2].minX == pagerGrid[0].minX && pagerGrid[2].minY == pagerGrid[0].maxY + Pager.gap)
-check("a point over a cell names it, and the padding names nothing",
-      Pager.cell(at: CGPoint(x: 50, y: 50), cells: cells) == 0
-      && Pager.cell(at: CGPoint(x: 150, y: 50), cells: cells) == 1
-      && Pager.cell(at: CGPoint(x: 4, y: 4), cells: cells) == nil
-      && Pager.cell(at: CGPoint(x: 500, y: 50), cells: cells) == nil)
-let bigCell = CGRect(x: 8, y: 8, width: 96, height: 62)
+check("a cell is as tall as the bar allows and as wide as the screen's shape",
+      Pager.cellSize(barHeight: 32, display: desktopSize) == CGSize(width: 34, height: 22))
+check("a bar too short to draw in still gets a cell with a floor",
+      Pager.cellSize(barHeight: 8, display: desktopSize).height == 14)
+check("two desktops are two cells with the gap between them",
+      Pager.cells(count: 2, cell: CGSize(width: 34, height: 22))
+      == [CGRect(x: 0, y: 0, width: 34, height: 22), CGRect(x: 37, y: 0, width: 34, height: 22)])
+check("the strip is as wide as its cells and their gaps",
+      Pager.width(count: 2, cell: CGSize(width: 34, height: 22)) == 71
+      && Pager.width(count: 1, cell: CGSize(width: 34, height: 22)) == 34
+      && Pager.width(count: 0, cell: CGSize(width: 34, height: 22)) == 0)
+let strip = Pager.cells(count: 2, cell: CGSize(width: 34, height: 22))
+check("a point over a cell names it, and the gap between cells names nothing",
+      Pager.cell(at: CGPoint(x: 10, y: 10), cells: strip) == 0
+      && Pager.cell(at: CGPoint(x: 40, y: 10), cells: strip) == 1
+      && Pager.cell(at: CGPoint(x: 35, y: 10), cells: strip) == nil
+      && Pager.cell(at: CGPoint(x: 200, y: 10), cells: strip) == nil)
+let bigCell = CGRect(x: 0, y: 0, width: 96, height: 62)
 let screenBox = CGRect(x: 0, y: 0, width: 1470, height: 956)
 func near(_ one: CGRect, _ other: CGRect) -> Bool {
     abs(one.minX - other.minX) < 0.6 && abs(one.minY - other.minY) < 0.6
@@ -442,15 +432,12 @@ func near(_ one: CGRect, _ other: CGRect) -> Bool {
 }
 check("half the screen is half the cell",
       near(Pager.mini(CGRect(x: 0, y: 0, width: 735, height: 478), in: bigCell, display: screenBox),
-           CGRect(x: 8, y: 8, width: 48, height: 31)))
+           CGRect(x: 0, y: 0, width: 48, height: 31)))
 check("a window hanging off the right edge is cut at the cell's edge",
       Pager.mini(CGRect(x: 1400, y: 100, width: 200, height: 100), in: bigCell, display: screenBox)
       .maxX <= bigCell.maxX)
 check("a window is never drawn thinner than a hairline",
-      Pager.mini(CGRect(x: 10, y: 10, width: 4, height: 4), in: bigCell, display: screenBox).width >= 3)
-check("the panel sits in the corner above the bar, not over it",
-      Pager.frame(size: CGSize(width: 214, height: 78), screen: screenBox, barHeight: 32)
-      == CGRect(x: 1470 - 214 - Pager.margin, y: 32 + Pager.margin, width: 214, height: 78))
+      Pager.mini(CGRect(x: 10, y: 10, width: 4, height: 4), in: bigCell, display: screenBox).width > 1.5)
 let grouped = Pager.byDesktop([
     PagerWindow(id: 1, space: 1, frame: .zero),
     PagerWindow(id: 2, space: 1, frame: .zero),
@@ -459,6 +446,18 @@ let grouped = Pager.byDesktop([
 ], desktops: [1, 387])
 check("windows are grouped by the desktop they are on, and a desktop the pager does not draw is left out",
       grouped[1]?.map(\.id) == [1, 2] && grouped[387]?.map(\.id) == [3] && grouped[999] == nil)
+
+// The bar's own modules, in the order the settings file names them.
+check("the order stored is the order drawn",
+      BarModule.ordered(["pager"]) == [.pager])
+check("a module the list does not name joins the end rather than vanishing",
+      BarModule.ordered([]) == BarModule.allCases)
+check("an id nothing knows any more is dropped",
+      BarModule.ordered(["nonsense"]) == BarModule.allCases)
+check("a repeat is kept once",
+      BarModule.ordered(["pager", "pager"]) == [.pager])
+check("and every case has a name and a symbol",
+      BarModule.allCases.allSatisfy { !$0.title.isEmpty && !$0.symbol.isEmpty })
 
 print("the command-tab switcher")
 var switcherList = SwitchList([window(1, 10), window(2, 10), window(3, 10)])

@@ -7,6 +7,8 @@ struct BarView: View {
     static let space = "myBar.bar"
 
     @ObservedObject var model: BarModel
+    /// The desktops, when that module is on: drawn at the left end of the bar like any other module.
+    @ObservedObject var pager: PagerWatcher
     /// The drag in progress, if any: the buttons report their places to it and dim while it carries
     /// one of them.
     @ObservedObject var drag: DragControl
@@ -21,6 +23,16 @@ struct BarView: View {
         // One read for both uses: `row` filters the whole window list and re-lays it out per call.
         let row = self.row
         return HStack(spacing: CGFloat(settings.buttonSpacing)) {
+            // The bar's own modules, left to right in the order the settings page puts them. Each one
+            // is a view of its own, so a module added later is a case here and a place in the list.
+            ForEach(BarModule.ordered(settings.barModules)) { module in
+                switch module {
+                case .pager:
+                    if settings.pager {
+                        PagerStrip(pager: pager, barHeight: CGFloat(settings.barHeight))
+                    }
+                }
+            }
             if model.trusted {
                 ForEach(row) { item in
                     if item.windows.isEmpty {

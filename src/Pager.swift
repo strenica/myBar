@@ -14,70 +14,44 @@ struct PagerWindow: Equatable, Identifiable {
     let frame: CGRect
 }
 
-/// The pager's arithmetic: a grid of desktops, the little window rectangles inside them, and where the
-/// panel goes. Pure, so the geometry can be pinned down without a screen or a window server.
+/// The pager's arithmetic: a row of desktop cells that fits in the bar, the little window rectangles
+/// inside them, and which cell a point is over. Pure, so the geometry can be pinned down without a
+/// screen or a window server.
 enum Pager {
     /// Between two desktop cells.
-    static let gap: CGFloat = 6
-    /// Around all of them, inside the panel.
-    static let padding: CGFloat = 8
-    /// Between the panel and the corner of the screen.
-    static let margin: CGFloat = 14
-    /// The narrowest and widest a cell is allowed to get, in points.
-    static let smallestCell: CGFloat = 56
-    static let largestCell: CGFloat = 200
+    static let gap: CGFloat = 3
 
-    /// How many rows a pager of `count` desktops actually has.
+    /// How much of the bar's height a cell leaves for the bar's own breathing room.
+    static let inset: CGFloat = 10
+
+    /// One desktop cell, sized by the bar it lives in and shaped like the display it stands for.
     ///
-    /// Asked for rows are clamped to what fits: one row is what a two-desktop pager wants (both side by
-    /// side, the way the author asked for it), and asking for more rows than there are desktops would
-    /// leave a column of empty cells.
-    static func rows(count: Int, asking: Int) -> Int {
-        guard count > 0 else { return 1 }
-        return min(max(1, asking), count)
+    /// The bar decides the height — a cell taller than the bar is a cell clipped by the bar — and the
+    /// display decides the shape, so a desktop reads as a little screen rather than as a square. A bar
+    /// too short to draw anything still gets a floor, because a cell of no height is a cell that cannot
+    /// be clicked.
+    static func cellSize(barHeight: CGFloat, display: CGSize) -> CGSize {
+        let height = max(14, (barHeight - inset).rounded())
+        guard display.width > 0, display.height > 0 else { return CGSize(width: height, height: height) }
+        return CGSize(width: (height * display.width / display.height).rounded(), height: height)
     }
 
-    static func columns(count: Int, rows: Int) -> Int {
-        guard count > 0, rows > 0 else { return 0 }
-        return (count + rows - 1) / rows
-    }
-
-    /// One cell, sized to the display's own shape so a desktop looks like the screen it stands for.
-    static func cellSize(width: CGFloat, display: CGSize) -> CGSize {
-        let clamped = min(largestCell, max(smallestCell, width))
-        guard display.width > 0, display.height > 0 else { return CGSize(width: clamped, height: clamped) }
-        return CGSize(width: clamped, height: (clamped * display.height / display.width).rounded())
-    }
-
-    /// The panel's size for a pager of `count` desktops, in points.
-    static func size(count: Int, rows: Int, cellWidth: CGFloat, display: CGSize) -> CGSize {
-        guard count > 0 else { return .zero }
-        let cell = cellSize(width: cellWidth, display: display)
-        let columns = self.columns(count: count, rows: rows)
-        return CGSize(
-            width: padding * 2 + CGFloat(columns) * cell.width + CGFloat(max(0, columns - 1)) * gap,
-            height: padding * 2 + CGFloat(rows) * cell.height + CGFloat(max(0, rows - 1)) * gap
-        )
-    }
-
-    /// Where each desktop's cell is, in the panel's own coordinates with the origin at its top left.
-    static func cells(count: Int, rows: Int, cellWidth: CGFloat, display: CGSize) -> [CGRect] {
-        guard count > 0, rows > 0 else { return [] }
-        let cell = cellSize(width: cellWidth, display: display)
+    /// Where each desktop's cell is, in the strip's own coordinates with the origin at its top left.
+    static func cells(count: Int, cell: CGSize, gap: CGFloat = Pager.gap) -> [CGRect] {
+        guard count > 0 else { return [] }
         return (0..<count).map { index in
-            // Across first, then down: reading order, which is how the desktops are numbered.
-            let column = index % self.columns(count: count, rows: rows)
-            let row = index / self.columns(count: count, rows: rows)
-            return CGRect(
-                x: padding + CGFloat(column) * (cell.width + gap),
-                y: padding + CGFloat(row) * (cell.height + gap),
-                width: cell.width,
-                height: cell.height
-            )
+            CGRect(x: CGFloat(index) * (cell.width + gap), y: 0,
+                   width: cell.width, height: cell.height)
         }
     }
 
-    /// Which desktop a point is over. `nil` for the padding between cells.
+    /// The width a strip of `count` cells takes in the bar.
+    static func width(count: Int, cell: CGSize, gap: CGFloat = Pager.gap) -> CGFloat {
+        guard count > 0 else { return 0 }
+        return CGFloat(count) * cell.width + CGFloat(count - 1) * gap
+    }
+
+    /// Which desktop a point is over. `nil` for the gap between cells.
     static func cell(at point: CGPoint, cells: [CGRect]) -> Int? {
         cells.firstIndex { $0.contains(point) }
     }
@@ -93,26 +67,13 @@ enum Pager {
         let box = CGRect(
             x: cell.minX + (frame.minX - display.minX) * scaleX,
             y: cell.minY + (frame.minY - display.minY) * scaleY,
-            width: max(3, frame.width * scaleX),
-            height: max(3, frame.height * scaleY)
+            width: max(2, frame.width * scaleX),
+            height: max(2, frame.height * scaleY)
         )
         // Cut at the cell, not inside it: a window that reaches the screen's edge reaches the cell's
         // edge too, which is what makes the little map readable at a glance.
         let inside = box.intersection(cell)
         return inside.isNull ? .null : inside
-    }
-
-    /// Where the panel sits: the bottom right corner, just above the bar.
-    ///
-    /// In Cocoa coordinates, which is what a window frame wants. Above the bar rather than over it: the
-    /// bar is a strip of buttons across the whole width and covering its right end would take the cup
-    /// and the gear away.
-    static func frame(size: CGSize, screen: CGRect, barHeight: CGFloat, margin: CGFloat = Pager.margin)
-        -> CGRect {
-        CGRect(x: screen.maxX - size.width - margin,
-               y: screen.minY + barHeight + margin,
-               width: size.width,
-               height: size.height)
     }
 
     /// The windows to draw, grouped by desktop, in the order the desktops are numbered.

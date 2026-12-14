@@ -348,12 +348,62 @@ struct SettingsView: View {
                 moduleRow(.modulePager, Feature.pager, on: settings.pager,
                           detail: "The desktops in the bottom right corner.")
             }
+            Section("In the bar") {
+                // The order the bar draws its own modules in, left to right. One entry today; the list
+                // is what makes a second one a setting rather than a rebuild.
+                ForEach(Array(BarModule.ordered(settings.barModules).enumerated()), id: \.element) { index, module in
+                    HStack(spacing: 8) {
+                        Image(systemName: module.symbol)
+                            .font(.system(size: 12))
+                            .frame(width: 16)
+                            .foregroundStyle(.secondary)
+                        Text(module.title)
+                        Spacer()
+                        Text(isOn(module) ? "shown" : "off")
+                            .font(.system(size: 10))
+                            .foregroundStyle(isOn(module) ? Color.accentColor : Color.secondary)
+                        Button {
+                            move(module, by: -1)
+                        } label: {
+                            Image(systemName: "chevron.up")
+                        }
+                        .buttonStyle(.borderless)
+                        .disabled(index == 0)
+                        Button {
+                            move(module, by: 1)
+                        } label: {
+                            Image(systemName: "chevron.down")
+                        }
+                        .buttonStyle(.borderless)
+                        .disabled(index == BarModule.ordered(settings.barModules).count - 1)
+                    }
+                }
+                caption("The bar's own modules sit at its left end, before the window buttons. This is the order they are drawn in, and a module added later joins the end of the list rather than needing a preference edited by hand.")
+            }
             Section {
                 caption("Each module is its own switch on its own page, and nothing on this one is on unless you turn it on: taking a chord away from every application, taking a keyboard chord away from the system and capturing an application's sound are all things nobody should discover by accident.")
                 caption("Every switch is remembered — a module you turn off is off after a restart, and one you turn on comes back on — and switching one off stops the work it does straight away rather than at the next launch.")
             }
         }
         .formStyle(.grouped)
+    }
+
+    /// Whether a bar module is switched on: the module's own switch, asked here rather than in the
+    /// module's identity, which is plain data.
+    private func isOn(_ module: BarModule) -> Bool {
+        switch module {
+        case .pager: return settings.pager
+        }
+    }
+
+    /// Move a bar module up or down the order the bar draws them in.
+    private func move(_ module: BarModule, by offset: Int) {
+        var order = BarModule.ordered(settings.barModules)
+        guard let from = order.firstIndex(of: module) else { return }
+        let to = from + offset
+        guard order.indices.contains(to) else { return }
+        order.swapAt(from, to)
+        settings.barModules = order.map(\.rawValue)
     }
 
     /// One module: what it is called, whether it is on, and the way into its page.
@@ -541,37 +591,23 @@ struct SettingsView: View {
         .onDisappear { VolumeList.shared.stop() }
     }
 
-    /// The pager: a map of the desktops in the bottom right corner, as KDE's Pager has it.
+    /// The pager: the desktops as a row of little screens at the left end of the bar, as KDE's Pager
+    /// has it in its panel.
     private var pagerPage: some View {
         Form {
             Section {
-                Toggle("Show the desktops in the bottom right corner", isOn: $settings.pager)
+                Toggle("Show the desktops in the bar", isOn: $settings.pager)
                     .disabled(!Feature.pager.isUnlocked)
                 caption(Feature.pager.summary)
             }
-            Section("Layout") {
-                Picker("Rows", selection: $settings.pagerRows) {
-                    Text("1 — one row").tag(1)
-                    Text("2 — two rows").tag(2)
-                    Text("3 — three rows").tag(3)
-                }
-                .disabled(!settings.pager)
-                caption("One row puts the desktops side by side, so two desktops read as the screen and the one beside it. More rows stack them, and the columns follow from how many desktops there are.")
-                HStack(spacing: 8) {
-                    Text("Size")
-                    Slider(value: $settings.pagerCellWidth, in: 56...200, step: 4)
-                    Text("\(Int(settings.pagerCellWidth)) pt")
-                        .monospacedDigit()
-                        .foregroundStyle(.secondary)
-                        .frame(width: 46, alignment: .trailing)
-                }
-                .disabled(!settings.pager)
-                caption("The width of one desktop. Its height follows the display, so a cell is the shape of the screen it stands for.")
+            Section("Where it sits") {
+                caption("At the left end of the bar, before the window buttons, as one of the bar's own modules. Its place in that order — and the order of any module added later — is on the Modules page, under **In the bar**.")
+                caption("A cell is as tall as the bar allows and as wide as the screen's shape: at the bar's usual 32 pt that is 22 by 34 pt per desktop, so the map reads as a row of little screens rather than as squares.")
             }
             Section("What it does") {
                 caption("Click a cell to switch to that desktop. Drag one of the little windows from one cell to another to move that window to the other desktop — the current desktop stays where it is, as it does in KDE.")
                 caption("Every window on every desktop is drawn, because the window server names them all — Accessibility only ever reports the desktop in front. The module therefore needs no Accessibility grant and no screen recording.")
-                caption("A window that will not move — a full-screen Space has no desktop to move to, and the system refuses some windows outright — leaves the pager outlined in red for a moment rather than disappearing silently.")
+                caption("A window that will not move — a full-screen Space has no desktop to move to, and the system refuses some windows outright — leaves the desktops outlined in red for a moment rather than disappearing silently.")
             }
         }
         .formStyle(.grouped)

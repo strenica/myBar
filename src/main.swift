@@ -33,7 +33,7 @@ if CommandLine.arguments.contains("--dump") {
     // name, and this says so without a debugger.
     let pagerDesktops = Spaces.desktops(of: CGMainDisplayID())
     let pagerWindows = PagerList.windows(excluding: ProcessInfo.processInfo.processIdentifier)
-    report += "pager=\(settings.pager) rows=\(settings.pagerRows) cell=\(Int(settings.pagerCellWidth)) "
+    report += "pager=\(settings.pager) bar=\(settings.barModules.joined(separator: ",")) "
     let paged = Pager.byDesktop(pagerWindows, desktops: pagerDesktops)
     let perDesktop = pagerDesktops.map { "\($0):\(paged[$0]?.count ?? 0)" }.joined(separator: " ")
     report += "desktops=\(pagerDesktops.count) active=\(Spaces.active() ?? 0) "
@@ -103,6 +103,9 @@ private final class Strip {
     let screen: NSScreen
     let panel: TaskPanel
     let drag: DragControl
+    /// The desktops this bar draws, when the module is on. One per strip, so a bar on a second display
+    /// describes that display's desktops rather than the first one's.
+    let pager = PagerWatcher()
     /// Whether the bar is meant to be visible here — auto-hide and a window over the strip are the
     /// two things that take it away, and they are remembered separately.
     var isShown = true
@@ -122,8 +125,6 @@ private final class Strip {
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private let model = BarModel()
-    /// The pager in the corner, when the module is on.
-    private let pager = PagerController()
     /// The one session tap, with both mouse rules behind it: the title-bar double-click and the window
     /// mover. See `MouseTap` for why there is only one.
     private let mouse = MouseTap()
@@ -307,11 +308,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .sink { [weak self] _ in DispatchQueue.main.async { self?.updateRules() } }
             .store(in: &cancellables)
 
-        // The pager is a panel of its own: a switch builds or removes it, and the two layout settings
-        // are read by its own refresh, so they only need to be nudged.
-        for change in [settings.$pager.eraseToAnyPublisher(),
-                       settings.$pagerRows.map { _ in true }.eraseToAnyPublisher(),
-                       settings.$pagerCellWidth.map { _ in true }.eraseToAnyPublisher()] {
+        // The pager: a switch starts or stops the watcher in every strip, and the order the bar draws
+        // its modules in is the same kind of change — the strip is rebuilt either way.
+        for change in [settings.$pager.map { _ in true }.eraseToAnyPublisher(),
+                       settings.$barModules.map { _ in true }.eraseToAnyPublisher()] {
             change
                 .dropFirst()
                 .removeDuplicates()
@@ -414,11 +414,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
             let displayID = (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")]
                 as? NSNumber)?.uint32Value
-            let hosting = NSHostingView(rootView: BarView(model: model, drag: strip.drag,
+            let hosting = NSHostingView(rootView: BarView(model: model, pager: strip.pager,
+                                                          drag: strip.drag,
                                                           displayID: displayID))
             hosting.frame = container.bounds
             hosting.autoresizingMask = [.width, .height]
             container.addSubview(hosting)
+            updatePager()
             container.onEnter = { [weak self, weak strip] in
                 guard let self, let strip else { return }
                 self.show(strip)
@@ -514,7 +516,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         SystemHotKey.setEnabled(SystemHotKey.appSwitcher, true)
         // Every tapped application is heard through this graph and nowhere else.
         volume.stop()
-        pager.stop()
     }
 
     // MARK: per-application volume
@@ -583,6 +584,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Waking from sleep counts too: the display can come back with the panel having lost its
         // membership of the Space or its place on screen, and the bar then exists without being
         // visible — which reads as "the bar is gone" even though the process is fine.
+        // The strips exist now, so the pager can be started in them; a rebuild of the strips (a display
+        // plugged in or out) calls this again from `buildStrips`.
         for name in [NSWorkspace.activeSpaceDidChangeNotification,
                      NSWorkspace.didActivateApplicationNotification,
                      NSWorkspace.didWakeNotification] {
@@ -708,9 +711,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }, mainMaxY: top)
     }
 
-    /// The pager on or off, and its settings pushed to it.
+    /// The pager in every strip, on or off. Per strip, because the desktops belong to a display.
     private func updatePager() {
-        pager.show(Feature.pager.isUnlocked && settings.pager)
+        let on = Feature.pager.isUnlocked && settings.pager
+        for strip in strips {
+            strip.pager.show(on, display: Self.displayID(of: strip.screen), screen: strip.screen)
+        }
+    }
+
+    /// The display a screen stands for: the window server's id, not AppKit's.
+    private static func displayID(of screen: NSScreen) -> CGDirectDisplayID? {
+        (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)
+            .map { CGDirectDisplayID($0.uint32Value) }
     }
 
     /// Hand each rule what it should read on the next event, and start or stop the tap that carries
@@ -764,7 +776,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             ZoomTap.flushSaved()
             SystemHotKey.setEnabled(SystemHotKey.appSwitcher, true)
             self.volume.stop()
-            self.pager.stop()
             exit(0)
         }
         source.resume()

@@ -101,14 +101,17 @@ highlighted and minimized ones dimmed.
   either **every window** or **one per application**, which is the system switcher's shape drawn in
   this panel. The layout is a drawing, not a behaviour: Tab moves the same way in all of them, and
   the panel is sized to the layout and to the display it opens on.
-- **A pager of the desktops**, in the bottom right corner (off by default, **Modules** page): one cell
-  per desktop with the windows drawn inside it as little rectangles, the current desktop outlined, and
-  a click to switch to another. Drag one of those rectangles to another cell to move that window to the
-  other desktop — the current desktop stays put, the way KDE's Pager does it. **Rows** puts the desktops
-  in one row side by side or stacks them, and **Size** sets the width of a cell; its height follows the
-  display, so a cell is the shape of the screen it stands for. It reads the window server rather than
-  Accessibility, which is what lets it show the other desktops at all, and it needs no permission of any
-  kind — no Accessibility grant, no screen recording.
+- **Bar modules**: the strip can carry modules of its own at its left end, before the window buttons,
+  in an order the settings page decides (**Modules → In the bar**) — and a module added later joins
+  the end of that list rather than needing a preference edited by hand. There is one today.
+- **A pager of the desktops**, at that left end (off by default, **Modules** page): one cell
+  per desktop with the windows drawn inside it as little rectangles, the current desktop outlined in
+  the accent colour, and a click to switch to another. Each cell is as tall as the bar allows and as
+  wide as the screen's shape — 22 by 34 pt at the bar's usual 32 pt — so the desktops read as a row of
+  little screens. Drag one of those rectangles to another cell to move that window to the other
+  desktop; the current desktop stays put, the way KDE's Pager does it. It reads the window server
+  rather than Accessibility, which is what lets it show the other desktops at all, and it needs no
+  permission of any kind — no Accessibility grant, no screen recording.
 - Steps aside while a window fills the screen — a film, a browser tab gone full screen — and
   comes back when you leave. **Stay visible over full-screen video** turns exactly that off, for the
   case where you want the bar more, not less: the bar stays drawn over the picture.
@@ -312,9 +315,8 @@ modules' own pages are in the same list, so a module is one click from being tur
 | Move | Grab | Anywhere in the window | **Anywhere in the window** (Alt-drag as Windows and Linux have it), or **Title bar only** — the same top band the double-click rule recognises — to leave the content of every window alone. Title bar only also leaves the chord double-click to the title bar, where the double-click rule is on it anyway. |
 | Switcher | Switch windows from the keyboard | off | Hold Option, tap Tab: a panel of the windows on this screen, on this desktop, in front-window-first bar order. Tab again to move, Shift-Tab to go back, release Option to switch, Escape to stay. Needs the same Accessibility grant as the bar, and nothing else. |
 | Switcher | Trigger | Option + Tab | **Option + Tab** or **Command + Tab**. Option-Tab is claimed by nothing, so it needs no suppressing. Command-Tab is macOS's own and no event tap can take it, so choosing it switches the symbolic hotkey behind it (1) off while the module is on that chord — and puts it back when the chord or the module changes, when the bar quits, and when the uninstall script runs. It is the only thing this app changes outside its own preferences. |
-| Pager | Show the desktops in the bottom right corner | off | A cell per desktop with its windows drawn inside it, at the bottom right above the bar. Click a cell to switch to that desktop; drag a little window from one cell to another to move it there. Reads the window server, so it shows the windows on desktops you are not looking at — Accessibility only ever reports the one in front. Needs no permission at all. |
-| Pager | Rows | 1 — one row | One row puts two desktops side by side, which is the shape to want for two. More rows stack them, and the columns follow from how many desktops there are. |
-| Pager | Size | 96 pt | The width of one desktop in the pager, 56 to 200 pt. The height follows the display, so a cell keeps the shape of the screen it stands for. |
+| Pager | Show the desktops in the bar | off | A cell per desktop with its windows drawn inside it, at the left end of the bar. Click a cell to switch to that desktop; drag a little window from one cell to another to move it there. Reads the window server, so it shows the windows on desktops you are not looking at — Accessibility only ever reports the one in front. Needs no permission at all. |
+| Modules | In the bar | the desktops | The bar's own modules, in the order they are drawn at its left end, with an arrow each way to move one. A module that is switched off is listed as `off` and not drawn. A module added in a later version joins the end of this list on its own. |
 | Switcher | Layout | List | **List** — icon, title and application per row, stacked — **Cards** — one card per window, left to right, icon above the title — **Icons** — large icons in one row, with the selected window named underneath — **Grid** — the same icons wrapped into rows of five — or **Previews** — each window's picture with its title underneath and the application's own icon in the picture's top-left corner, the shape Alt-Tab has on Windows, one ScreenCaptureKit frame per window at the size the tile draws, captured after the panel opens (the icon fills the whole tile, centred, until the picture arrives, and stands in for good if Screen Recording is off). A drawing, not a behaviour: the keys work the same in every one. The panel is sized to the layout and to the screen it opens on, and windows that do not fit are on the next page. |
 | Switcher | Order | As they come | **As they come** — the window in front, then the rest in the order their applications are running — or **Most recent** — the application you were last in, then the one before that, each application's windows with the window in front first. macOS keeps no history of its own, so the order is recorded from the bar's launch: every activation, and every switch the panel makes. |
 | Switcher | Entries | Every window | **Every window** — two windows of one application are two entries — or **One per application**, each with the number of windows it stands for. Choosing an application's entry raises that application exactly as its window's entry would. |
@@ -427,7 +429,9 @@ full of windows, and nothing at all when nothing changes. The resizer adds no ti
 it is one bit in the mouse tap's mask, and the only work it does is per right-click. The pager is the
 one module with a clock of its own: once a second it reads the window server's list and every window's
 Space (**2.5–3.3 ms**, measured with `--pager-probe`), and it publishes only what changed — publishing
-all of it every second cost 2.4 % of a core with spikes to 23 %, against **about 0.35 %** now.
+all of it every second cost 2.4 % of a core with spikes to 23 %, against **about 0.3 %** now. It draws
+inside the bar's own view rather than in a panel of its own, so it costs nothing but the redraw of two
+small cells when something actually changes.
 
 Between renders the bar does one Accessibility pass every 0.7 s (a window list cannot be subscribed
 to on macOS) and one window-server scan three times a second to know what is over its strip. Both are
@@ -526,8 +530,9 @@ aside. Either way the app keeps no code path that touches `com.apple.dock`.
 | `src/WindowMove.swift` | Alt-drag: the chord rule, the reach rule, the frame a drag produces, and the chord-held double-click |
 | `src/Resize.swift` | Right-drag resizing as arithmetic: which edges a press grabs, and the frame the drag produces |
 | `src/ResizeTap.swift` | The right-button rule: the press it swallows, and the click it hands back |
-| `src/Pager.swift` | The pager's arithmetic: the grid, the little window rectangles, and where the panel goes |
-| `src/PagerPanel.swift` | The pager itself: the window-server snapshot, the panel, and the two gestures |
+| `src/Pager.swift` | The pager's arithmetic: the row of cells that fits in the bar, the little window rectangles, and which cell a point is over |
+| `src/PagerStrip.swift` | The pager itself: the window-server snapshot and the row of desktops in the bar |
+| `src/BarModules.swift` | The modules that live in the bar rather than on a page, and the order they are drawn in |
 | `src/Features.swift` | The optional modules, and the one place a licence would be asked |
 | `src/Caffeine.swift` | The cup's power assertions |
 | `src/SystemAccess.swift` | The system's Reduce Motion, Reduce Transparency and Increase Contrast switches |
