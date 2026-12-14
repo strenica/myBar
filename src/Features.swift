@@ -9,7 +9,6 @@ import Foundation
 /// app for the checks that were scattered instead.
 enum Feature: String, CaseIterable, Identifiable {
     case windowMove
-    case windowResize
     case switcher
     case appVolume
 
@@ -17,8 +16,7 @@ enum Feature: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .windowMove: return "Move windows by dragging"
-        case .windowResize: return "Resize windows by right-dragging"
+        case .windowMove: return "Move and resize windows by dragging"
         case .switcher: return "Switch windows from the keyboard"
         case .appVolume: return "Set a volume for each application"
         }
@@ -27,9 +25,7 @@ enum Feature: String, CaseIterable, Identifiable {
     var summary: String {
         switch self {
         case .windowMove:
-            return "Hold the chord and drag a window to move it, the way Alt-drag works on Windows and Linux. A plain drag still belongs to the application."
-        case .windowResize:
-            return "Right-drag a window to resize it. The corner or side you press decides which edges follow the pointer; pressed in the middle, the window grows and shrinks around its own centre. A right-click that does not move is still a right-click, so menus are unchanged."
+            return "Hold the chord and drag a window to move it, the way Alt-drag works on Windows and Linux — or hold it and right-drag to resize it. A plain drag, and a plain right-click, still belong to the application."
         case .switcher:
             return "Hold the chord and tap Tab for a panel of the windows on this screen, on the current desktop: the window in front first, then the order the bar shows. Tab again to move, Shift-Tab to go back, and let go of the chord's modifier to switch. Command + Tab works by switching the system's own binding off while this module is on it; Option + Tab needs nothing from the system."
         case .appVolume:
@@ -41,7 +37,6 @@ enum Feature: String, CaseIterable, Identifiable {
     var isUnlocked: Bool {
         switch self {
         case .windowMove: return true
-        case .windowResize: return true
         case .switcher: return true
         case .appVolume: return true
         }

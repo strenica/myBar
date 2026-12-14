@@ -24,8 +24,15 @@ final class ResizeTap: NSObject {
         let point: CGPoint
         /// Which edges the press grabbed.
         let zone: ResizeZone
-        /// The last frame written, so an event that changes nothing does not repeat the round trip.
+        /// The last frame the window was given, so only the attribute that moved is written.
         var written: CGRect
+        /// The newest frame wanted. It is not always written: a window that takes 12 ms per write
+        /// cannot be written once per 8 ms event without falling behind. Whatever is left lands when
+        /// the button comes up.
+        var wanted: CGRect
+        /// When the last write started, and what it cost — that is what paces the next one.
+        var wroteAt: Double
+        var cost: Double
     }
 
     /// Stamped on the click this tap hands back, so it is never read as a press to swallow.
@@ -40,6 +47,9 @@ final class ResizeTap: NSObject {
     /// Read on the tap thread, written from the main thread when a setting changes.
     private let state = NSLock()
     private var enabled = false
+    /// The module's chord: the same one the mover holds. A right-button press without it is not even
+    /// looked at.
+    private var chord: MoveChord = .optionShift
 
     private let ownPID = ProcessInfo.processInfo.processIdentifier
 
@@ -49,18 +59,21 @@ final class ResizeTap: NSObject {
     /// the press may still turn out to be a click and the window has not been touched.
     private var armed = false
 
-    func update(enabled: Bool) {
+    func update(enabled: Bool, chord: MoveChord) {
         state.lock()
         self.enabled = enabled
+        self.chord = chord
         state.unlock()
     }
 
-    /// Whether the module is on. The right button belongs to nothing else here, so this is the whole
-    /// of whether a right-button press is worth looking at.
-    var isOn: Bool {
+    /// Whether this press would even be looked at: the module on and the chord held.
+    ///
+    /// Asked by the tap that carries the rule, so a plain right-click — the common case, and the one
+    /// with a menu on the end of it — costs nothing at all.
+    func wants(_ flags: CGEventFlags) -> Bool {
         state.lock()
         defer { state.unlock() }
-        return enabled
+        return enabled && chord.tests(flags)
     }
 
     // MARK: the gesture
@@ -69,6 +82,7 @@ final class ResizeTap: NSObject {
         let pass = Unmanaged.passUnretained(event)
         state.lock()
         let enabled = self.enabled
+        let chord = self.chord
         state.unlock()
         guard enabled else {
             // A grab from before the switch went off would make the next press look like a drag
@@ -81,18 +95,23 @@ final class ResizeTap: NSObject {
         switch type {
         case .rightMouseDown:
             guard grab == nil else { return pass }
+            // The chord first: without it nothing here has any business reading the window, asking
+            // Accessibility what is under the pointer, or holding on to the press.
+            guard chord.tests(event.flags) else { return pass }
             let clickState = event.getIntegerValueField(.mouseEventClickState)
             guard clickState != 2 else { return pass }
             guard let probe = AX.hitTest(at: event.location) else { return pass }
             var pid: pid_t = 0
             AXUIElementGetPid(probe.window, &pid)
-            guard Resize.claims(hit: probe.hit, pid: pid, own: ownPID) else { return pass }
+            guard Resize.claims(flags: event.flags, chord: chord, hit: probe.hit, pid: pid,
+                                own: ownPID) else { return pass }
             // Asked before the press is swallowed: a window that will not take a size keeps its
             // right-click, its menu and whatever else it does with a right-drag.
             guard AX.canResize(probe.window) else { return pass }
-            grab = Grab(window: probe.window, frame: probe.hit.window, point: event.location,
-                        zone: Resize.zone(at: event.location, in: probe.hit.window),
-                        written: probe.hit.window)
+            let frame = probe.hit.window
+            grab = Grab(window: probe.window, frame: frame, point: event.location,
+                        zone: Resize.zone(at: event.location, in: frame), written: frame,
+                        wanted: frame, wroteAt: 0, cost: 0)
             armed = false
             return nil
 
@@ -104,30 +123,46 @@ final class ResizeTap: NSObject {
                 armed = true
             }
             let target = Resize.frame(grab.frame, from: grab.point, to: event.location, zone: grab.zone)
-            guard target != grab.written else { return nil }
-            let moved = target.origin != grab.written.origin
-            let resized = target.size != grab.written.size
-            grab.written = target
+            guard target != grab.wanted else { return nil }
+            grab.wanted = target
+            let now = Resize.now()
+            if now - grab.wroteAt >= Resize.pause(after: grab.cost) {
+                let started = Resize.now()
+                write(target, for: grab)
+                grab.cost = Resize.now() - started
+                grab.wroteAt = started
+            }
             self.grab = grab
-            // Size first: the new position of a left or top edge only exists once the window has
-            // been made big enough to hold it, and an application that clamps a size clamps it
-            // around the origin it already has.
-            if resized { AX.setSize(target.size, of: grab.window) }
-            if moved { AX.setOrigin(target.origin, of: grab.window) }
             return nil
 
         case .rightMouseUp:
-            guard grab != nil else { return pass }
+            guard let grab else { return pass }
             self.grab = nil
             let dragged = armed
             armed = false
-            // A press with no drag in it was a click, and a click belongs to the application.
-            if !dragged { handBack(at: event.location) }
+            if dragged {
+                // Whatever the pacing skipped lands here: a resize that stopped a few points short of
+                // the hand would be one the user has to correct by hand.
+                if grab.wanted != grab.written { write(grab.wanted, for: grab) }
+            } else {
+                // A press with no drag in it was a click, and a click belongs to the application.
+                handBack(at: event.location)
+            }
             return nil
 
         default:
             return pass
         }
+    }
+
+    /// Writes the frame to the window, asking only for the attribute that moved.
+    ///
+    /// Size before position: the new origin of a left or top edge only exists once the window has been
+    /// made big enough to hold it, and an application that clamps a size clamps it around the origin it
+    /// already has.
+    private func write(_ frame: CGRect, for grab: Grab) {
+        if frame.size != grab.written.size { AX.setSize(frame.size, of: grab.window) }
+        if frame.origin != grab.written.origin { AX.setOrigin(frame.origin, of: grab.window) }
     }
 
     /// Posts the right-click this gesture swallowed, so a context menu still opens.

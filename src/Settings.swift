@@ -142,9 +142,9 @@ final class Settings: ObservableObject {
             // On: the press a drag swallows is the click that would have raised the window, and a
             // window dragged about behind another one is not what a drag was asked for.
             Key.windowMoveFocus: true,
-            // Off: while it is on, a right-drag that belonged to an application belongs to the
-            // window instead, which is not a gesture to switch on for someone by default.
-            Key.windowResize: false,
+            // On, and only ever with the chord held: it is part of the window module, so switching the
+            // module on gets both gestures, and a right-button press without the chord is untouched.
+            Key.windowResize: true,
             // Off: it takes ⌘⇥ away from the Dock, and nobody should discover that by accident.
             Key.switcher: false,
             // Option-Tab, not Command-Tab: the system's own chord cannot be taken away from it here,
@@ -203,7 +203,7 @@ final class Settings: ObservableObject {
             ?? Int(MoveChord.optionShift.flags.rawValue)
         windowMoveReach = MoveReach(rawValue: defaults.string(forKey: Key.windowMoveReach) ?? "") ?? .content
         windowMoveFocus = defaults.object(forKey: Key.windowMoveFocus) as? Bool ?? true
-        windowResize = defaults.object(forKey: Key.windowResize) as? Bool ?? false
+        windowResize = defaults.object(forKey: Key.windowResize) as? Bool ?? true
         appVolume = defaults.object(forKey: Key.appVolume) as? Bool ?? false
         showVolumeItem = defaults.object(forKey: Key.showVolumeItem) as? Bool ?? false
         showVolumeItem = defaults.object(forKey: Key.showVolumeItem) as? Bool ?? false
@@ -272,7 +272,7 @@ final class Settings: ObservableObject {
             ?? Int(MoveChord.optionShift.flags.rawValue)
         windowMoveReach = MoveReach(rawValue: defaults.string(forKey: Key.windowMoveReach) ?? "") ?? .content
         windowMoveFocus = defaults.object(forKey: Key.windowMoveFocus) as? Bool ?? true
-        windowResize = defaults.object(forKey: Key.windowResize) as? Bool ?? false
+        windowResize = defaults.object(forKey: Key.windowResize) as? Bool ?? true
         appVolume = defaults.object(forKey: Key.appVolume) as? Bool ?? false
         showVolumeItem = defaults.object(forKey: Key.showVolumeItem) as? Bool ?? false
         showVolumeItem = defaults.object(forKey: Key.showVolumeItem) as? Bool ?? false
@@ -409,8 +409,8 @@ final class Settings: ObservableObject {
         didSet { defaults.set(windowMoveFocus, forKey: Key.windowMoveFocus) }
     }
 
-    /// Resize a window by right-dragging it. Its own module: off, a right-drag belongs to the
-    /// application, which is where most applications want it.
+    /// Resize a window by right-dragging it with the module's chord held. Part of the window module,
+    /// and on with it: without the chord a right-button press is left to the application entirely.
     @Published var windowResize: Bool {
         didSet { defaults.set(windowResize, forKey: Key.windowResize) }
     }

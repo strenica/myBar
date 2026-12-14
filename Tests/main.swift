@@ -358,17 +358,37 @@ check("how many events the drag took does not change the frame: each is measured
 check("nothing is written for a pointer that has not moved",
       resized(from: corner, to: corner) == windowBox)
 
-// Who a right-drag belongs to.
-func grabs(_ hit: ZoomHit, pid: pid_t = 900, own: pid_t = 4242) -> Bool {
-    Resize.claims(hit: hit, pid: pid, own: own)
+// Who a right-drag belongs to: the same chord the mover uses, held.
+func grabs(_ hit: ZoomHit, pid: pid_t = 900, own: pid_t = 4242,
+           flags: CGEventFlags = chordFlags) -> Bool {
+    Resize.claims(flags: flags, chord: .optionShift, hit: hit, pid: pid, own: own)
 }
 check("a press on an application's window is the resizer's", grabs(middle))
+check("a right-button press without the chord is the application's",
+      !grabs(middle, flags: []))
+check("the chord is the mover's, so a different chord does not resize",
+      !grabs(middle, flags: [.maskControl, .maskAlternate]))
+check("the device bits the flags carry do not break the chord",
+      grabs(middle, flags: [.maskAlternate, .maskShift, .maskNonCoalesced]))
 check("the bar never resizes its own windows", !grabs(middle, pid: 4242))
 check("a window that has no pid is not resized", !grabs(middle, pid: 0))
 check("a hit with no window behind it is not resized",
       !grabs(ZoomHit(role: "AXGroup", ancestors: [], point: CGPoint(x: 500, y: 400), window: .zero)))
 check("a press reported outside the window it found is not a resize of it",
       !grabs(ZoomHit(role: "AXGroup", ancestors: [], point: CGPoint(x: 5000, y: 400), window: windowBox)))
+
+// How often a drag is allowed to write. A write is the application's work, so the pace follows what
+// the last one cost; a window that takes a write per event is written every event.
+check("a write that costs nothing waits for nothing",
+      Resize.pause(after: 0) == 0)
+check("a fast window is written on every event: half a millisecond waits a millisecond",
+      Resize.pause(after: 0.0005) == 0.001)
+check("the measured 2.1 ms of a Chromium resize waits 4.2 ms, which is inside an 8 ms pointer event",
+      abs(Resize.pause(after: 0.0021) - 0.0042) < 0.00001)
+check("a slow window buys itself twice its cost, which is what stops the queue growing",
+      Resize.pause(after: 0.012) == 0.024)
+check("and never more than 40 ms between writes, so a window that is very slow still follows",
+      Resize.pause(after: 0.9) == Resize.longestPause)
 
 print("the command-tab switcher")
 var switcherList = SwitchList([window(1, 10), window(2, 10), window(3, 10)])

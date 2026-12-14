@@ -81,7 +81,6 @@ struct SettingsView: View {
         case .access: accessPage
         case .modules: modulesPage
         case .moduleMove: movePage
-        case .moduleResize: resizePage
         case .moduleSwitcher: switcherPage
         case .moduleVolume: volumePage
         case .pins: pinsPage
@@ -340,9 +339,7 @@ struct SettingsView: View {
         Form {
             Section("Modules") {
                 moduleRow(.moduleMove, Feature.windowMove, on: settings.windowMove,
-                          detail: "Hold \(settings.windowMoveChord.title) and drag a window.")
-                moduleRow(.moduleResize, Feature.windowResize, on: settings.windowResize,
-                          detail: "Right-drag a corner, a side, or the middle.")
+                          detail: "Hold \(settings.windowMoveChord.title) and drag a window, or right-drag to resize it.")
                 moduleRow(.moduleSwitcher, Feature.switcher, on: settings.switcher,
                           detail: "\(settings.switcherChord.title) opens the panel.")
                 moduleRow(.moduleVolume, Feature.appVolume, on: settings.appVolume,
@@ -422,27 +419,18 @@ struct SettingsView: View {
                     .disabled(!settings.windowMove)
                 caption("On by default. The press a drag swallows is the click that would have raised the window, and without the raise a window in the background slides about behind the one in front of it. Off, it is moved where it lies — which is what lining two windows up side by side wants.")
             }
-            Section {
-                caption("It needs the Accessibility grant the bar already uses, and nothing else. A window in a full-screen Space, or one whose application refuses to be moved, stays where it is.")
-            }
-        }
-        .formStyle(.grouped)
-    }
-
-    /// Right-drag resizing, and what a press grabs.
-    private var resizePage: some View {
-        Form {
-            Section {
-                Toggle(Feature.windowResize.title, isOn: $settings.windowResize)
-                    .disabled(!Feature.windowResize.isUnlocked)
-                caption(Feature.windowResize.summary)
-            }
-            Section("What a press grabs") {
+            Section("Resizing") {
+                Toggle("Resize by right-dragging with the chord held", isOn: $settings.windowResize)
+                    .disabled(!settings.windowMove)
+                caption("The same chord as moving, and part of this module: hold it, press the right button on a window, and drag. Without the chord a right-button press is left entirely to the application.")
                 caption("Within \(Int(Resize.band)) pt of a corner, that corner: the one opposite stays where it is and both edges follow the pointer.")
                 caption("Within the same distance of one side, that side alone — wider or narrower with the height unchanged, taller or shorter with the width unchanged.")
                 caption("Anywhere else, the middle: the edge you drag toward follows your hand exactly and the opposite edge mirrors it, so the window grows and shrinks around its own centre.")
-                caption("A right-click that travels less than \(Int(ResizeTap.threshold)) pt is handed back to the application as a click, so a context menu still opens — on release rather than on press.")
-                caption("A window that will not take a size — a dialog, a palette, a full-screen Space — keeps the right-drag it had. It needs the Accessibility grant the bar already uses, and nothing else.")
+                caption("A write is carried out by the application, and a resize makes it lay itself out again, so the bar writes as often as the window can take and always lands the newest position — which is what keeps a heavy window following the hand instead of trailing it.")
+                caption("A chord-held right-click that does not move is handed back as a click, so a context menu still opens — on release rather than on press. A window that will not take a size keeps its gesture.")
+            }
+            Section {
+                caption("It needs the Accessibility grant the bar already uses, and nothing else. A window in a full-screen Space, or one whose application refuses to be moved, stays where it is.")
             }
         }
         .formStyle(.grouped)
@@ -750,7 +738,6 @@ struct SettingsView: View {
     /// turning one back on is a switch, not a re-setup.
     private func stopIntercepting() {
         settings.windowMove = false
-        settings.windowResize = false
         settings.switcher = false
         settings.doubleClickZoom = false
     }
@@ -810,7 +797,6 @@ enum Page: String, CaseIterable {
     case access
     case modules
     case moduleMove
-    case moduleResize
     case moduleSwitcher
     case moduleVolume
     case pins
@@ -825,7 +811,6 @@ enum Page: String, CaseIterable {
         case .access: return "Access"
         case .modules: return "Modules"
         case .moduleMove: return "Move"
-        case .moduleResize: return "Resize"
         case .moduleSwitcher: return "Switcher"
         case .moduleVolume: return "Volume"
         case .pins: return "Pins"
@@ -843,7 +828,6 @@ enum Page: String, CaseIterable {
         case .access: return "figure.stand"
         case .modules: return "puzzlepiece.extension"
         case .moduleMove: return "arrow.up.and.down.and.arrow.left.and.right"
-        case .moduleResize: return "arrow.down.right.and.arrow.up.left"
         case .moduleSwitcher: return "rectangle.on.rectangle"
         case .moduleVolume: return "speaker.wave.2"
         case .pins: return "pin"

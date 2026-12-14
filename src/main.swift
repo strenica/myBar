@@ -662,12 +662,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// switch is still its own, and nothing here reaches into another module's rule.
     private func updateRules() {
         let mover = Feature.windowMove.isUnlocked && settings.windowMove
-        let resizer = Feature.windowResize.isUnlocked && settings.windowResize
+        // Resizing is part of the window module, not a module of its own: the module's switch turns it
+        // on, its chord is what has to be held, and the option under it decides whether it answers.
+        let resizer = mover && settings.windowResize
         let switching = Feature.switcher.isUnlocked && settings.switcher
         mouse.move.update(chord: settings.windowMoveChord, reach: settings.windowMoveReach,
                           zoomsDoubleClicks: settings.doubleClickZoom,
                           focusOnDrag: settings.windowMoveFocus, enabled: mover)
-        mouse.resize.update(enabled: resizer)
+        mouse.resize.update(enabled: resizer, chord: settings.windowMoveChord)
         mouse.zoom.setEnabled(settings.doubleClickZoom)
         switcher.configure(enabled: switching, chord: settings.switcherChord,
                            style: settings.switcherStyle, entry: settings.switcherEntries,

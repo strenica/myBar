@@ -122,7 +122,7 @@ final class MouseTap: NSObject {
         // Asked only for a press a rule could want, so an ordinary click in an ordinary application
         // still costs nothing: the right button when the resizer is on, the chord when it is held, and
         // the second click of a pair when the double-click rule is.
-        let claimed = (type == .rightMouseDown && resize.isOn)
+        let claimed = (type == .rightMouseDown && resize.wants(event.flags))
             || (type == .leftMouseDown
                 && (move.wants(event.flags)
                     || (zoom.isOn && event.getIntegerValueField(.mouseEventClickState) == 2)))

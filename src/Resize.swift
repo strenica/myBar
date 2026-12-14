@@ -1,4 +1,5 @@
 import CoreGraphics
+import Dispatch
 
 /// What one axis of a right-drag does to a window.
 ///
@@ -82,13 +83,40 @@ enum Resize {
 
     /// Whether a right-button press at a hit belongs to the resizer.
     ///
+    /// The chord is the same one that moves a window, deliberately: resizing shares the module, so
+    /// there is one thing to learn and one thing to hold, and a right-button press without it is left
+    /// entirely to the application — no Accessibility call, no menu deferred, nothing touched.
+    ///
     /// The bar's own panels are refused for the reason the mover refuses them: an Accessibility
     /// write is carried out by the process that owns the element, so writing a size to one of our
     /// own windows would run AppKit's window code here, on the tap thread, and trap.
-    static func claims(hit: ZoomHit, pid: pid_t, own: pid_t) -> Bool {
+    static func claims(flags: CGEventFlags, chord: MoveChord, hit: ZoomHit, pid: pid_t,
+                       own: pid_t) -> Bool {
+        guard chord.tests(flags) else { return false }
         guard pid != 0, pid != own else { return false }
         guard hit.window.width > 0, hit.window.height > 0 else { return false }
         return hit.window.contains(hit.point)
+    }
+
+    /// What the write is measured against: a monotonic clock in seconds.
+    static func now() -> Double {
+        Double(DispatchTime.now().uptimeNanoseconds) / 1_000_000_000
+    }
+
+    /// The longest a drag will go between writes, in seconds.
+    static let longestPause: Double = 0.04
+
+    /// How long to wait after a write before writing again.
+    ///
+    /// A write is carried out by the application, on its own thread, and a resize makes it lay its
+    /// contents out again: measured here at 2.1 ms on a Chromium window and 3.5 ms on a TextEdit
+    /// document, and worse on a heavy page. A pointer delivers a drag event every 8 ms, so a window
+    /// whose write costs 12 ms can never be resized one write per event — the events queue up and the
+    /// window trails the hand further the longer the drag runs, which is the lag this is here for.
+    /// Twice the cost of the last write keeps the tap inside half its budget, and what is skipped is
+    /// only a position that the next write replaces anyway.
+    static func pause(after cost: Double) -> Double {
+        min(longestPause, 2 * max(0, cost))
     }
 
     /// Where the window's edges go while the pointer is at `point`.
