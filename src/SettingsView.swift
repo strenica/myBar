@@ -412,7 +412,8 @@ struct SettingsView: View {
             Section("Output") {
                 mixerRow(icon: Image(systemName: "hifispeaker.fill"),
                          name: deviceName, detail: "System volume", playing: true,
-                         level: Binding(get: { SystemVolume.level() ?? 1 }, set: { SystemVolume.set($0) }))
+                         level: systemVolume.binding,
+                         editing: { systemVolume.editing($0) })
             }
 
             Section("Applications") {
@@ -450,7 +451,7 @@ struct SettingsView: View {
 
     /// One line of the mixer: icon, name, slider, number.
     private func mixerRow(icon: Image, name: String, detail: String, playing: Bool,
-                          level: Binding<Double>) -> some View {
+                          level: Binding<Double>, editing: ((Bool) -> Void)? = nil) -> some View {
         HStack(spacing: 10) {
             icon
                 .renderingMode(.original)
@@ -461,7 +462,7 @@ struct SettingsView: View {
                 Text(detail).font(.system(size: 9)).foregroundStyle(.secondary)
             }
             Spacer(minLength: 8)
-            Slider(value: level, in: 0...1)
+            Slider(value: level, in: 0...1, onEditingChanged: { editing?($0) })
                 .frame(width: 150)
             Text("\(Int((level.wrappedValue * 100).rounded()))")
                 .font(.system(size: 11, design: .rounded))
@@ -495,6 +496,8 @@ struct SettingsView: View {
     }
 
     @ObservedObject private var volume = VolumeList.shared
+    /// Held so the output lane repaints when it changes, and never reads the device while drawing.
+    @ObservedObject private var systemVolume = SystemVolumeModel.shared
     private var volumeApps: [AudioApp] { volume.apps }
 
     /// What the mixer is doing, said plainly, because "no sound from that app" is the failure this

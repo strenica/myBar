@@ -1,5 +1,6 @@
 import AppKit
 import CoreAudio
+import SwiftUI
 
 /// The system output volume: the lane at the top of a mixer.
 ///
@@ -54,6 +55,57 @@ enum SystemVolume {
         else { return false }
         var level = value
         return AudioObjectSetPropertyData(device, &address, 0, nil, UInt32(MemoryLayout<Float32>.size), &level) == noErr
+    }
+}
+
+/// The output lane's value, as the slider should see it.
+///
+/// A slider bound straight to the device reads it — a CoreAudio call — on every frame it draws, and
+/// lets the device answer for where the thumb is. Measured on the AirPods here, the device is instant
+/// and exact (set 0.4732, read 0.4732), so the stutter was never the device: it was the read on the
+/// drawing path. This holds the value the user is dragging to, publishes it immediately, and writes to
+/// the device behind it, coalesced, so a drag sends a handful of writes instead of one per pixel.
+final class SystemVolumeModel: ObservableObject {
+    static let shared = SystemVolumeModel()
+
+    /// What the slider shows. The source of truth while a drag is in progress.
+    @Published var level: Double = SystemVolume.level() ?? 1
+    /// Set by the slider while the user is holding it: the device is not allowed to answer then.
+    var isEditing = false
+
+    private var pending: DispatchWorkItem?
+
+    /// A binding whose thumb moves with the drag, not with the device.
+    var binding: Binding<Double> {
+        Binding(get: { self.level }, set: { self.set($0) })
+    }
+
+    /// What the slider tells us when the thumb is picked up and let go.
+    func editing(_ isEditing: Bool) {
+        self.isEditing = isEditing
+        if isEditing { pending?.cancel() } else { SystemVolume.set(level) }
+    }
+
+    func set(_ value: Double) {
+        let clamped = min(1, max(0, value))
+        guard clamped != level else { return }
+        level = clamped
+        pending?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            SystemVolume.set(self.level)
+        }
+        pending = work
+        // 40 ms is under a frame at 60 Hz and well under the gap between two drag events, so the
+        // device follows the drag without being written once per pixel.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.04, execute: work)
+    }
+
+    /// Adopt what the device says — the keyboard's volume keys, Control Centre, another app — as long
+    /// as the user is not dragging: the drag is the newer truth.
+    func refresh() {
+        guard !isEditing, let current = SystemVolume.level(), abs(current - level) > 0.002 else { return }
+        level = current
     }
 }
 
@@ -406,5 +458,7 @@ final class VolumeList: ObservableObject {
     private func refresh() {
         let found = AppVolumeMixer.apps()
         if found != apps { apps = found }
+        // The output lane follows the keyboard's volume keys too, when nothing is being dragged.
+        SystemVolumeModel.shared.refresh()
     }
 }

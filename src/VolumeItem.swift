@@ -8,6 +8,7 @@ import SwiftUI
 struct MixerList: View {
     @ObservedObject var settings = Settings.shared
     @ObservedObject var volume = VolumeList.shared
+    @ObservedObject var systemVolume = SystemVolumeModel.shared
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -47,7 +48,9 @@ struct MixerList: View {
                 Text("Output").font(.system(size: 10)).foregroundStyle(.secondary)
             }
             Spacer(minLength: 6)
-            SystemSlider().frame(width: 110)
+            Slider(value: systemVolume.binding, in: 0...1,
+                   onEditingChanged: { systemVolume.editing($0) })
+                .frame(width: 110)
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
@@ -109,16 +112,6 @@ struct MixerList: View {
                 }
             }
         )
-    }
-}
-
-/// The system output level as a slider, read from and written to the device itself.
-private struct SystemSlider: View {
-    var body: some View {
-        Slider(value: Binding(
-            get: { SystemVolume.level() ?? 1 },
-            set: { SystemVolume.set($0) }
-        ), in: 0...1)
     }
 }
 
