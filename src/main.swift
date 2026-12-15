@@ -34,6 +34,7 @@ if CommandLine.arguments.contains("--dump") {
     let pagerDesktops = Spaces.desktops(of: CGMainDisplayID())
     let pagerWindows = PagerList.windows(excluding: ProcessInfo.processInfo.processIdentifier)
     report += "pager=\(settings.pager) bar=\(settings.barModules.joined(separator: ",")) "
+    report += "pinned=\(settings.desktopOrder.map(String.init).joined(separator: ",")) "
     let paged = Pager.byDesktop(pagerWindows, desktops: pagerDesktops)
     let perDesktop = pagerDesktops.map { "\($0):\(paged[$0]?.count ?? 0)" }.joined(separator: " ")
     report += "desktops=\(pagerDesktops.count) active=\(Spaces.active() ?? 0) "
@@ -592,6 +593,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
                 guard let self else { return }
                 self.updateOcclusion()
+                // A desktop switched by ⌃→ or by Mission Control moves the pager's highlight with it:
+                // a highlight that waits for the next tick is a highlight that lies about which icon
+                // is the desktop in front.
+                self.updatePager()
                 if name != NSWorkspace.didActivateApplicationNotification { self.rejoinSpaces() }
             }
         }

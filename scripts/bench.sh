@@ -113,8 +113,8 @@ thousands() {
 row() { printf '  %-16s %-12s %-12s %s\n' "$1" "$2" "$3" "$4"; }
 echo
 row "" "now" "budget" "recorded"
-row "binary" "$(thousands "$BINARY") B" "$(thousands "$BUDGET_BINARY") B" "1,131,440 B"
-row "bundle" "$(thousands "$BUNDLE") KB" "$(thousands "$BUDGET_BUNDLE") KB" "2,004 KB"
+row "binary" "$(thousands "$BINARY") B" "$(thousands "$BUDGET_BINARY") B" "1,113,024 B"
+row "bundle" "$(thousands "$BUNDLE") KB" "$(thousands "$BUDGET_BUNDLE") KB" "1,984 KB"
 row "build" "${BUILD} s" "${BUDGET_BUILD} s" "6.6-9.0 s"
 row "tests" "${TESTS} s" "${BUDGET_TESTS} s" "3.4-4.4 s"
 row "render / 40" "$(thousands "$RENDER") ns" "$(thousands "$BUDGET_RENDER") ns" "about 30 us"

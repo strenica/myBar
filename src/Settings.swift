@@ -34,6 +34,7 @@ final class Settings: ObservableObject {
         static let windowResize = "windowResize"
         static let pager = "pager"
         static let barModules = "barModules"
+        static let desktopOrder = "desktopOrder"
         static let switcher = "switcher"
         static let switcherChord = "switcherChord"
         static let switcherStyle = "switcherStyle"
@@ -152,6 +153,9 @@ final class Settings: ObservableObject {
             Key.pager: false,
             // The order the bar's own modules are drawn in, left to right, before the window buttons.
             Key.barModules: ["pager"],
+            // The desktop cells in the pager, pinned by Space id: empty until the pager has seen the
+            // desktops once, and then never reordered under the user's pointer.
+            Key.desktopOrder: [Int](),
             // Off: it takes ⌘⇥ away from the Dock, and nobody should discover that by accident.
             Key.switcher: false,
             // Option-Tab, not Command-Tab: the system's own chord cannot be taken away from it here,
@@ -216,6 +220,7 @@ final class Settings: ObservableObject {
         windowResize = defaults.object(forKey: Key.windowResize) as? Bool ?? true
         pager = defaults.object(forKey: Key.pager) as? Bool ?? false
         barModules = defaults.stringArray(forKey: Key.barModules) ?? ["pager"]
+        desktopOrder = (defaults.array(forKey: Key.desktopOrder) as? [Int] ?? []).map(UInt64.init)
         appVolume = defaults.object(forKey: Key.appVolume) as? Bool ?? false
         showVolumeItem = defaults.object(forKey: Key.showVolumeItem) as? Bool ?? false
         showVolumeItem = defaults.object(forKey: Key.showVolumeItem) as? Bool ?? false
@@ -287,6 +292,7 @@ final class Settings: ObservableObject {
         windowResize = defaults.object(forKey: Key.windowResize) as? Bool ?? true
         pager = defaults.object(forKey: Key.pager) as? Bool ?? false
         barModules = defaults.stringArray(forKey: Key.barModules) ?? ["pager"]
+        desktopOrder = (defaults.array(forKey: Key.desktopOrder) as? [Int] ?? []).map(UInt64.init)
         appVolume = defaults.object(forKey: Key.appVolume) as? Bool ?? false
         showVolumeItem = defaults.object(forKey: Key.showVolumeItem) as? Bool ?? false
         showVolumeItem = defaults.object(forKey: Key.showVolumeItem) as? Bool ?? false
@@ -432,6 +438,12 @@ final class Settings: ObservableObject {
     /// The pager: a small map of the desktops in the bottom right corner.
     @Published var pager: Bool {
         didSet { defaults.set(pager, forKey: Key.pager) }
+    }
+
+    /// The desktop cells of the pager, by Space id, in the order they are drawn. Pinned: a desktop keeps
+    /// the place it was first given, whatever the window server answers later.
+    @Published var desktopOrder: [UInt64] {
+        didSet { defaults.set(desktopOrder.map(Int.init), forKey: Key.desktopOrder) }
     }
 
     /// The bar's own modules, in the order they are drawn at its left end. The pager is the first one;

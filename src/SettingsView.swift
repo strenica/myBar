@@ -591,8 +591,7 @@ struct SettingsView: View {
         .onDisappear { VolumeList.shared.stop() }
     }
 
-    /// The pager: the desktops as a row of little screens at the left end of the bar, as KDE's Pager
-    /// has it in its panel.
+    /// The pager: the desktops as a row of numbered cells at the left end of the bar.
     private var pagerPage: some View {
         Form {
             Section {
@@ -600,14 +599,13 @@ struct SettingsView: View {
                     .disabled(!Feature.pager.isUnlocked)
                 caption(Feature.pager.summary)
             }
+            Section("How it reads") {
+                caption("One cell per desktop, numbered in the order the desktops are: **1** is the first desktop, **2** the one to its right. The cell of the desktop you are looking at is filled with the accent colour.")
+                caption("The cells stay where they are. The first time the pager sees a desktop it takes a place, and from then on it keeps it — adding a desktop puts the new one on the end, removing one closes the gap, and switching desktops moves nothing.")
+                caption("A click on a cell takes you to that desktop. A click on the one you are already on does nothing, which is what the accent is for: it says «you are here».")
+            }
             Section("Where it sits") {
                 caption("At the left end of the bar, before the window buttons, as one of the bar's own modules. Its place in that order — and the order of any module added later — is on the Modules page, under **In the bar**.")
-                caption("A cell is as tall as the bar allows and as wide as the screen's shape: at the bar's usual 32 pt that is 22 by 34 pt per desktop, so the map reads as a row of little screens rather than as squares.")
-            }
-            Section("What it does") {
-                caption("Click a cell to switch to that desktop. Drag one of the little windows from one cell to another to move that window to the other desktop — the current desktop stays where it is, as it does in KDE.")
-                caption("Every window on every desktop is drawn, because the window server names them all — Accessibility only ever reports the desktop in front. The module therefore needs no Accessibility grant and no screen recording.")
-                caption("A window that will not move — a full-screen Space has no desktop to move to, and the system refuses some windows outright — leaves the desktops outlined in red for a moment rather than disappearing silently.")
             }
         }
         .formStyle(.grouped)

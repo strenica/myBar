@@ -56,24 +56,19 @@ enum Pager {
         cells.firstIndex { $0.contains(point) }
     }
 
-    /// A window's own frame, drawn inside a cell.
+    /// The order the cells are drawn in, pinned to what was there last time.
     ///
-    /// Scaled from the display's shape, so a window hugging the right edge of the screen hugs the right
-    /// edge of the cell, and cut at the cell's edge for a window that hangs off the display.
-    static func mini(_ frame: CGRect, in cell: CGRect, display: CGRect) -> CGRect {
-        guard display.width > 0, display.height > 0 else { return .null }
-        let scaleX = cell.width / display.width
-        let scaleY = cell.height / display.height
-        let box = CGRect(
-            x: cell.minX + (frame.minX - display.minX) * scaleX,
-            y: cell.minY + (frame.minY - display.minY) * scaleY,
-            width: max(2, frame.width * scaleX),
-            height: max(2, frame.height * scaleY)
-        )
-        // Cut at the cell, not inside it: a window that reaches the screen's edge reaches the cell's
-        // edge too, which is what makes the little map readable at a glance.
-        let inside = box.intersection(cell)
-        return inside.isNull ? .null : inside
+    /// "They should stay pinned, always in the same place" — so the order is not whatever the window
+    /// server happens to answer this second. A desktop seen before keeps the place it had, a desktop new
+    /// since goes on the end, and one that is gone is dropped. Switching desktops, opening a full-screen
+    /// Space or adding a desktop therefore never moves the icons already on the bar.
+    static func ordered(_ fresh: [UInt64], remembered: [UInt64]) -> [UInt64] {
+        let present = Set(fresh)
+        var seen: Set<UInt64> = []
+        // A repeat in the remembered list would be two cells for one desktop, so the set decides.
+        var result = remembered.filter { present.contains($0) && seen.insert($0).inserted }
+        for space in fresh where seen.insert(space).inserted { result.append(space) }
+        return result
     }
 
     /// The windows to draw, grouped by desktop, in the order the desktops are numbered.

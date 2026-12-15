@@ -45,8 +45,6 @@ final class PagerWatcher: ObservableObject {
     @Published var active: UInt64?
     /// The display this strip stands for: its shape gives the cells their shape.
     @Published var display: CGSize = CGSize(width: 1470, height: 956)
-    /// Set for a moment when a window would not move, so a drop that did nothing is not silent.
-    @Published var refused = false
 
     private let ownPID = ProcessInfo.processInfo.processIdentifier
     private var displayID: CGDirectDisplayID?
@@ -84,7 +82,11 @@ final class PagerWatcher: ObservableObject {
 
     private func refresh() {
         guard let displayID else { return }
-        let desktops = Spaces.desktops(of: displayID)
+        // Pinned: the order is last time's, reconciled with what is there now, so an icon never moves
+        // under the pointer.
+        let fresh = Spaces.desktops(of: displayID)
+        let desktops = Pager.ordered(fresh, remembered: Settings.shared.desktopOrder)
+        if desktops != Settings.shared.desktopOrder { Settings.shared.desktopOrder = desktops }
         let active = Spaces.currentSpace(of: displayID)
         let windows = PagerList.windows(excluding: ownPID)
         update(\.desktops, desktops)
@@ -95,91 +97,53 @@ final class PagerWatcher: ObservableObject {
     // MARK: the two gestures
 
     func switchTo(_ space: UInt64) {
-        guard let displayID else { return }
+        guard let displayID, space != active else { return }
         _ = Spaces.switchTo(space, on: displayID)
-        // Long enough for the window server to have moved, so the highlight lands on the right cell.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in self?.refresh() }
-    }
-
-    func move(_ window: CGWindowID, to space: UInt64) {
-        if Spaces.move(window, to: space) {
-            refresh()
-            return
-        }
-        // The window server will not take every window — a full-screen window has no desktop to move
-        // to, and another application's window can be refused outright. Say so rather than do nothing.
-        refused = true
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in self?.refused = false }
+        // Quickly, so the accent is on the desktop you are looking at: a highlight that lags is a
+        // highlight that lies about which icon is you. The space-change notification refreshes too, and
+        // whichever arrives first wins — `update` drops the second.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { [weak self] in self?.refresh() }
     }
 }
 
-/// The pager in the bar: one cell per desktop, the windows inside them as little rectangles, the
-/// current desktop marked, a click to switch and a drag of a window to another cell to move it there.
+/// The pager in the bar: one numbered cell per desktop, the desktop you are on filled with the accent
+/// colour, and a click to go to another.
+///
+/// Numbers rather than a picture of each desktop's windows: a cell is 22 pt tall, and at that size a
+/// window is a grey blob that says nothing. A number says which desktop it is, which is also the only
+/// thing a user can check at a glance — "the current one is lit, and it is number 2".
 struct PagerStrip: View {
-    static let space = "myBar.pager"
-
     @ObservedObject var pager: PagerWatcher
     /// The bar's own height, which is what the cells are sized from.
     let barHeight: CGFloat
 
     var body: some View {
         let size = Pager.cellSize(barHeight: barHeight, display: pager.display)
-        let cells = Pager.cells(count: pager.desktops.count, cell: size)
-        return ZStack(alignment: .topLeading) {
+        return HStack(spacing: Pager.gap) {
             ForEach(Array(pager.desktops.enumerated()), id: \.offset) { index, desktop in
-                if index < cells.count {
-                    desktopCell(index: index, desktop: desktop, frame: cells[index], cells: cells)
-                }
+                cell(index: index, desktop: desktop, size: size)
             }
         }
-        .frame(width: Pager.width(count: pager.desktops.count, cell: size), height: size.height,
-               alignment: .topLeading)
-        .coordinateSpace(name: Self.space)
-        .help("Desktops — click to switch, drag a window to another one")
+        .frame(height: size.height)
     }
 
-    private func desktopCell(index: Int, desktop: UInt64, frame: CGRect, cells: [CGRect]) -> some View {
+    private func cell(index: Int, desktop: UInt64, size: CGSize) -> some View {
         let active = pager.active == desktop
-        let windows = pager.windows[desktop] ?? []
-        return ZStack(alignment: .topLeading) {
-            RoundedRectangle(cornerRadius: 3)
-                .fill(Color.primary.opacity(active ? 0.22 : 0.10))
-            // A refused move turns every outline red for a moment: a drop that did nothing is the one
-            // thing a pager must not do silently.
-            RoundedRectangle(cornerRadius: 3)
-                .strokeBorder(pager.refused ? Color.red.opacity(0.8)
-                                            : (active ? Color.accentColor : Color.primary.opacity(0.18)),
-                              lineWidth: active || pager.refused ? 1.5 : 1)
-            ForEach(windows) { window in
-                let mini = Pager.mini(window.frame, in: CGRect(origin: .zero, size: frame.size),
-                                      display: CGRect(origin: .zero, size: pager.display))
-                if !mini.isNull {
-                    RoundedRectangle(cornerRadius: 1)
-                        .fill(Color.primary.opacity(0.5))
-                        .frame(width: mini.width, height: mini.height)
-                        .offset(x: mini.minX, y: mini.minY)
-                        // Simultaneous, and with a tap of its own: a window's rectangle covers most of
-                        // a cell — a maximized window covers nearly all of it — so a drag that took the
-                        // gesture exclusively would swallow the click that switches desktops. Measured
-                        // the hard way: clicking the middle of a cell did nothing, clicking the edge of
-                        // it worked.
-                        .simultaneousGesture(
-                            DragGesture(minimumDistance: 3, coordinateSpace: .named(Self.space))
-                                .onEnded { value in
-                                    guard let target = Pager.cell(at: value.location, cells: cells),
-                                          pager.desktops.indices.contains(target),
-                                          pager.desktops[target] != desktop else { return }
-                                    pager.move(window.id, to: pager.desktops[target])
-                                }
-                        )
-                        .onTapGesture { pager.switchTo(desktop) }
-                }
-            }
-        }
-        .frame(width: frame.width, height: frame.height)
-        .offset(x: frame.minX, y: frame.minY)
-        .contentShape(Rectangle())
-        .onTapGesture { pager.switchTo(desktop) }
-        .help("Desktop \(index + 1)")
+        let count = pager.windows[desktop]?.count ?? 0
+        return Text("\(index + 1)")
+            .font(.system(size: 10, weight: active ? .semibold : .regular))
+            .foregroundStyle(active ? Color(nsColor: .alternateSelectedControlTextColor) : .secondary)
+            .frame(width: size.width, height: size.height)
+            .background(
+                RoundedRectangle(cornerRadius: 3)
+                    .fill(active ? Color.accentColor : Color.primary.opacity(0.10))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 3)
+                    .strokeBorder(active ? Color.accentColor : Color.primary.opacity(0.18), lineWidth: 1)
+            )
+            .contentShape(RoundedRectangle(cornerRadius: 3))
+            .onTapGesture { pager.switchTo(desktop) }
+            .help("Desktop \(index + 1) — \(count) window\(count == 1 ? "" : "s")")
     }
 }

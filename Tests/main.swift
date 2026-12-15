@@ -424,20 +424,16 @@ check("a point over a cell names it, and the gap between cells names nothing",
       && Pager.cell(at: CGPoint(x: 40, y: 10), cells: strip) == 1
       && Pager.cell(at: CGPoint(x: 35, y: 10), cells: strip) == nil
       && Pager.cell(at: CGPoint(x: 200, y: 10), cells: strip) == nil)
-let bigCell = CGRect(x: 0, y: 0, width: 96, height: 62)
-let screenBox = CGRect(x: 0, y: 0, width: 1470, height: 956)
-func near(_ one: CGRect, _ other: CGRect) -> Bool {
-    abs(one.minX - other.minX) < 0.6 && abs(one.minY - other.minY) < 0.6
-        && abs(one.width - other.width) < 0.6 && abs(one.height - other.height) < 0.6
-}
-check("half the screen is half the cell",
-      near(Pager.mini(CGRect(x: 0, y: 0, width: 735, height: 478), in: bigCell, display: screenBox),
-           CGRect(x: 0, y: 0, width: 48, height: 31)))
-check("a window hanging off the right edge is cut at the cell's edge",
-      Pager.mini(CGRect(x: 1400, y: 100, width: 200, height: 100), in: bigCell, display: screenBox)
-      .maxX <= bigCell.maxX)
-check("a window is never drawn thinner than a hairline",
-      Pager.mini(CGRect(x: 10, y: 10, width: 4, height: 4), in: bigCell, display: screenBox).width > 1.5)
+check("a desktop keeps the place it was first given",
+      Pager.ordered([387, 1], remembered: [1, 387]) == [1, 387])
+check("a desktop seen for the first time goes on the end",
+      Pager.ordered([1, 387, 42], remembered: [1, 387]) == [1, 387, 42])
+check("a desktop that is gone closes its gap and the rest keep their order",
+      Pager.ordered([387, 42], remembered: [1, 387]) == [387, 42])
+check("nothing remembered yet is the window server's order",
+      Pager.ordered([387, 1], remembered: []) == [387, 1])
+check("a repeat in the remembered list is not drawn twice",
+      Pager.ordered([1], remembered: [1, 1]) == [1])
 let grouped = Pager.byDesktop([
     PagerWindow(id: 1, space: 1, frame: .zero),
     PagerWindow(id: 2, space: 1, frame: .zero),

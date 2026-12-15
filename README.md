@@ -104,14 +104,15 @@ highlighted and minimized ones dimmed.
 - **Bar modules**: the strip can carry modules of its own at its left end, before the window buttons,
   in an order the settings page decides (**Modules → In the bar**) — and a module added later joins
   the end of that list rather than needing a preference edited by hand. There is one today.
-- **A pager of the desktops**, at that left end (off by default, **Modules** page): one cell
-  per desktop with the windows drawn inside it as little rectangles, the current desktop outlined in
-  the accent colour, and a click to switch to another. Each cell is as tall as the bar allows and as
-  wide as the screen's shape — 22 by 34 pt at the bar's usual 32 pt — so the desktops read as a row of
-  little screens. Drag one of those rectangles to another cell to move that window to the other
-  desktop; the current desktop stays put, the way KDE's Pager does it. It reads the window server
-  rather than Accessibility, which is what lets it show the other desktops at all, and it needs no
-  permission of any kind — no Accessibility grant, no screen recording.
+- **A pager of the desktops**, at that left end (off by default, **Modules** page): one numbered cell
+  per desktop — **1**, **2**, **3** — with the desktop in front filled in the accent colour, and a
+  click to go to another. Clicking the one you are on does nothing; that is what the accent is for.
+  Each cell is 22 × 34 pt at the bar's usual 32 pt. **The cells are pinned**: a desktop takes its
+  place the first time the pager sees it and keeps it, so adding or removing one never moves an icon
+  under the pointer, and the highlight follows a desktop change — a ⌃→ or Mission Control — at once
+  rather than at the next tick. It reads the window server rather than Accessibility, which is what
+  lets it know about the desktops you are not on, and it needs no permission of any kind — no
+  Accessibility grant, no screen recording.
 - Steps aside while a window fills the screen — a film, a browser tab gone full screen — and
   comes back when you leave. **Stay visible over full-screen video** turns exactly that off, for the
   case where you want the bar more, not less: the bar stays drawn over the picture.
@@ -315,7 +316,7 @@ modules' own pages are in the same list, so a module is one click from being tur
 | Move | Grab | Anywhere in the window | **Anywhere in the window** (Alt-drag as Windows and Linux have it), or **Title bar only** — the same top band the double-click rule recognises — to leave the content of every window alone. Title bar only also leaves the chord double-click to the title bar, where the double-click rule is on it anyway. |
 | Switcher | Switch windows from the keyboard | off | Hold Option, tap Tab: a panel of the windows on this screen, on this desktop, in front-window-first bar order. Tab again to move, Shift-Tab to go back, release Option to switch, Escape to stay. Needs the same Accessibility grant as the bar, and nothing else. |
 | Switcher | Trigger | Option + Tab | **Option + Tab** or **Command + Tab**. Option-Tab is claimed by nothing, so it needs no suppressing. Command-Tab is macOS's own and no event tap can take it, so choosing it switches the symbolic hotkey behind it (1) off while the module is on that chord — and puts it back when the chord or the module changes, when the bar quits, and when the uninstall script runs. It is the only thing this app changes outside its own preferences. |
-| Pager | Show the desktops in the bar | off | A cell per desktop with its windows drawn inside it, at the left end of the bar. Click a cell to switch to that desktop; drag a little window from one cell to another to move it there. Reads the window server, so it shows the windows on desktops you are not looking at — Accessibility only ever reports the one in front. Needs no permission at all. |
+| Pager | Show the desktops in the bar | off | A numbered cell per desktop at the left end of the bar, the current one filled with the accent colour; a click switches. The cells keep their places for good, and a click on the cell of the desktop you are already on does nothing. Reads the window server, so it knows about desktops you are not looking at — Accessibility only ever reports the one in front. Needs no permission at all. |
 | Modules | In the bar | the desktops | The bar's own modules, in the order they are drawn at its left end, with an arrow each way to move one. A module that is switched off is listed as `off` and not drawn. A module added in a later version joins the end of this list on its own. |
 | Switcher | Layout | List | **List** — icon, title and application per row, stacked — **Cards** — one card per window, left to right, icon above the title — **Icons** — large icons in one row, with the selected window named underneath — **Grid** — the same icons wrapped into rows of five — or **Previews** — each window's picture with its title underneath and the application's own icon in the picture's top-left corner, the shape Alt-Tab has on Windows, one ScreenCaptureKit frame per window at the size the tile draws, captured after the panel opens (the icon fills the whole tile, centred, until the picture arrives, and stands in for good if Screen Recording is off). A drawing, not a behaviour: the keys work the same in every one. The panel is sized to the layout and to the screen it opens on, and windows that do not fit are on the next page. |
 | Switcher | Order | As they come | **As they come** — the window in front, then the rest in the order their applications are running — or **Most recent** — the application you were last in, then the one before that, each application's windows with the window in front first. macOS keeps no history of its own, so the order is recorded from the bar's launch: every activation, and every switch the panel makes. |
