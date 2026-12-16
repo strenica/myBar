@@ -354,8 +354,9 @@ struct SettingsView: View {
                           detail: launcherDetail)
             }
             Section("In the bar") {
-                // The order the bar draws its own modules in, left to right. One entry today; the list
-                // is what makes a second one a setting rather than a rebuild.
+                // The order the bar draws its own modules in, left to right — and the state each one is
+                // in, as a button: the module's own switch is a page away, and "shown" beside an icon is
+                // where a person looks to take it off the bar.
                 ForEach(Array(BarModule.ordered(settings.barModules).enumerated()), id: \.element) { index, module in
                     HStack(spacing: 8) {
                         Image(systemName: module.symbol)
@@ -364,9 +365,19 @@ struct SettingsView: View {
                             .foregroundStyle(.secondary)
                         Text(module.title)
                         Spacer()
-                        Text(isOn(module) ? "shown" : "off")
-                            .font(.system(size: 10))
-                            .foregroundStyle(isOn(module) ? Color.accentColor : Color.secondary)
+                        Button {
+                            setOn(module, !isOn(module))
+                        } label: {
+                            Text(isOn(module) ? "shown" : "hidden")
+                                .font(.system(size: 10, weight: .medium))
+                                .foregroundStyle(isOn(module) ? Color.accentColor : Color.secondary)
+                                .frame(minWidth: 44)
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.mini)
+                        .help(isOn(module)
+                              ? "Take this module off the bar"
+                              : "Put this module back on the bar")
                         Button {
                             move(module, by: -1)
                         } label: {
@@ -384,6 +395,7 @@ struct SettingsView: View {
                     }
                 }
                 caption("The bar's own modules sit at its left end, before the window buttons. This is the order they are drawn in, and a module added later joins the end of the list rather than needing a preference edited by hand.")
+                caption("shown and hidden are the module's own switch, the same one on its page: a click takes the module off the bar without losing its settings, and puts it back where it was in this order.")
             }
             Section {
                 caption("Each module is its own switch on its own page, and nothing on this one is on unless you turn it on: taking a chord away from every application, taking a keyboard chord away from the system and capturing an application's sound are all things nobody should discover by accident.")
@@ -409,6 +421,15 @@ struct SettingsView: View {
         case 0: return "No shortcuts yet."
         case 1: return "One shortcut."
         default: return "\(settings.launchers.count) shortcuts."
+        }
+    }
+
+    /// Switch a bar module on or off from the list: the same setting its own page edits, so the two
+    /// cannot disagree.
+    private func setOn(_ module: BarModule, _ on: Bool) {
+        switch module {
+        case .pager: settings.pager = on
+        case .launcher: settings.launcher = on
         }
     }
 
