@@ -13,6 +13,8 @@ struct SettingsView: View {
     // SwiftUI macro plugin, so `@State` fails to expand and nothing that imports SwiftUI compiles.
     @StateObject private var nav = Navigation()
     @ObservedObject private var access = SystemAccess.shared
+    /// Listening for the chord the user wants on a launcher row.
+    @StateObject private var chords = ChordRecorder()
 
     /// The size the window is made: the one number the window and the view both use.
     static let size = CGSize(width: 660, height: 540)
@@ -400,12 +402,13 @@ struct SettingsView: View {
         }
     }
 
-    /// What the modules page says the launcher has in it: the count, or that it has nothing yet.
+    /// What the modules page says the launcher has in it. The chords themselves are on the page: they
+    /// are the user's now, and a list of five of them does not belong in a one-line detail.
     private var launcherDetail: String {
         switch settings.launchers.count {
         case 0: return "No shortcuts yet."
-        case 1: return "One shortcut, on ⌃⌥1."
-        default: return "\(settings.launchers.count) shortcuts, on ⌃⌥1 to ⌃⌥\(settings.launchers.count)."
+        case 1: return "One shortcut."
+        default: return "\(settings.launchers.count) shortcuts."
         }
     }
 
@@ -646,17 +649,29 @@ struct SettingsView: View {
                 }
                 Button("Add a shortcut") { addLauncher() }
                     .disabled(!Feature.launcher.isUnlocked || settings.launchers.count >= Launcher.slots)
-                caption("A shortcut's chord is its number: the first in this list is ⌃⌥1, the next ⌃⌥2, up to ⌃⌥9. The chord is taken from whichever application is in front — which is why it is Control-Option and not a Command chord that an editor already uses.")
+                caption("A shortcut's chord is its own: click the chord and press what you want — ⌘E, ⌥⌘T, Control-Option-1, whatever. Escape gives up, and a chord needs a modifier, because a bare letter belongs to every application.")
+                caption("The chord is taken from whichever application is in front, which is the point and the price: while the module is on, ⌘E belongs to this shortcut everywhere — Use Selection for Find included.")
             }
             Section("What a window is") {
                 caption("A window is a folder opened with an application — the same thing the Finder does when you open a folder with Terminal, or a terminal emulator when you hand it a directory. Nothing is controlled and nothing has to be granted: the window belongs to the application that made it.")
-                caption("Terminal and editors answer every request with a window, so a count of three is three windows. Finder answers a folder it already has a window for by bringing that window forward — on whichever desktop it sits — so two Finder windows are two shortcuts with two folders.")
+                caption("Terminal and editors answer every request with a window, so a count of three is three windows, on the desktop in front.")
+                caption("Finder is the exception, and it is made to behave: a folder it already has a window for would be answered by bringing that window forward — from another desktop, by taking you there. So a Finder shortcut opens a window on an empty folder nobody shows, then points it at the folder you asked for. The window is new and on this desktop every time, at the price of one Automation grant for Finder, asked on the first press.")
             }
             Section("Where it sits") {
-                caption("The applications as a row of icons at the left end of the bar, in the order above, before the window buttons. A click on one opens what its chord would. The row's place among the bar's modules is on the Modules page, under In the bar.")
+                caption("The applications as a row of icons at the left end of the bar, in the order above, before the window buttons. A click on one opens what its chord would — the same call, so a button and a chord cannot disagree. The row's place among the bar's modules is on the Modules page, under In the bar.")
             }
         }
         .formStyle(.grouped)
+        .onChange(of: chords.captured) { capture in
+            guard let capture else { return }
+            chords.captured = nil
+            guard let index = settings.launchers.firstIndex(where: { $0.id == capture.entry }) else { return }
+            setLauncher(index) { entry in
+                entry.keyCode = Int(capture.key)
+                entry.modifiers = capture.modifiers
+            }
+        }
+        .onDisappear { chords.stop() }
     }
 
     /// One shortcut, on one line: the chord, the application, the folder, how many windows.
@@ -669,10 +684,18 @@ struct SettingsView: View {
             Image(nsImage: Launcher.icon(for: entry.bundleID))
                 .resizable()
                 .frame(width: 16, height: 16)
-            Text(Launcher.chord(index))
-                .font(.system(size: 11, weight: .medium, design: .rounded))
-                .foregroundStyle(.secondary)
-                .frame(width: 30, alignment: .leading)
+            Button {
+                chords.toggle(entry.id)
+            } label: {
+                Text(chords.waiting == entry.id
+                     ? "Press…"
+                     : Launcher.title(Launcher.chord(for: entry, at: index)))
+                    .font(.system(size: 11, weight: .medium, design: .rounded))
+                    .foregroundStyle(chords.waiting == entry.id ? Color.accentColor : Color.secondary)
+                    .frame(width: 56, alignment: .leading)
+            }
+            .buttonStyle(.borderless)
+            .help("Click, then press the chord to give this shortcut")
             Menu(Launcher.name(for: entry.bundleID)) {
                 ForEach(runningApps, id: \.bundleID) { app in
                     Button(app.name) { setLauncher(index) { $0.bundleID = app.bundleID } }

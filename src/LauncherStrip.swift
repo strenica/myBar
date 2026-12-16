@@ -31,12 +31,13 @@ struct LauncherStrip: View {
         }
         .buttonStyle(.plain)
         .help(tooltip(entry, index: index))
-        .accessibilityLabel("\(Launcher.chord(index)): open \(Launcher.name(for: entry.bundleID))")
+        .accessibilityLabel("\(Launcher.title(Launcher.chord(for: entry, at: index))): open \(Launcher.name(for: entry.bundleID))")
     }
 
     /// The chord, what it opens, and where — the three things a row of identical icons cannot say.
     private func tooltip(_ entry: LauncherEntry, index: Int) -> String {
         let windows = entry.count == 1 ? "A window" : "\(entry.count) windows"
-        return "\(Launcher.chord(index)) — \(windows) of \(Launcher.name(for: entry.bundleID)) in \(Launcher.shortened(entry.folder))"
+        let chord = Launcher.title(Launcher.chord(for: entry, at: index))
+        return "\(chord) — \(windows) of \(Launcher.name(for: entry.bundleID)) in \(Launcher.shortened(entry.folder))"
     }
 }

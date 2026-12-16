@@ -17,6 +17,17 @@ struct LauncherEntry: Codable, Identifiable, Equatable {
     var folder: String
     /// How many windows to ask for. One is the usual answer: a Finder window.
     var count: Int = 1
+    /// The key this shortcut listens for, and the modifiers held with it. Absent means the shortcut is
+    /// still on the chord its place gives it — Control-Option and its number — which is what an entry
+    /// written before the chord was the user's reads as.
+    var keyCode: Int?
+    var modifiers: UInt64?
+}
+
+/// The key and the modifiers one shortcut listens for.
+struct LauncherChord: Equatable {
+    let key: CGKeyCode
+    let modifiers: CGEventFlags
 }
 
 /// The launcher's arithmetic and its one effect.
@@ -48,14 +59,55 @@ enum Launcher {
     /// The modifiers this app has an opinion about. Caps Lock and the function bit are not among them.
     private static let considered: CGEventFlags = [.maskControl, .maskAlternate, .maskShift, .maskCommand]
 
-    /// Which slot a key and its modifiers are, or `nil` when they are not a launcher chord.
-    static func slot(of key: CGKeyCode, flags: CGEventFlags) -> Int? {
-        guard flags.intersection(considered) == Launcher.flags else { return nil }
-        return digits.firstIndex(of: key)
+    /// The chord an entry listens for: the one recorded on the settings page, or the one its place
+    /// gives it.
+    static func chord(for entry: LauncherEntry, at index: Int) -> LauncherChord {
+        guard let stored = entry.keyCode else {
+            let digit = digits[min(max(index, 0), digits.count - 1)]
+            return LauncherChord(key: digit, modifiers: Launcher.flags)
+        }
+        let stored_flags = CGEventFlags(rawValue: entry.modifiers ?? Launcher.flags.rawValue)
+        return LauncherChord(key: CGKeyCode(clamping: stored),
+                             modifiers: stored_flags.intersection(considered))
     }
 
-    /// What the chord of a slot is called, on the settings page and in a button's tooltip.
-    static func chord(_ index: Int) -> String { "⌃⌥\(index + 1)" }
+    /// Whether a key is this chord: the same key, and exactly these modifiers. Caps Lock and the
+    /// function bit are not modifiers here, and a chord pressed with one of them still counts.
+    static func matches(_ chord: LauncherChord, key: CGKeyCode, flags: CGEventFlags) -> Bool {
+        key == chord.key && flags.intersection(considered) == chord.modifiers
+    }
+
+    /// A chord as a person writes one: the modifiers in Apple's order, then the key.
+    static func title(_ chord: LauncherChord) -> String {
+        var out = ""
+        if chord.modifiers.contains(.maskControl) { out += "⌃" }
+        if chord.modifiers.contains(.maskAlternate) { out += "⌥" }
+        if chord.modifiers.contains(.maskShift) { out += "⇧" }
+        if chord.modifiers.contains(.maskCommand) { out += "⌘" }
+        return out + keyName(chord.key)
+    }
+
+    /// What a key is called. The name comes from the layout, through AppKit, so the chord is labelled
+    /// with the key that types that character on this keyboard rather than with a position.
+    static func keyName(_ key: CGKeyCode) -> String {
+        switch key {
+        case 36: return "↩"
+        case 48: return "⇥"
+        case 49: return "Space"
+        case 51: return "⌫"
+        case 53: return "Esc"
+        case 117: return "⌦"
+        case 123: return "←"
+        case 124: return "→"
+        case 125: return "↓"
+        case 126: return "↑"
+        default:
+            guard let event = CGEvent(keyboardEventSource: nil, virtualKey: key, keyDown: true),
+                  let name = NSEvent(cgEvent: event)?.charactersIgnoringModifiers,
+                  !name.isEmpty else { return "Key \(key)" }
+            return name.uppercased()
+        }
+    }
 
     /// The folder as a person writes it: `~` for home, and nothing for an entry that means home.
     static func shortened(_ path: String) -> String {
@@ -112,20 +164,25 @@ enum Launcher {
     /// Ask for the windows an entry names, and say whether the application was there to ask.
     ///
     /// LaunchServices, not AppleScript: a folder opened with an application makes the application's own
-    /// window, so there is no Automation grant to ask for, no prompt on the first press and no scripting
-    /// dictionary per application. One request per window, because a single request carrying the same
-    /// folder twice is one window — measured on this machine: two and three identical URLs in one call
-    /// opened one window each time, three separate calls to Terminal opened three.
+    /// window, so there is no Automation grant to ask for and no scripting dictionary per application.
+    /// One request per window, because a single request carrying the same folder twice is one window —
+    /// measured on this machine: two and three identical URLs in one call opened one window each time,
+    /// three separate calls to Terminal opened three.
     ///
-    /// Finder is the exception, and it is Finder's rule, not this one's: a folder it already has a
-    /// window for is brought forward instead of opened again, on whichever desktop that window sits. An
-    /// editor that opens a folder per window, and Terminal, answer every request with a window.
+    /// Everything except Finder answers with a new window on the desktop in front. Finder is the
+    /// exception and it is Finder's rule: a folder it already has a window for is brought forward
+    /// instead, on whichever desktop that window sits — so the second press of the same shortcut moves
+    /// the display to the first window rather than opening one. `FinderWindow` is the way round it.
     @discardableResult
     static func open(_ entry: LauncherEntry) -> Bool {
         guard let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: entry.bundleID) else {
             return false
         }
         let folder = folder(entry.folder)
+        if entry.bundleID == FinderWindow.bundleID {
+            for _ in 0..<max(1, entry.count) { FinderWindow.open(folder) }
+            return true
+        }
         for _ in 0..<max(1, entry.count) {
             let configuration = NSWorkspace.OpenConfiguration()
             // The chord exists to show a window: the application comes forward with it, which is also
@@ -167,12 +224,88 @@ enum Launcher {
     }
 }
 
+/// A new Finder window on the desktop in front, for a folder Finder may already be showing.
+///
+/// Both obvious paths were measured on this machine, and each fails exactly one half of what a launcher
+/// needs. `NSWorkspace.open` puts the window on the display's own desktop — but a folder Finder already
+/// has a window for is answered with that window, on whichever desktop it sits, so the second press of
+/// the same shortcut moves the display instead of opening anything. `tell application "Finder" to make
+/// new Finder window` does make a second window — and makes it on Finder's own desktop, taking the
+/// display there with it.
+///
+/// What lands here is a folder nobody is showing: open it, and the window is made on this desktop;
+/// then point that window at the real folder, which changes what it shows without moving it. Measured:
+/// the runway window arrived on the front desktop, `set target` left it there, and the display did not
+/// move.
+///
+/// The price is an Automation grant for Finder — asked once, on the first press — and a fraction of a
+/// second in which the window shows the empty runway folder before it is pointed at the real one.
+enum FinderWindow {
+    static let bundleID = "com.apple.finder"
+
+    /// How many empty folders the windows are made on, rotated so that two presses in quick succession
+    /// do not name the same one: the second would be answered with the first one's window.
+    private static let runways = 8
+    private static var nextRunway = 0
+    /// One at a time, off the main thread: the first press raises the Automation prompt, and a script
+    /// running on the main thread behind that prompt is a bar that cannot be clicked until it is
+    /// answered. `NSAppleScript` is not safe to share, so each call makes its own.
+    private static let queue = DispatchQueue(label: "myBar.finder-windows")
+
+    /// One new window showing `folder`.
+    static func open(_ folder: URL) {
+        let runway = self.runway()
+        do { try FileManager.default.createDirectory(at: runway, withIntermediateDirectories: true) }
+        catch { return }
+        guard let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) else { return }
+        let configuration = NSWorkspace.OpenConfiguration()
+        configuration.activates = true
+        NSWorkspace.shared.open([runway], withApplicationAt: app, configuration: configuration) { _, _ in
+            navigate(runway, to: folder)
+        }
+    }
+
+    private static func runway() -> URL {
+        let cache = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("myBar", isDirectory: true)
+        let name = "launch-\(nextRunway % runways)"
+        nextRunway += 1
+        return cache.appendingPathComponent(name, isDirectory: true)
+    }
+
+    /// Point the runway's window at the folder that was asked for, retrying a few times: the window is
+    /// made by another process a moment after the open is answered.
+    private static func navigate(_ runway: URL, to folder: URL, attempt: Int = 0) {
+        queue.async {
+            let script = NSAppleScript(source: """
+            tell application "Finder"
+                set theWindow to first window whose name is "\(escape(runway.lastPathComponent))"
+                set target of theWindow to (POSIX file "\(escape(folder.path))" as alias)
+            end tell
+            """)
+            var error: NSDictionary?
+            script?.executeAndReturnError(&error)
+            guard error != nil, attempt < 6 else { return }
+            queue.asyncAfter(deadline: .now() + 0.08) {
+                navigate(runway, to: folder, attempt: attempt + 1)
+            }
+        }
+    }
+
+    /// A path inside an AppleScript string literal.
+    private static func escape(_ text: String) -> String {
+        text.replacingOccurrences(of: "\\", with: "\\\\")
+            .replacingOccurrences(of: "\"", with: "\\\"")
+    }
+}
+
 /// The launcher's half of the key tap: the chords it owns, and what they open.
 ///
 /// The same tap as the switcher (`KeyTap`), at the session level, so a chord arrives whether or not an
 /// application has a claim on the key — which is also why the editor in front never sees it. That is
-/// the price of a global chord, and the reason the chords are Control-Option and a digit: nothing else
-/// on the system asks for those, so nothing is taken away from anybody.
+/// the price of a global chord, and the reason a chord belongs to the entry: ⌘E can be a launcher's,
+/// and then ⌘E is the launcher's everywhere, Use Selection for Find included. The default for a new
+/// entry is Control-Option and its number, which nothing on the system asks for.
 final class LauncherKeys {
     private let lock = NSLock()
     private var enabled = false
@@ -202,10 +335,12 @@ final class LauncherKeys {
         case .keyDown:
             // A held chord is one window, not one per repeat: an autorepeat would open a window every
             // 30 ms, which is what a stuck key would look like.
-            guard event.getIntegerValueField(.keyboardEventAutorepeat) == 0,
-                  let slot = Launcher.slot(of: key, flags: event.flags),
-                  slot < entries.count else { return pass }
-            let entry = entries[slot]
+            guard event.getIntegerValueField(.keyboardEventAutorepeat) == 0 else { return pass }
+            // The first entry whose chord this is: two rows on one chord is the settings page's
+            // problem to show, and the tap's to resolve the same way every time.
+            guard let entry = entries.enumerated().first(where: { index, entry in
+                Launcher.matches(Launcher.chord(for: entry, at: index), key: key, flags: event.flags)
+            })?.element else { return pass }
             lock.lock()
             self.held = key
             lock.unlock()

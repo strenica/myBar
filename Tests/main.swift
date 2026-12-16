@@ -1054,20 +1054,28 @@ check("more entries than chords are cut, not drawn without a key",
       Launcher.normalised((0..<20).map { LauncherEntry(bundleID: "app\($0)", folder: "~") }).count
       == Launcher.slots)
 
-check("Control-Option-1 is the first shortcut",
-      Launcher.slot(of: Launcher.digits[0], flags: Launcher.flags) == 0)
-check("every digit has a slot of its own",
-      Launcher.digits.enumerated().allSatisfy { index, key in
-          Launcher.slot(of: key, flags: Launcher.flags) == index
-      })
-check("Command-Control-Option-1 belongs to the application, not to the launcher",
-      Launcher.slot(of: Launcher.digits[0], flags: [.maskCommand, .maskControl, .maskAlternate]) == nil)
-check("Shift-Control-Option-1 is not a shortcut either",
-      Launcher.slot(of: Launcher.digits[0], flags: [.maskShift, .maskControl, .maskAlternate]) == nil)
-check("a bare 1 typed into an application is left alone",
-      Launcher.slot(of: Launcher.digits[0], flags: []) == nil)
-check("a key that is not a digit is not a shortcut",
-      Launcher.slot(of: 29, flags: Launcher.flags) == nil)
+check("an entry with no chord of its own listens on its number",
+      Launcher.chord(for: finderEntry, at: 0) == LauncherChord(key: Launcher.digits[0],
+                                                              modifiers: Launcher.flags)
+      && Launcher.chord(for: terminalEntry, at: 1) == LauncherChord(key: Launcher.digits[1],
+                                                                    modifiers: Launcher.flags))
+check("a chord pressed with exactly its modifiers is the shortcut",
+      Launcher.matches(LauncherChord(key: 14, modifiers: [.maskCommand]),
+                       key: 14, flags: [.maskCommand]))
+check("the same key with another modifier is the application's",
+      !Launcher.matches(LauncherChord(key: 14, modifiers: [.maskCommand]),
+                        key: 14, flags: [.maskCommand, .maskShift])
+      && !Launcher.matches(LauncherChord(key: 14, modifiers: [.maskCommand]),
+                           key: 14, flags: [.maskControl, .maskCommand]))
+check("a bare key is never a shortcut",
+      !Launcher.matches(LauncherChord(key: 14, modifiers: [.maskCommand]), key: 14, flags: []))
+check("Caps Lock and the function bit do not change the chord",
+      Launcher.matches(LauncherChord(key: 14, modifiers: [.maskCommand]),
+                       key: 14, flags: [.maskCommand, .maskAlphaShift, .maskSecondaryFn]))
+check("a recorded chord survives the store and is read back",
+      Launcher.decode(Launcher.encode([LauncherEntry(bundleID: "a", folder: "~", count: 1,
+                                                     keyCode: 14, modifiers: CGEventFlags.maskCommand.rawValue)]))
+      .first.map { Launcher.chord(for: $0, at: 3) } == LauncherChord(key: 14, modifiers: [.maskCommand]))
 
 check("home is the folder of an entry that names none",
       Launcher.folder("") == URL(fileURLWithPath: NSHomeDirectory())
@@ -1078,8 +1086,15 @@ check("home reads as a tilde and a stranger's folder keeps its path",
       Launcher.shortened(NSHomeDirectory()) == "~"
       && Launcher.shortened(NSHomeDirectory() + "/Desktop") == "~/Desktop"
       && Launcher.shortened("/tmp") == "/tmp")
-check("the chord a slot is called is its number",
-      Launcher.chord(0) == "⌃⌥1" && Launcher.chord(Launcher.slots - 1) == "⌃⌥9")
+check("a chord is written the way a menu writes one",
+      Launcher.title(LauncherChord(key: Launcher.digits[0], modifiers: Launcher.flags)) == "⌃⌥1"
+      && Launcher.title(LauncherChord(key: 14, modifiers: [.maskCommand])) == "⌘" + Launcher.keyName(14)
+      && Launcher.title(LauncherChord(key: 17, modifiers: [.maskControl, .maskAlternate,
+                                                          .maskShift, .maskCommand])) == "⌃⌥⇧⌘" + Launcher.keyName(17))
+check("the keys that are not letters are still named",
+      Launcher.keyName(53) == "Esc" && Launcher.keyName(49) == "Space")
+check("a letter is named by the layout, not by a table",
+      Launcher.keyName(14).count == 1)
 
 if failures == 0 {
     print("all tests passed")

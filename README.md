@@ -116,13 +116,16 @@ highlighted and minimized ones dimmed.
   Accessibility grant, no screen recording.
 - **A launcher of windows** (off by default, **Modules** page): a shortcut per application that opens
   a window of it — a Finder window on a folder, a terminal in one, three of them if the entry asks for
-  three — on the desktop you are on, with the application brought forward. A window here is *a folder
-  opened with an application*: LaunchServices opens the folder and the application makes its own
-  window, so nothing is controlled and nothing is granted — no Automation prompt, no scripting
-  dictionary per application. The chords are ⌃⌥ and the shortcut's number, and the same shortcuts are
-  a row of application icons at the bar's left end, for a click instead of a chord. Terminal and
-  editors answer every request with a window; Finder answers a folder it already has a window for by
-  bringing that window forward, so two Finder windows are two entries with two folders.
+  three — **on the desktop you are on**, with the application brought forward. **The chord is yours**:
+  click it on the Launcher page and press ⌘E, ⌥⌘T, Control-Option-1, whatever; it is taken from every
+  application while the module is on, so ⌘E stops being Use Selection for Find everywhere. The same
+  shortcuts are a row of application icons at the bar's left end, for a click instead of a chord.
+  A window is *a folder opened with an application*, which is how Terminal, iTerm, Zed and the editors
+  answer every press with a new window on the desktop in front. **Finder is the exception** — it
+  answers a folder it already has a window for by bringing that window forward, from another desktop
+  by taking you there — so a Finder shortcut opens a window on an empty folder nobody shows and then
+  points it at the folder you asked for: a new window here every press, at the price of one Automation
+  grant for Finder, asked once.
 - Steps aside while a window fills the screen — a film, a browser tab gone full screen — and
   comes back when you leave. **Stay visible over full-screen video** turns exactly that off, for the
   case where you want the bar more, not less: the bar stays drawn over the picture.
@@ -327,8 +330,8 @@ modules' own pages are in the same list, so a module is one click from being tur
 | Switcher | Switch windows from the keyboard | off | Hold Option, tap Tab: a panel of the windows on this screen, on this desktop, in front-window-first bar order. Tab again to move, Shift-Tab to go back, release Option to switch, Escape to stay. Needs the same Accessibility grant as the bar, and nothing else. |
 | Switcher | Trigger | Option + Tab | **Option + Tab** or **Command + Tab**. Option-Tab is claimed by nothing, so it needs no suppressing. Command-Tab is macOS's own and no event tap can take it, so choosing it switches the symbolic hotkey behind it (1) off while the module is on that chord — and puts it back when the chord or the module changes, when the bar quits, and when the uninstall script runs. It is the only thing this app changes outside its own preferences. |
 | Pager | Show the desktops in the bar | off | A numbered cell per desktop at the left end of the bar, the current one filled with the accent colour; a click switches. The cells keep their places for good, and a click on the cell of the desktop you are already on does nothing. Reads the window server, so it knows about desktops you are not looking at — Accessibility only ever reports the one in front. Needs no permission at all. |
-| Launcher | Open windows from a shortcut | off | A shortcut per application at the bar's left end and on a chord: a folder opened with an application, which is how a window of it is made. **Nothing beyond the Accessibility grant the bar already asks for, and no Automation prompt** — LaunchServices opens the folder, the application makes its own window. The first shortcut is ⌃⌥1; the buttons in the bar work without the grant, the chords do not. |
-| Launcher | Shortcuts | none | Each row is an application, a folder and how many windows to ask for, and its chord is its place in the list: ⌃⌥1 to ⌃⌥9. The application menu lists the ones running now, with **Choose an application…** for everything else; the folder menu offers Home, Desktop, Documents and Downloads, with **Choose a folder…** for the rest. |
+| Launcher | Open windows from a shortcut | off | A shortcut per application at the bar's left end and on a chord: a folder opened with an application, which is how a window of it is made. Nothing beyond the Accessibility grant the bar already asks for, plus **one Automation grant for Finder** the first time a Finder shortcut is pressed — Finder is the one application that refuses to open a folder twice. The buttons in the bar need no grant; the chords need Accessibility. |
+| Launcher | Shortcuts | none | Each row is an application, a folder, how many windows to ask for, and its chord. **Click the chord and press the one you want** — Escape gives up, and a chord needs a modifier, because a bare letter belongs to every application. A new row starts on Control-Option and its number (⌃⌥1, ⌃⌥2 …) so it works before it is edited. The application menu lists the ones running now, with **Choose an application…** for everything else; the folder menu offers Home, Desktop, Documents and Downloads, with **Choose a folder…** for the rest. |
 | Modules | In the bar | the desktops | The bar's own modules, in the order they are drawn at its left end, with an arrow each way to move one. A module that is switched off is listed as `off` and not drawn. A module added in a later version joins the end of this list on its own. |
 | Switcher | Layout | List | **List** — icon, title and application per row, stacked — **Cards** — one card per window, left to right, icon above the title — **Icons** — large icons in one row, with the selected window named underneath — **Grid** — the same icons wrapped into rows of five — or **Previews** — each window's picture with its title underneath and the application's own icon in the picture's top-left corner, the shape Alt-Tab has on Windows, one ScreenCaptureKit frame per window at the size the tile draws, captured after the panel opens (the icon fills the whole tile, centred, until the picture arrives, and stands in for good if Screen Recording is off). A drawing, not a behaviour: the keys work the same in every one. The panel is sized to the layout and to the screen it opens on, and windows that do not fit are on the next page. |
 | Switcher | Order | As they come | **As they come** — the window in front, then the rest in the order their applications are running — or **Most recent** — the application you were last in, then the one before that, each application's windows with the window in front first. macOS keeps no history of its own, so the order is recorded from the bar's launch: every activation, and every switch the panel makes. |
