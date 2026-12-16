@@ -37,6 +37,7 @@ final class Settings: ObservableObject {
         static let launcher = "launcher"
         static let launchers = "launchers"
         static let barModules = "barModules"
+        static let hiddenModules = "hiddenModules"
         static let desktopOrder = "desktopOrder"
         static let switcher = "switcher"
         static let switcherChord = "switcherChord"
@@ -166,6 +167,9 @@ final class Settings: ObservableObject {
             Key.launchers: "[]",
             // The order the bar's own modules are drawn in, left to right, before the window buttons.
             Key.barModules: ["pager"],
+            // The modules taken off the bar itself. A drawing decision, not a switch: a hidden module is
+            // still on, and a launcher hidden here still owns its chords.
+            Key.hiddenModules: [String](),
             // The desktop cells in the pager, pinned by Space id: empty until the pager has seen the
             // desktops once, and then never reordered under the user's pointer.
             Key.desktopOrder: [Int](),
@@ -236,6 +240,7 @@ final class Settings: ObservableObject {
         launcher = defaults.object(forKey: Key.launcher) as? Bool ?? false
         launchers = Launcher.decode(defaults.string(forKey: Key.launchers) ?? "")
         barModules = defaults.stringArray(forKey: Key.barModules) ?? ["pager"]
+        hiddenModules = defaults.stringArray(forKey: Key.hiddenModules) ?? []
         desktopOrder = (defaults.array(forKey: Key.desktopOrder) as? [Int] ?? []).map(UInt64.init)
         appVolume = defaults.object(forKey: Key.appVolume) as? Bool ?? false
         showVolumeItem = defaults.object(forKey: Key.showVolumeItem) as? Bool ?? false
@@ -311,6 +316,7 @@ final class Settings: ObservableObject {
         launcher = defaults.object(forKey: Key.launcher) as? Bool ?? false
         launchers = Launcher.decode(defaults.string(forKey: Key.launchers) ?? "")
         barModules = defaults.stringArray(forKey: Key.barModules) ?? ["pager"]
+        hiddenModules = defaults.stringArray(forKey: Key.hiddenModules) ?? []
         desktopOrder = (defaults.array(forKey: Key.desktopOrder) as? [Int] ?? []).map(UInt64.init)
         appVolume = defaults.object(forKey: Key.appVolume) as? Bool ?? false
         showVolumeItem = defaults.object(forKey: Key.showVolumeItem) as? Bool ?? false
@@ -490,6 +496,13 @@ final class Settings: ObservableObject {
     /// a module added later joins the end of this list rather than needing a preference edited.
     @Published var barModules: [String] {
         didSet { defaults.set(barModules, forKey: Key.barModules) }
+    }
+
+    /// The bar's own modules that are not drawn in it. Hiding is not switching off: the module keeps
+    /// working — a hidden launcher still opens windows on its chords, a hidden pager still keeps its
+    /// places — and the order above is not touched, so showing one again puts it back where it was.
+    @Published var hiddenModules: [String] {
+        didSet { defaults.set(hiddenModules, forKey: Key.hiddenModules) }
     }
 
     /// Bundle identifiers of the applications that keep a place in the bar, left to right, whether

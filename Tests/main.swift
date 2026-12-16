@@ -454,6 +454,15 @@ check("a repeat is kept once",
       BarModule.ordered(["pager", "pager"]) == [.pager, .launcher])
 check("and every case has a name and a symbol",
       BarModule.allCases.allSatisfy { !$0.title.isEmpty && !$0.symbol.isEmpty })
+check("nothing hidden draws the whole list, in order",
+      BarModule.visible([.pager, .launcher], hidden: []) == [.pager, .launcher])
+check("a hidden module is not drawn and the rest keep their places",
+      BarModule.visible([.pager, .launcher], hidden: ["launcher"]) == [.pager]
+      && BarModule.visible([.launcher, .pager], hidden: ["launcher"]) == [.pager])
+check("an id nothing knows any more is ignored",
+      BarModule.visible([.pager, .launcher], hidden: ["nonsense"]) == [.pager, .launcher])
+check("hiding everything draws nothing at all",
+      BarModule.visible([.pager, .launcher], hidden: ["pager", "launcher"]) == [])
 
 print("the command-tab switcher")
 var switcherList = SwitchList([window(1, 10), window(2, 10), window(3, 10)])

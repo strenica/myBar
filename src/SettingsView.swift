@@ -366,18 +366,18 @@ struct SettingsView: View {
                         Text(module.title)
                         Spacer()
                         Button {
-                            setOn(module, !isOn(module))
+                            setHidden(module, !isHidden(module))
                         } label: {
-                            Text(isOn(module) ? "shown" : "hidden")
+                            Text(isHidden(module) ? "hidden" : "shown")
                                 .font(.system(size: 10, weight: .medium))
-                                .foregroundStyle(isOn(module) ? Color.accentColor : Color.secondary)
+                                .foregroundStyle(isHidden(module) ? Color.secondary : Color.accentColor)
                                 .frame(minWidth: 44)
                         }
                         .buttonStyle(.bordered)
                         .controlSize(.mini)
-                        .help(isOn(module)
-                              ? "Take this module off the bar"
-                              : "Put this module back on the bar")
+                        .help(isHidden(module)
+                              ? "Draw this module in the bar again"
+                              : "Take this module off the bar, without switching it off")
                         Button {
                             move(module, by: -1)
                         } label: {
@@ -395,7 +395,7 @@ struct SettingsView: View {
                     }
                 }
                 caption("The bar's own modules sit at its left end, before the window buttons. This is the order they are drawn in, and a module added later joins the end of the list rather than needing a preference edited by hand.")
-                caption("shown and hidden are the module's own switch, the same one on its page: a click takes the module off the bar without losing its settings, and puts it back where it was in this order.")
+                caption("shown and hidden are about the bar and nothing else: a hidden module is not drawn at its left end and keeps working — a hidden launcher still opens windows on its chords, with its icons gone. Turning a module off is its own switch, on its page. The place in the order is kept either way, so a module you show again comes back where it was.")
             }
             Section {
                 caption("Each module is its own switch on its own page, and nothing on this one is on unless you turn it on: taking a chord away from every application, taking a keyboard chord away from the system and capturing an application's sound are all things nobody should discover by accident.")
@@ -407,11 +407,8 @@ struct SettingsView: View {
 
     /// Whether a bar module is switched on: the module's own switch, asked here rather than in the
     /// module's identity, which is plain data.
-    private func isOn(_ module: BarModule) -> Bool {
-        switch module {
-        case .pager: return settings.pager
-        case .launcher: return settings.launcher
-        }
+    private func isHidden(_ module: BarModule) -> Bool {
+        settings.hiddenModules.contains(module.rawValue)
     }
 
     /// What the modules page says the launcher has in it. The chords themselves are on the page: they
@@ -424,13 +421,12 @@ struct SettingsView: View {
         }
     }
 
-    /// Switch a bar module on or off from the list: the same setting its own page edits, so the two
-    /// cannot disagree.
-    private func setOn(_ module: BarModule, _ on: Bool) {
-        switch module {
-        case .pager: settings.pager = on
-        case .launcher: settings.launcher = on
-        }
+    /// Hide a bar module, or draw it again — the bar only. The module's own switch, the one that decides
+    /// whether it does anything at all, is on its page and is not touched by this.
+    private func setHidden(_ module: BarModule, _ hidden: Bool) {
+        var list = settings.hiddenModules.filter { $0 != module.rawValue }
+        if hidden { list.append(module.rawValue) }
+        settings.hiddenModules = list
     }
 
     /// Move a bar module up or down the order the bar draws them in.

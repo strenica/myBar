@@ -334,7 +334,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // The pager: a switch starts or stops the watcher in every strip, and the order the bar draws
         // its modules in is the same kind of change — the strip is rebuilt either way.
         for change in [settings.$pager.map { _ in true }.eraseToAnyPublisher(),
-                       settings.$barModules.map { _ in true }.eraseToAnyPublisher()] {
+                       settings.$barModules.map { _ in true }.eraseToAnyPublisher(),
+                       settings.$hiddenModules.map { _ in true }.eraseToAnyPublisher()] {
             change
                 .dropFirst()
                 .removeDuplicates()
@@ -740,7 +741,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// The pager in every strip, on or off. Per strip, because the desktops belong to a display.
     private func updatePager() {
+        // Hidden in the bar is not drawn, so there is nothing to keep up to date: the watcher stops
+        // rather than reading the window server once a second for a row nobody can see.
         let on = Feature.pager.isUnlocked && settings.pager
+            && !settings.hiddenModules.contains(BarModule.pager.rawValue)
         for strip in strips {
             strip.pager.show(on, display: Self.displayID(of: strip.screen), screen: strip.screen)
         }

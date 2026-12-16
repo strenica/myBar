@@ -29,6 +29,17 @@ enum BarModule: String, CaseIterable, Identifiable {
         }
     }
 
+    /// The modules drawn in the bar: the list in its order, without the ones hidden there.
+    ///
+    /// Separate from the switches on purpose. A module's switch is what it does — the launcher's
+    /// chords, the pager's watching — and hiding is only about the strip: a launcher can open windows
+    /// on ⌘E with its icons off the bar. An id nothing knows any more is ignored, the same way
+    /// `ordered` ignores one.
+    static func visible(_ ordered: [BarModule], hidden: [String]) -> [BarModule] {
+        let taken = Set(hidden.compactMap(BarModule.init(rawValue:)))
+        return ordered.filter { !taken.contains($0) }
+    }
+
     /// The order the bar draws them in.
     ///
     /// The stored list decides the order for the modules it names. A module it does not name — one added

@@ -25,7 +25,8 @@ struct BarView: View {
         return HStack(spacing: CGFloat(settings.buttonSpacing)) {
             // The bar's own modules, left to right in the order the settings page puts them. Each one
             // is a view of its own, so a module added later is a case here and a place in the list.
-            ForEach(BarModule.ordered(settings.barModules)) { module in
+            ForEach(BarModule.visible(BarModule.ordered(settings.barModules),
+                                      hidden: settings.hiddenModules)) { module in
                 switch module {
                 case .pager:
                     if settings.pager {
