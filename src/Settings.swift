@@ -34,6 +34,8 @@ final class Settings: ObservableObject {
         static let windowResize = "windowResize"
         static let pager = "pager"
         static let pagerInstant = "pagerInstant"
+        static let launcher = "launcher"
+        static let launchers = "launchers"
         static let barModules = "barModules"
         static let desktopOrder = "desktopOrder"
         static let switcher = "switcher"
@@ -156,6 +158,12 @@ final class Settings: ObservableObject {
             // drawn on the screen. The animated one is the system's own transition, which costs half a
             // second and leaves nothing behind — the trade is the user's to make.
             Key.pagerInstant: false,
+            // Off, with nothing to open: a shortcut that takes a key from every application is exactly
+            // the kind of thing nobody should discover because an update turned it on.
+            Key.launcher: false,
+            // The shortcuts as JSON: an entry is an application, a folder and a count, and a list of
+            // them is not something a preferences dictionary spells out in three parallel arrays.
+            Key.launchers: "[]",
             // The order the bar's own modules are drawn in, left to right, before the window buttons.
             Key.barModules: ["pager"],
             // The desktop cells in the pager, pinned by Space id: empty until the pager has seen the
@@ -225,6 +233,8 @@ final class Settings: ObservableObject {
         windowResize = defaults.object(forKey: Key.windowResize) as? Bool ?? true
         pager = defaults.object(forKey: Key.pager) as? Bool ?? false
         pagerInstant = defaults.object(forKey: Key.pagerInstant) as? Bool ?? false
+        launcher = defaults.object(forKey: Key.launcher) as? Bool ?? false
+        launchers = Launcher.decode(defaults.string(forKey: Key.launchers) ?? "")
         barModules = defaults.stringArray(forKey: Key.barModules) ?? ["pager"]
         desktopOrder = (defaults.array(forKey: Key.desktopOrder) as? [Int] ?? []).map(UInt64.init)
         appVolume = defaults.object(forKey: Key.appVolume) as? Bool ?? false
@@ -298,6 +308,8 @@ final class Settings: ObservableObject {
         windowResize = defaults.object(forKey: Key.windowResize) as? Bool ?? true
         pager = defaults.object(forKey: Key.pager) as? Bool ?? false
         pagerInstant = defaults.object(forKey: Key.pagerInstant) as? Bool ?? false
+        launcher = defaults.object(forKey: Key.launcher) as? Bool ?? false
+        launchers = Launcher.decode(defaults.string(forKey: Key.launchers) ?? "")
         barModules = defaults.stringArray(forKey: Key.barModules) ?? ["pager"]
         desktopOrder = (defaults.array(forKey: Key.desktopOrder) as? [Int] ?? []).map(UInt64.init)
         appVolume = defaults.object(forKey: Key.appVolume) as? Bool ?? false
@@ -452,6 +464,20 @@ final class Settings: ObservableObject {
     /// the switch is the system's own shortcut — about half a second of slide, nothing left behind.
     @Published var pagerInstant: Bool {
         didSet { defaults.set(pagerInstant, forKey: Key.pagerInstant) }
+    }
+
+    /// The launcher: one chord per application that opens a window of it, and a row of the same
+    /// buttons in the bar.
+    @Published var launcher: Bool {
+        didSet { defaults.set(launcher, forKey: Key.launcher) }
+    }
+
+    /// The shortcuts, in the order their chords are numbered: the first opens with Control-Option-1 and
+    /// the ninth with Control-Option-9, so the chord is a place in this list rather than a setting of
+    /// its own. Normalised on the way to the store and on the way back — a preference edited by hand
+    /// cannot outgrow its chords.
+    @Published var launchers: [LauncherEntry] {
+        didSet { defaults.set(Launcher.encode(launchers), forKey: Key.launchers) }
     }
 
     /// The desktop cells of the pager, by Space id, in the order they are drawn. Pinned: a desktop keeps

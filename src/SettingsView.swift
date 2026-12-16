@@ -84,6 +84,7 @@ struct SettingsView: View {
         case .moduleSwitcher: switcherPage
         case .moduleVolume: volumePage
         case .modulePager: pagerPage
+        case .moduleLauncher: launcherPage
         case .pins: pinsPage
         case .sleep: sleepPage
         case .about: aboutPage
@@ -347,6 +348,8 @@ struct SettingsView: View {
                           detail: "A slider for each application, and the output.")
                 moduleRow(.modulePager, Feature.pager, on: settings.pager,
                           detail: "The desktops in the bottom right corner.")
+                moduleRow(.moduleLauncher, Feature.launcher, on: settings.launcher,
+                          detail: launcherDetail)
             }
             Section("In the bar") {
                 // The order the bar draws its own modules in, left to right. One entry today; the list
@@ -393,6 +396,16 @@ struct SettingsView: View {
     private func isOn(_ module: BarModule) -> Bool {
         switch module {
         case .pager: return settings.pager
+        case .launcher: return settings.launcher
+        }
+    }
+
+    /// What the modules page says the launcher has in it: the count, or that it has nothing yet.
+    private var launcherDetail: String {
+        switch settings.launchers.count {
+        case 0: return "No shortcuts yet."
+        case 1: return "One shortcut, on ⌃⌥1."
+        default: return "\(settings.launchers.count) shortcuts, on ⌃⌥1 to ⌃⌥\(settings.launchers.count)."
         }
     }
 
@@ -613,6 +626,163 @@ struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
+    }
+
+    /// The launcher: a chord per application that opens a window of it, and the same buttons in the bar.
+    private var launcherPage: some View {
+        Form {
+            Section {
+                Toggle("Open windows from a shortcut", isOn: $settings.launcher)
+                    .disabled(!Feature.launcher.isUnlocked)
+                caption(Feature.launcher.summary)
+            }
+            Section("Shortcuts") {
+                if settings.launchers.isEmpty {
+                    caption("Nothing to open yet. A shortcut is an application, a folder and how many windows to ask for.")
+                } else {
+                    ForEach(Array(settings.launchers.enumerated()), id: \.element.id) { index, entry in
+                        launcherRow(index: index, entry: entry)
+                    }
+                }
+                Button("Add a shortcut") { addLauncher() }
+                    .disabled(!Feature.launcher.isUnlocked || settings.launchers.count >= Launcher.slots)
+                caption("A shortcut's chord is its number: the first in this list is ⌃⌥1, the next ⌃⌥2, up to ⌃⌥9. The chord is taken from whichever application is in front — which is why it is Control-Option and not a Command chord that an editor already uses.")
+            }
+            Section("What a window is") {
+                caption("A window is a folder opened with an application — the same thing the Finder does when you open a folder with Terminal, or a terminal emulator when you hand it a directory. Nothing is controlled and nothing has to be granted: the window belongs to the application that made it.")
+                caption("Terminal and editors answer every request with a window, so a count of three is three windows. Finder answers a folder it already has a window for by bringing that window forward — on whichever desktop it sits — so two Finder windows are two shortcuts with two folders.")
+            }
+            Section("Where it sits") {
+                caption("The applications as a row of icons at the left end of the bar, in the order above, before the window buttons. A click on one opens what its chord would. The row's place among the bar's modules is on the Modules page, under In the bar.")
+            }
+        }
+        .formStyle(.grouped)
+    }
+
+    /// One shortcut, on one line: the chord, the application, the folder, how many windows.
+    ///
+    /// Everything on it is a menu or a control that sizes itself, and nothing is a label beside a
+    /// button: a path is longer than the row, and the first cut of this pushed the page wider than its
+    /// window — a clipped list was the result, not a truncated string.
+    private func launcherRow(index: Int, entry: LauncherEntry) -> some View {
+        HStack(spacing: 8) {
+            Image(nsImage: Launcher.icon(for: entry.bundleID))
+                .resizable()
+                .frame(width: 16, height: 16)
+            Text(Launcher.chord(index))
+                .font(.system(size: 11, weight: .medium, design: .rounded))
+                .foregroundStyle(.secondary)
+                .frame(width: 30, alignment: .leading)
+            Menu(Launcher.name(for: entry.bundleID)) {
+                ForEach(runningApps, id: \.bundleID) { app in
+                    Button(app.name) { setLauncher(index) { $0.bundleID = app.bundleID } }
+                }
+                Divider()
+                Button("Choose an application…") { chooseApplication(index) }
+            }
+            .menuStyle(.borderlessButton)
+            .fixedSize()
+            Spacer(minLength: 6)
+            Menu(Launcher.folderTitle(entry.folder)) {
+                ForEach(Self.commonFolders, id: \.path) { folder in
+                    Button(Launcher.folderTitle(folder.path)) {
+                        setLauncher(index) { $0.folder = folder.path }
+                    }
+                }
+                Divider()
+                Button("Choose a folder…") { chooseFolder(index) }
+            }
+            .menuStyle(.borderlessButton)
+            .fixedSize()
+            .help(Launcher.shortened(entry.folder))
+            Spacer(minLength: 6)
+            Text("\(entry.count)")
+                .font(.system(size: 11, design: .rounded))
+                .monospacedDigit()
+                .foregroundStyle(.secondary)
+            Stepper(value: Binding(
+                get: { entry.count },
+                set: { value in setLauncher(index) { $0.count = value } }
+            ), in: 1...Launcher.mostWindows) { EmptyView() }
+                .labelsHidden()
+                .fixedSize()
+            Button {
+                removeLauncher(entry)
+            } label: {
+                Image(systemName: "minus.circle")
+            }
+            .buttonStyle(.borderless)
+            .help("Remove this shortcut")
+        }
+        .padding(.vertical, 2)
+    }
+
+    /// The folders a shortcut is likely to want, one click away. Anything else is the panel.
+    private static var commonFolders: [URL] {
+        ["", "Desktop", "Documents", "Downloads"].map { name in
+            name.isEmpty ? URL(fileURLWithPath: NSHomeDirectory())
+                         : URL(fileURLWithPath: NSHomeDirectory() + "/" + name)
+        }
+    }
+
+    /// The applications that could answer a folder, which is what a launcher entry asks for: the ones
+    /// running now, since those are the ones a user is thinking about. **Choose an application…** is
+    /// there for everything else, and for an application that has quit.
+    private var runningApps: [(bundleID: String, name: String)] {
+        let apps = NSWorkspace.shared.runningApplications
+            .filter { $0.activationPolicy == .regular && $0.bundleIdentifier != nil }
+            .compactMap { app -> (bundleID: String, name: String)? in
+                guard let bundle = app.bundleIdentifier else { return nil }
+                return (bundle, app.localizedName ?? Launcher.name(for: bundle))
+            }
+        var seen: Set<String> = []
+        return apps.filter { seen.insert($0.bundleID).inserted }.sorted { $0.name < $1.name }
+    }
+
+    private func addLauncher() {
+        guard settings.launchers.count < Launcher.slots else { return }
+        // A new row is a Finder window on the home folder: the one every Mac can answer, so the row
+        // works before it is edited rather than being a shortcut to nowhere.
+        settings.launchers.append(LauncherEntry(bundleID: "com.apple.finder", folder: "~"))
+    }
+
+    private func removeLauncher(_ entry: LauncherEntry) {
+        settings.launchers.removeAll { $0.id == entry.id }
+    }
+
+    /// Edit one entry by its identity, not its place: a removal between two renders would otherwise
+    /// put a change on the row that took the removed one's index.
+    private func setLauncher(_ index: Int, _ change: (inout LauncherEntry) -> Void) {
+        guard settings.launchers.indices.contains(index) else { return }
+        var entry = settings.launchers[index]
+        change(&entry)
+        settings.launchers[index] = entry
+    }
+
+    private func chooseApplication(_ index: Int) {
+        let panel = NSOpenPanel()
+        panel.title = "Choose an application"
+        panel.allowedContentTypes = [.application]
+        panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = false
+        panel.directoryURL = URL(fileURLWithPath: "/Applications")
+        NSApp.activate(ignoringOtherApps: true)
+        guard panel.runModal() == .OK, let url = panel.url,
+              let bundle = Bundle(url: url)?.bundleIdentifier else { return }
+        setLauncher(index) { $0.bundleID = bundle }
+    }
+
+    private func chooseFolder(_ index: Int) {
+        let panel = NSOpenPanel()
+        panel.title = "Choose a folder"
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.allowsMultipleSelection = false
+        panel.directoryURL = Launcher.folder(settings.launchers.indices.contains(index)
+                                             ? settings.launchers[index].folder : "~")
+        NSApp.activate(ignoringOtherApps: true)
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        setLauncher(index) { $0.folder = url.path }
     }
 
     /// One line of the mixer: icon, name, slider, number.
@@ -877,6 +1047,7 @@ enum Page: String, CaseIterable {
     case moduleSwitcher
     case moduleVolume
     case modulePager
+    case moduleLauncher
     case pins
     case sleep
     case about
@@ -892,6 +1063,7 @@ enum Page: String, CaseIterable {
         case .moduleSwitcher: return "Switcher"
         case .moduleVolume: return "Volume"
         case .modulePager: return "Pager"
+        case .moduleLauncher: return "Launcher"
         case .pins: return "Pins"
         case .sleep: return "Sleep"
         case .about: return "About"
@@ -910,6 +1082,7 @@ enum Page: String, CaseIterable {
         case .moduleSwitcher: return "rectangle.on.rectangle"
         case .moduleVolume: return "speaker.wave.2"
         case .modulePager: return "rectangle.split.2x1"
+        case .moduleLauncher: return "rectangle.badge.plus"
         case .pins: return "pin"
         case .sleep: return "moon"
         case .about: return "info.circle"

@@ -445,13 +445,13 @@ check("windows are grouped by the desktop they are on, and a desktop the pager d
 
 // The bar's own modules, in the order the settings file names them.
 check("the order stored is the order drawn",
-      BarModule.ordered(["pager"]) == [.pager])
+      BarModule.ordered(["launcher", "pager"]) == [.launcher, .pager])
 check("a module the list does not name joins the end rather than vanishing",
       BarModule.ordered([]) == BarModule.allCases)
 check("an id nothing knows any more is dropped",
       BarModule.ordered(["nonsense"]) == BarModule.allCases)
 check("a repeat is kept once",
-      BarModule.ordered(["pager", "pager"]) == [.pager])
+      BarModule.ordered(["pager", "pager"]) == [.pager, .launcher])
 check("and every case has a name and a symbol",
       BarModule.allCases.allSatisfy { !$0.title.isEmpty && !$0.symbol.isEmpty })
 
@@ -1035,6 +1035,51 @@ check("a colour the defaults cannot use falls back instead of drawing nothing",
 
 check("pinning an app adds it to the pins", Pins.toggled(["a"], "b") == ["a", "b"])
 check("pinning an app that is pinned already unpins it", Pins.toggled(["a", "b"], "a") == ["b"])
+
+print("launcher")
+let finderEntry = LauncherEntry(bundleID: "com.apple.finder", folder: "~", count: 2)
+let terminalEntry = LauncherEntry(bundleID: "com.apple.Terminal", folder: "~/code", count: 3)
+check("an entry survives the store and comes back whole",
+      Launcher.decode(Launcher.encode([finderEntry, terminalEntry])) == [finderEntry, terminalEntry])
+check("a preferences value that is not a list leaves an empty module",
+      Launcher.decode("nonsense").isEmpty && Launcher.decode("").isEmpty)
+check("an entry with no application is dropped before it can be pressed",
+      Launcher.normalised([LauncherEntry(bundleID: "", folder: "~")]).isEmpty
+      && Launcher.normalised([LauncherEntry(bundleID: "  ", folder: "~")]).isEmpty)
+check("a count is held between one window and the ceiling",
+      Launcher.normalised([LauncherEntry(bundleID: "a", folder: "~", count: 0)])[0].count == 1
+      && Launcher.normalised([LauncherEntry(bundleID: "a", folder: "~", count: 99)])[0].count
+         == Launcher.mostWindows)
+check("more entries than chords are cut, not drawn without a key",
+      Launcher.normalised((0..<20).map { LauncherEntry(bundleID: "app\($0)", folder: "~") }).count
+      == Launcher.slots)
+
+check("Control-Option-1 is the first shortcut",
+      Launcher.slot(of: Launcher.digits[0], flags: Launcher.flags) == 0)
+check("every digit has a slot of its own",
+      Launcher.digits.enumerated().allSatisfy { index, key in
+          Launcher.slot(of: key, flags: Launcher.flags) == index
+      })
+check("Command-Control-Option-1 belongs to the application, not to the launcher",
+      Launcher.slot(of: Launcher.digits[0], flags: [.maskCommand, .maskControl, .maskAlternate]) == nil)
+check("Shift-Control-Option-1 is not a shortcut either",
+      Launcher.slot(of: Launcher.digits[0], flags: [.maskShift, .maskControl, .maskAlternate]) == nil)
+check("a bare 1 typed into an application is left alone",
+      Launcher.slot(of: Launcher.digits[0], flags: []) == nil)
+check("a key that is not a digit is not a shortcut",
+      Launcher.slot(of: 29, flags: Launcher.flags) == nil)
+
+check("home is the folder of an entry that names none",
+      Launcher.folder("") == URL(fileURLWithPath: NSHomeDirectory())
+      && Launcher.folder("~") == URL(fileURLWithPath: NSHomeDirectory()))
+check("a tilde is a real path",
+      Launcher.folder("~/Desktop") == URL(fileURLWithPath: NSHomeDirectory() + "/Desktop"))
+check("home reads as a tilde and a stranger's folder keeps its path",
+      Launcher.shortened(NSHomeDirectory()) == "~"
+      && Launcher.shortened(NSHomeDirectory() + "/Desktop") == "~/Desktop"
+      && Launcher.shortened("/tmp") == "/tmp")
+check("the chord a slot is called is its number",
+      Launcher.chord(0) == "⌃⌥1" && Launcher.chord(Launcher.slots - 1) == "⌃⌥9")
 
 if failures == 0 {
     print("all tests passed")

@@ -12,6 +12,7 @@ enum Feature: String, CaseIterable, Identifiable {
     case switcher
     case appVolume
     case pager
+    case launcher
 
     var id: String { rawValue }
 
@@ -21,6 +22,7 @@ enum Feature: String, CaseIterable, Identifiable {
         case .switcher: return "Switch windows from the keyboard"
         case .appVolume: return "Set a volume for each application"
         case .pager: return "A pager of the desktops"
+        case .launcher: return "Open windows from a shortcut"
         }
     }
 
@@ -32,6 +34,8 @@ enum Feature: String, CaseIterable, Identifiable {
             return "Hold the chord and tap Tab for a panel of the windows on this screen, on the current desktop: the window in front first, then the order the bar shows. Tab again to move, Shift-Tab to go back, and let go of the chord's modifier to switch. Command + Tab works by switching the system's own binding off while this module is on it; Option + Tab needs nothing from the system."
         case .pager:
             return "This display's desktops as a row of numbered cells at the left end of the bar, the one in front filled with the accent colour: a click takes you to another. The cells keep their places — a desktop seen once stays where it was — so an icon never moves under the pointer. Reads the window server, so it needs nothing from the system: no Accessibility grant, no screen recording."
+        case .launcher:
+            return "A chord per application opens a window of it: a Finder window on a folder, a terminal in one, three of them if the entry asks for three — on the desktop you are on, with the application brought forward. A window here is a folder opened with an application, so nothing is controlled and nothing new has to be granted: LaunchServices opens the folder and the application makes its own window. The buttons in the bar need nothing at all; the chords need the same Accessibility grant as everything else here. Finder answers a folder it already has a window for by bringing that window forward, so two folder windows are two entries."
         case .appVolume:
             return "One level per application, the way a Windows mixer has it: a slider for each thing that makes a sound, remembered for that application after it quits. macOS cannot do this itself — there is no per-application volume anywhere in it — so each application at less than full is captured through a CoreAudio process tap and mixed back at its own level. Needs macOS 14.2 and the audio-capture permission."
         }
@@ -44,6 +48,7 @@ enum Feature: String, CaseIterable, Identifiable {
         case .switcher: return true
         case .appVolume: return true
         case .pager: return true
+        case .launcher: return true
         }
     }
 }

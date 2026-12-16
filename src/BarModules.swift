@@ -9,18 +9,23 @@ import Foundation
 enum BarModule: String, CaseIterable, Identifiable {
     /// The desktops, as a row of little screens.
     case pager
+    /// The launcher's shortcuts, as a row of application icons: a click opens the window the chord
+    /// would.
+    case launcher
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
         case .pager: return "The desktops"
+        case .launcher: return "The launcher"
         }
     }
 
     var symbol: String {
         switch self {
         case .pager: return "rectangle.split.2x1"
+        case .launcher: return "rectangle.badge.plus"
         }
     }
 

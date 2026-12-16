@@ -31,6 +31,10 @@ struct BarView: View {
                     if settings.pager {
                         PagerStrip(pager: pager, barHeight: CGFloat(settings.barHeight))
                     }
+                case .launcher:
+                    if settings.launcher {
+                        LauncherStrip()
+                    }
                 }
             }
             if model.trusted {

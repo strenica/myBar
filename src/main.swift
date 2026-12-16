@@ -134,6 +134,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// hotkeys — the mouse rules stay at the session level, where the mouse actually works.
     private let keys = KeyTap()
     private let switcher = Switcher()
+    /// The launcher's chords, on the same tap as the switcher: Control-Option and a digit opens a
+    /// window, in whichever application is in front.
+    private let launcher = LauncherKeys()
     /// Per-application volume: one graph for every application that is not at full volume.
     private let volume = AppVolumeMixer.shared
     private var volumeWatch: Timer?
@@ -176,9 +179,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         restoreOnTermination()
         startOcclusionWatch()
         updateZoomTarget()
-        // The key tap delivers; what a key means is this module's decision.
+        // The key tap delivers; what a key means is these two modules' decision, in that order: the
+        // switcher's chord is the system's own and must see every key it owns, and the launcher only
+        // takes a key it has a shortcut for.
         keys.handler = { [weak self] type, event in
-            self?.switcher.handle(type: type, event: event) ?? Unmanaged.passUnretained(event)
+            guard let self else { return Unmanaged.passUnretained(event) }
+            if self.switcher.handle(type: type, event: event) == nil { return nil }
+            return self.launcher.handle(type: type, event: event)
+                ?? Unmanaged.passUnretained(event)
         }
         updateRules()
         // The module can be on at launch; nothing is applied until it has been asked once.
@@ -256,6 +264,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .store(in: &cancellables)
 
         settings.$switcher
+            .dropFirst()
+            .removeDuplicates()
+            .sink { [weak self] _ in DispatchQueue.main.async { self?.updateRules() } }
+            .store(in: &cancellables)
+
+        settings.$launcher
+            .dropFirst()
+            .removeDuplicates()
+            .sink { [weak self] _ in DispatchQueue.main.async { self?.updateRules() } }
+            .store(in: &cancellables)
+
+        // The list is read off the tap thread on every press, so an edit is pushed like a change of
+        // chord: the next ⌃⌥1 opens what the page says it opens.
+        settings.$launchers
             .dropFirst()
             .removeDuplicates()
             .sink { [weak self] _ in DispatchQueue.main.async { self?.updateRules() } }
@@ -739,6 +761,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // on, its chord is what has to be held, and the option under it decides whether it answers.
         let resizer = mover && settings.windowResize
         let switching = Feature.switcher.isUnlocked && settings.switcher
+        let launching = Feature.launcher.isUnlocked && settings.launcher
         mouse.move.update(chord: settings.windowMoveChord, reach: settings.windowMoveReach,
                           zoomsDoubleClicks: settings.doubleClickZoom,
                           focusOnDrag: settings.windowMoveFocus, enabled: mover)
@@ -747,6 +770,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         switcher.configure(enabled: switching, chord: settings.switcherChord,
                            style: settings.switcherStyle, entry: settings.switcherEntries,
                            order: settings.switcherOrder)
+        // A shortcut's chord is its place in the list, so the list itself is what the tap holds.
+        launcher.configure(enabled: launching, entries: settings.launchers)
         // Two taps, two levels, two reasons: the mouse one sits where a mouse event is still a mouse
         // event, the key one upstream of the system's hotkeys. Each runs only while a rule of its own
         // kind wants it.
@@ -761,7 +786,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let takesSystemShortcut = switching && settings.switcherChord.takesSystemShortcut
         SystemHotKey.setEnabled(SystemHotKey.appSwitcher, !takesSystemShortcut)
 
-        if switching {
+        // One tap, two modules: it runs while either wants a key, and stops when neither does.
+        if switching || launching {
             keys.start()
         } else {
             keys.stop()
