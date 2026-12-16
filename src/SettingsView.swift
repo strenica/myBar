@@ -599,6 +599,10 @@ struct SettingsView: View {
                     .disabled(!Feature.pager.isUnlocked)
                 caption(Feature.pager.summary)
             }
+            Section("Switching") {
+                Toggle("Switch instantly", isOn: $settings.pagerInstant)
+                caption("Off, a click on a cell is the system's own «move a space»: about half a second of slide, and the desktop you left is gone. On, the switch is a straight request to the window server — it lands at once, but the desktop you came from stays drawn behind this one, around the edges of the window in front, until something else switches desktops.")
+            }
             Section("How it reads") {
                 caption("One cell per desktop, numbered in the order the desktops are: **1** is the first desktop, **2** the one to its right. The cell of the desktop you are looking at is filled with the accent colour.")
                 caption("The cells stay where they are. The first time the pager sees a desktop it takes a place, and from then on it keeps it — adding a desktop puts the new one on the end, removing one closes the gap, and switching desktops moves nothing.")

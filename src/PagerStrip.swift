@@ -115,10 +115,16 @@ final class PagerWatcher: ObservableObject {
         guard let displayID, space != active, let from = active else { return }
         switchTickets &+= 1
         let ticket = switchTickets
-        // Quickly, so the accent is on the desktop you are looking at: a highlight that lags is a
-        // highlight that lies about which icon is you. The space-change notification refreshes too, and
-        // whichever arrives first wins — `update` drops the second.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { [weak self] in self?.refresh() }
+        // The instant switch, for anyone who wants the speed more than a finished screen: a straight
+        // request to the window server that arrives at once and leaves the desktop being left drawn
+        // behind this one (see `SwitchKeys` for that measurement). The setting says so, because nothing
+        // in a click can hint at the difference.
+        if Settings.shared.pagerInstant {
+            _ = Spaces.switchTo(space, on: displayID)
+            refreshSoon(ticket)
+            return
+        }
+        refreshSoon(ticket)
         // The system's own switch, one desktop at a time, because the window server's private call does
         // not finish the move — see `SwitchKeys` for the measurement.
         let order = desktops
@@ -134,6 +140,16 @@ final class PagerWatcher: ObservableObject {
         // ceiling: a desktop list a second out of date costs a step or two, never the wrong desktop.
         press(Move(wanted: space, display: displayID, ticket: ticket, forward: there > here,
                    remaining: order.count, lastSeen: from, presses: 0))
+    }
+
+    /// A refresh a moment later, so the accent is on the desktop you are looking at: a highlight that
+    /// lags is a highlight that lies about which icon is you. The space-change notification refreshes
+    /// too, and whichever arrives first wins — `update` drops the second.
+    private func refreshSoon(_ ticket: Int) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { [weak self] in
+            guard let self, self.switchTickets == ticket else { return }
+            self.refresh()
+        }
     }
 
     /// One press, then a look at where the display went.

@@ -33,6 +33,7 @@ final class Settings: ObservableObject {
         static let windowMoveFocus = "windowMoveFocus"
         static let windowResize = "windowResize"
         static let pager = "pager"
+        static let pagerInstant = "pagerInstant"
         static let barModules = "barModules"
         static let desktopOrder = "desktopOrder"
         static let switcher = "switcher"
@@ -151,6 +152,10 @@ final class Settings: ObservableObject {
             // Off: a pager is a thing you ask for. On a Mac with one desktop it would draw a single cell
             // and say nothing.
             Key.pager: false,
+            // Off: the instant switch is the window server call that leaves the desktop you came from
+            // drawn on the screen. The animated one is the system's own transition, which costs half a
+            // second and leaves nothing behind — the trade is the user's to make.
+            Key.pagerInstant: false,
             // The order the bar's own modules are drawn in, left to right, before the window buttons.
             Key.barModules: ["pager"],
             // The desktop cells in the pager, pinned by Space id: empty until the pager has seen the
@@ -219,6 +224,7 @@ final class Settings: ObservableObject {
         windowMoveFocus = defaults.object(forKey: Key.windowMoveFocus) as? Bool ?? true
         windowResize = defaults.object(forKey: Key.windowResize) as? Bool ?? true
         pager = defaults.object(forKey: Key.pager) as? Bool ?? false
+        pagerInstant = defaults.object(forKey: Key.pagerInstant) as? Bool ?? false
         barModules = defaults.stringArray(forKey: Key.barModules) ?? ["pager"]
         desktopOrder = (defaults.array(forKey: Key.desktopOrder) as? [Int] ?? []).map(UInt64.init)
         appVolume = defaults.object(forKey: Key.appVolume) as? Bool ?? false
@@ -291,6 +297,7 @@ final class Settings: ObservableObject {
         windowMoveFocus = defaults.object(forKey: Key.windowMoveFocus) as? Bool ?? true
         windowResize = defaults.object(forKey: Key.windowResize) as? Bool ?? true
         pager = defaults.object(forKey: Key.pager) as? Bool ?? false
+        pagerInstant = defaults.object(forKey: Key.pagerInstant) as? Bool ?? false
         barModules = defaults.stringArray(forKey: Key.barModules) ?? ["pager"]
         desktopOrder = (defaults.array(forKey: Key.desktopOrder) as? [Int] ?? []).map(UInt64.init)
         appVolume = defaults.object(forKey: Key.appVolume) as? Bool ?? false
@@ -438,6 +445,13 @@ final class Settings: ObservableObject {
     /// The pager: a small map of the desktops in the bottom right corner.
     @Published var pager: Bool {
         didSet { defaults.set(pager, forKey: Key.pager) }
+    }
+
+    /// Whether a click on a desktop switches instantly, at the cost the window server charges for it:
+    /// the desktop being left stays drawn behind this one until something else switches spaces. Off,
+    /// the switch is the system's own shortcut — about half a second of slide, nothing left behind.
+    @Published var pagerInstant: Bool {
+        didSet { defaults.set(pagerInstant, forKey: Key.pagerInstant) }
     }
 
     /// The desktop cells of the pager, by Space id, in the order they are drawn. Pinned: a desktop keeps
