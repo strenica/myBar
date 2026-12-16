@@ -31,5 +31,10 @@
          Volume module is switched on. -->
     <key>NSAudioCaptureUsageDescription</key>
     <string>myBar sets a volume for each application by capturing that application's audio and playing it back at the level you chose.</string>
+    <!-- A desktop switch is one press of the system's own "move a space" shortcut. The window
+         server's private call moves the display and leaves the desktop you came from drawn on it,
+         which is the one thing a pager cannot show. Asked for the first time a cell is clicked. -->
+    <key>NSAppleEventsUsageDescription</key>
+    <string>myBar switches desktops by asking System Events to press the same shortcut you would, because the window server's own call leaves the desktop you came from on the screen.</string>
 </dict>
 </plist>

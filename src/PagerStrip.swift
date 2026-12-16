@@ -99,30 +99,82 @@ final class PagerWatcher: ObservableObject {
 
     // MARK: the two gestures
 
+    /// A switch in flight: where it is going, which way round, and how many presses it still owes.
+    private struct Move {
+        let wanted: UInt64
+        let display: CGDirectDisplayID
+        let ticket: Int
+        let forward: Bool
+        var remaining: Int
+        /// Where the display was after the last look, to tell "not there yet" from "not moving".
+        var lastSeen: UInt64?
+        var presses: Int
+    }
+
     func switchTo(_ space: UInt64) {
-        guard let displayID, space != active else { return }
+        guard let displayID, space != active, let from = active else { return }
         switchTickets &+= 1
         let ticket = switchTickets
-        _ = Spaces.switchTo(space, on: displayID)
         // Quickly, so the accent is on the desktop you are looking at: a highlight that lags is a
         // highlight that lies about which icon is you. The space-change notification refreshes too, and
         // whichever arrives first wins — `update` drops the second.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { [weak self] in self?.refresh() }
-        // And a look at where the screen actually is, because the window server can move its own
-        // bookkeeping and leave the display on the desktop you came from: the cell lights up, the row
-        // changes to the new desktop's windows, and the windows you were looking at are still there and
-        // still clickable. Reported from use as desktops "carrying over apps". The window server
-        // answers this by naming the Spaces of the window on top — measured agreeing in 24 of 24
-        // healthy switches, and taking tens of milliseconds to get there — so a disagreement this late
-        // is the screen and not a transition in flight. One more press is what puts a display back on
-        // the desktop it was told about, and pressing the one already in front costs nothing: measured,
-        // 4,831 of 5,621,280 pixels changed, no transition, no flicker.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
-            guard let self, self.switchTickets == ticket, let displayID = self.displayID,
-                  Spaces.currentSpace(of: displayID) == space,
-                  Spaces.frontWindowIsOnActiveDesktop() == false else { return }
+        // The system's own switch, one desktop at a time, because the window server's private call does
+        // not finish the move — see `SwitchKeys` for the measurement.
+        let order = desktops
+        guard order.count > 1, let here = order.firstIndex(of: from),
+              let there = order.firstIndex(of: space) else {
             _ = Spaces.switchTo(space, on: displayID)
-            self.refresh()
+            return
+        }
+        // Which way round is the one that does not wrap: the shortcut stops at the last desktop rather
+        // than carrying on to the first — measured, going right from the last one moved nothing — so a
+        // pager that assumed the ring would press into a wall and then fall back to the window server.
+        // Every press is followed by a look at where the display actually is, so the count is only a
+        // ceiling: a desktop list a second out of date costs a step or two, never the wrong desktop.
+        press(Move(wanted: space, display: displayID, ticket: ticket, forward: there > here,
+                   remaining: order.count, lastSeen: from, presses: 0))
+    }
+
+    /// One press, then a look at where the display went.
+    ///
+    /// One press at a time on purpose: each one animates a desktop's width, and a press sent into an
+    /// animation is a press the window server can drop. A press that moves nothing, twice running, is a
+    /// shortcut turned off in System Settings or a permission that was refused — the window server is
+    /// asked then, and moves the display without finishing the job rather than not moving it at all.
+    ///
+    /// The first press raises the Automation prompt, and it runs off the main thread for that reason:
+    /// the answer takes as long as the user takes, and a bar frozen behind a dialog is a bar that cannot
+    /// be clicked until they come back to it.
+    private func press(_ move: Move) {
+        guard switchTickets == move.ticket else { return }
+        guard move.remaining > 0 else { refresh(); return }
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let pressed = SwitchKeys.move(forward: move.forward)
+            DispatchQueue.main.async {
+                guard let self, self.switchTickets == move.ticket,
+                      let displayID = self.displayID else { return }
+                var next = move
+                next.presses += 1
+                // Measured: the shortcut moves the display in about 690 ms and returns at about 750,
+                // so a look sooner than this reads a switch that is happening as one that did not.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
+                    guard self.switchTickets == move.ticket else { return }
+                    let now = Spaces.currentSpace(of: displayID)
+                    if now == move.wanted {
+                        self.refresh()
+                        return
+                    }
+                    next.remaining -= 1
+                    if !pressed || (now == move.lastSeen && next.presses > 1) {
+                        _ = Spaces.switchTo(move.wanted, on: displayID)
+                        self.refresh()
+                        return
+                    }
+                    next.lastSeen = now
+                    self.press(next)
+                }
+            }
         }
     }
 }
