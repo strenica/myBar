@@ -49,6 +49,9 @@ final class PagerWatcher: ObservableObject {
     private let ownPID = ProcessInfo.processInfo.processIdentifier
     private var displayID: CGDirectDisplayID?
     private var timer: Timer?
+    /// How many switches have been asked for. A check that arrives late is answering about a desktop
+    /// the user is no longer asking for.
+    private var switchTickets = 0
 
     /// Write a value only when it has changed.
     ///
@@ -98,11 +101,29 @@ final class PagerWatcher: ObservableObject {
 
     func switchTo(_ space: UInt64) {
         guard let displayID, space != active else { return }
+        switchTickets &+= 1
+        let ticket = switchTickets
         _ = Spaces.switchTo(space, on: displayID)
         // Quickly, so the accent is on the desktop you are looking at: a highlight that lags is a
         // highlight that lies about which icon is you. The space-change notification refreshes too, and
         // whichever arrives first wins — `update` drops the second.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { [weak self] in self?.refresh() }
+        // And a look at where the screen actually is, because the window server can move its own
+        // bookkeeping and leave the display on the desktop you came from: the cell lights up, the row
+        // changes to the new desktop's windows, and the windows you were looking at are still there and
+        // still clickable. Reported from use as desktops "carrying over apps". The window server
+        // answers this by naming the Spaces of the window on top — measured agreeing in 24 of 24
+        // healthy switches, and taking tens of milliseconds to get there — so a disagreement this late
+        // is the screen and not a transition in flight. One more press is what puts a display back on
+        // the desktop it was told about, and pressing the one already in front costs nothing: measured,
+        // 4,831 of 5,621,280 pixels changed, no transition, no flicker.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
+            guard let self, self.switchTickets == ticket, let displayID = self.displayID,
+                  Spaces.currentSpace(of: displayID) == space,
+                  Spaces.frontWindowIsOnActiveDesktop() == false else { return }
+            _ = Spaces.switchTo(space, on: displayID)
+            self.refresh()
+        }
     }
 }
 

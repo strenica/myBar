@@ -876,6 +876,22 @@ check("a window nothing can place keeps its button rather than becoming unreacha
 check("a drawn window on another display's desktop keeps its button",
       Spaces.isOnActiveSpace(drawn: true, spaces: [48], active: 1))
 
+// Where the screen is. The window on top of the window server's list speaks for the desktop being
+// looked at, because the list is not filtered by Space.
+func onTop(_ pid: pid_t, side: CGFloat = 900, spaces: [UInt64]) -> Spaces.Sheet {
+    Spaces.Sheet(pid: pid, layer: 0, side: side, spaces: spaces)
+}
+check("the window on top on this desktop says the screen shows it",
+      Spaces.topWindowIsOn(1, among: [onTop(2, spaces: [1])], own: 9) == true)
+check("the window on top on another desktop says the screen does not",
+      Spaces.topWindowIsOn(1, among: [onTop(2, spaces: [280])], own: 9) == false)
+check("the bar's own window is not what the screen shows",
+      Spaces.topWindowIsOn(1, among: [onTop(9, spaces: [280]), onTop(2, spaces: [1])], own: 9) == true)
+check("a menu bar strip or a palette cannot speak for a desktop",
+      Spaces.topWindowIsOn(1, among: [onTop(2, side: 32, spaces: [1])], own: 9) == nil)
+check("a window the window server cannot place leaves the screen alone",
+      Spaces.topWindowIsOn(1, among: [onTop(2, spaces: [])], own: 9) == nil)
+
 print("applications on other desktops")
 func sheet(_ pid: pid_t, layer: Int = 0, side: CGFloat = 400, spaces: [UInt64]) -> Spaces.Sheet {
     Spaces.Sheet(pid: pid, layer: layer, side: side, spaces: spaces)

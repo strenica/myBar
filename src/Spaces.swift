@@ -137,7 +137,10 @@ enum Spaces {
 
     /// Whether a window belongs on the bar while the filter is on.
     ///
-    /// - drawn: the window server is drawing it, so it is on the Space in front (or another display's)
+    /// - drawn: the window server has the window mapped. **Not** an answer about desktops: measured
+    ///   here, `.optionOnScreenOnly` names every mapped window whichever Space it is on, so being
+    ///   drawn cannot place a window, and this is only the benefit of the doubt for one whose Spaces
+    ///   cannot be read
     /// - spaces: the desktops it lives on, as far as the window server will say; empty means unknown
     ///
     /// A window with no answer is kept: a minimized window belongs to the Space it was minimized on,
@@ -199,6 +202,49 @@ enum Spaces {
         return found
     }
 
+    /// A window smaller than this cannot stand for the desktop in front: a menu bar strip, a popover,
+    /// a palette and a tooltip are all on every desktop and say nothing about which one is being
+    /// looked at.
+    static let frontWindowSide: CGFloat = 200
+
+    /// Whether the window on top is on the desktop the window server says is in front.
+    ///
+    /// The window server lists windows front to back, and the list is *not* filtered by Space:
+    /// measured here, `.optionOnScreenOnly` names every mapped window, whichever desktop it is on, so
+    /// being drawn says nothing and the Spaces have to be asked. The window on top is the answer — if
+    /// its Spaces do not include the one in front, the screen is showing another desktop.
+    ///
+    /// `nil` when nothing in the list can stand for a desktop, or when the window server will not say
+    /// which Spaces its windows are on: the caller then leaves the screen alone rather than acting on
+    /// a guess.
+    static func topWindowIsOn(_ active: UInt64, among windows: [Sheet], own: pid_t) -> Bool? {
+        for window in windows where window.pid != own {
+            guard window.layer == 0, window.side >= frontWindowSide else { continue }
+            if window.spaces.isEmpty { return nil }
+            return window.spaces.contains(active)
+        }
+        return nil
+    }
+
+    /// The same answer, asked of the window server: one list and one Spaces query, for a click rather
+    /// than for a poll.
+    static func frontWindowIsOnActiveDesktop() -> Bool? {
+        guard let active = active(), let list = Occlusion.windowServerList() else { return nil }
+        var sheets: [Sheet] = []
+        for entry in list {
+            guard let pid = entry[kCGWindowOwnerPID as String] as? pid_t,
+                  (entry[kCGWindowLayer as String] as? Int) == 0,
+                  let number = entry[kCGWindowNumber as String] as? CGWindowID else { continue }
+            let bounds = entry[kCGWindowBounds as String] as? [String: Any] ?? [:]
+            let side = min(bounds["Width"] as? CGFloat ?? 0, bounds["Height"] as? CGFloat ?? 0)
+            guard side >= frontWindowSide else { continue }
+            sheets.append(Sheet(pid: pid, layer: 0, side: side, spaces: spaces(of: number)))
+            // The top of the list decides; a handful of windows is already more than it takes.
+            if sheets.count == 8 { break }
+        }
+        return topWindowIsOn(active, among: sheets, own: getpid())
+    }
+
     /// Ask the window server about the windows of these applications, one call per window it names.
     static func sheets(among pids: Set<pid_t>) -> [Sheet] {
         guard !pids.isEmpty else { return [] }
@@ -233,6 +279,10 @@ enum Spaces {
         let active = active()
         let drawnNow = drawn()
         var lines = ["\nspaces: active=\(active.map(String.init) ?? "?")"]
+        // The one line that says whether the screen and the window server agree about where they are.
+        if let inFront = frontWindowIsOnActiveDesktop() {
+            lines.append("front: the window on top is on this desktop: \(inFront)")
+        }
         for window in windows {
             guard let id = windowID(of: window.element) else {
                 lines.append("[\(window.pid)] \(window.appName) — \(window.title) no window-server id, kept")
