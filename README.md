@@ -282,11 +282,13 @@ them go away.
 ## Settings
 
 Click the gear at the right end of the bar, or right-click the bar and choose **Settings…**.
-Changes apply as you make them. The window is a list of pages down the left — **Bar**,
-**Appearance**, **Buttons**, **Access**, **Modules**, **Move**, **Switcher**, **Volume**, **Pager**,
-**Pins**, **Sleep**, **About** — and each page holds one screen of settings, so the table below says
-which page each one is on. **Modules** lists every module with its state and opens its page; the
-modules' own pages are in the same list, so a module is one click from being turned off.
+Changes apply as you make them. The window is a list of pages down the left — **Bar**, **Appearance**,
+**Buttons**, **Access**, **Modules**, **Pins**, **Sleep**, **About** — and each page holds one screen of
+settings, so the table below says which page each one is on. The modules' own pages (**Move**,
+**Switcher**, **Volume**, **Pager**, **Launcher**) are folded under **Modules**, indented: the chevron
+beside it opens and closes the list, and a module that is switched off is not in it at all, so the list
+only ever holds pages that do something. **Modules** itself lists every module with its state and opens
+its page, which is where a module is turned back on.
 
 | Page | Setting | Default | Effect |
 | --- | --- | --- | --- |

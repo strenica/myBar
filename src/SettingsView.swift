@@ -36,7 +36,16 @@ struct SettingsView: View {
 
     private var sidebar: some View {
         VStack(alignment: .leading, spacing: 2) {
-            ForEach(Page.allCases, id: \.self) { page in
+            ForEach(Self.pages, id: \.self) { page in
+                sidebarRow(page)
+            }
+            modulesRow
+            if nav.modulesOpen {
+                ForEach(modulePages, id: \.self) { page in
+                    sidebarRow(page, indent: 14)
+                }
+            }
+            ForEach(Self.closingPages, id: \.self) { page in
                 sidebarRow(page)
             }
             Spacer(minLength: 0)
@@ -46,7 +55,76 @@ struct SettingsView: View {
         .background(Color(nsColor: .underPageBackgroundColor))
     }
 
-    private func sidebarRow(_ page: Page) -> some View {
+    /// The bar's own pages, in the order they are read.
+    private static let pages: [Page] = [.bar, .appearance, .buttons, .access]
+    private static let closingPages: [Page] = [.pins, .sleep, .about]
+
+    /// The pages of the modules, folded under **Modules**. A module's page is listed while the module is
+    /// on, and always while it is the page in front — switching a module off from its own page does not
+    /// take the page out from under the pointer. The switch itself is on the Modules page, which lists
+    /// every module whether it is on or not.
+    private static let modules: [Page] = [.moduleMove, .moduleSwitcher, .moduleVolume,
+                                          .modulePager, .moduleLauncher]
+
+    private var modulePages: [Page] {
+        Self.modules.filter { $0 == nav.page || isOn($0) }
+    }
+
+    /// Whether a module is switched on, by the page that belongs to it.
+    private func isOn(_ page: Page) -> Bool {
+        switch page {
+        case .moduleMove: return settings.windowMove
+        case .moduleSwitcher: return settings.switcher
+        case .moduleVolume: return settings.appVolume
+        case .modulePager: return settings.pager
+        case .moduleLauncher: return settings.launcher
+        default: return true
+        }
+    }
+
+    /// **Modules** with its fold: the title goes to the page, the chevron opens and closes the list of
+    /// module pages under it.
+    private var modulesRow: some View {
+        let selected = nav.page == .modules
+        return HStack(spacing: 2) {
+            Button {
+                nav.page = .modules
+            } label: {
+                HStack(spacing: 7) {
+                    Image(systemName: Page.modules.symbol)
+                        .font(.system(size: 12))
+                        .frame(width: 16)
+                    Text(Page.modules.title)
+                        .font(.system(size: 12, weight: selected ? .medium : .regular))
+                    Spacer(minLength: 0)
+                }
+                .padding(.vertical, 5)
+                .padding(.horizontal, 7)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            Button {
+                nav.modulesOpen.toggle()
+            } label: {
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 9, weight: .semibold))
+                    .rotationEffect(.degrees(nav.modulesOpen ? 0 : -90))
+                    .frame(width: 16, height: 16)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help(nav.modulesOpen ? "Fold the modules away" : "Show the modules")
+        }
+        .padding(.trailing, 4)
+        .background(
+            RoundedRectangle(cornerRadius: 6)
+                .fill(selected ? Color.accentColor : Color.clear)
+        )
+        .foregroundStyle(selected ? Color(nsColor: .alternateSelectedControlTextColor) : .primary)
+    }
+
+    /// One page in the sidebar. `indent` is what makes a module's page read as belonging to **Modules**.
+    private func sidebarRow(_ page: Page, indent: CGFloat = 0) -> some View {
         let selected = nav.page == page
         return Button {
             nav.page = page
@@ -70,6 +148,7 @@ struct SettingsView: View {
             .contentShape(RoundedRectangle(cornerRadius: 6))
         }
         .buttonStyle(.plain)
+        .padding(.leading, indent)
     }
 
     // MARK: pages
@@ -349,7 +428,7 @@ struct SettingsView: View {
                 moduleRow(.moduleVolume, Feature.appVolume, on: settings.appVolume,
                           detail: "A slider for each application, and the output.")
                 moduleRow(.modulePager, Feature.pager, on: settings.pager,
-                          detail: "The desktops in the bottom right corner.")
+                          detail: "The desktops as a row of cells.")
                 moduleRow(.moduleLauncher, Feature.launcher, on: settings.launcher,
                           detail: launcherDetail)
             }
@@ -1075,6 +1154,9 @@ struct SettingsView: View {
 /// Which page the settings window is showing.
 final class Navigation: ObservableObject {
     @Published var page: Page = .bar
+    /// Whether the modules list in the sidebar is unfolded. Session state, not a setting: it is how this
+    /// window is being used right now, and a fresh one opens with the modules in sight.
+    @Published var modulesOpen = true
 }
 
 enum Page: String, CaseIterable {
