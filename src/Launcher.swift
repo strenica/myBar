@@ -13,10 +13,19 @@ struct LauncherEntry: Codable, Identifiable, Equatable {
     var id = UUID()
     /// The application, by bundle identifier — the way a pin names one.
     var bundleID: String
-    /// The folder the window shows, or the directory a terminal starts in. Empty means home.
+    /// The folder the window shows, or the directory a terminal starts in. Empty means home. Ignored
+    /// when `url` is set: an entry opens either a folder or an address, and the address wins because it
+    /// is the one that was typed on purpose.
     var folder: String
     /// How many windows to ask for. One is the usual answer: a Finder window.
     var count: Int = 1
+    /// A web address to open with the application instead of a folder. Set means the entry is an
+    /// address: `google.com` grows an `https://` when it is opened, and the folder above is left alone.
+    var url: String?
+    /// Ask the application for a window rather than a tab: passed as `--new-window` with a request for a
+    /// new instance, which is how the Chromium browsers (Helium, Chrome, Brave, Edge) answer it. Off for
+    /// everything that would not understand it.
+    var newWindow: Bool?
     /// The key this shortcut listens for, and the modifiers held with it. Absent means the shortcut is
     /// still on the chord its place gives it — Control-Option and its number — which is what an entry
     /// written before the chord was the user's reads as.
@@ -152,6 +161,27 @@ enum Launcher {
         return normalised(entries)
     }
 
+    /// The address an entry opens, or `nil` when it opens a folder.
+    ///
+    /// A bare host grows `https://`: typing `google.com` should work, and there is no scheme it could
+    /// mean. Anything with a scheme of its own is left as it is, so `mailto:` and `http://` behave.
+    static func address(_ text: String?) -> URL? {
+        guard let text else { return nil }
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        if let url = URL(string: trimmed), url.scheme != nil { return url }
+        return URL(string: "https://" + trimmed)
+    }
+
+    /// The address as a row and a tooltip write it: without the `https://` nobody typed.
+    static func shortenedAddress(_ address: String) -> String {
+        var text = address.trimmingCharacters(in: .whitespacesAndNewlines)
+        for prefix in ["https://", "http://"] where text.hasPrefix(prefix) {
+            text.removeFirst(prefix.count)
+        }
+        return text
+    }
+
     /// The folder an entry opens. A path, with `~` honoured; empty or unreadable means home, because a
     /// window somewhere is better than a chord that does nothing.
     static func folder(_ path: String) -> URL {
@@ -178,6 +208,15 @@ enum Launcher {
         guard let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: entry.bundleID) else {
             return false
         }
+        // An address is what the entry was made for, even when the field is still empty — a row that
+        // opened the home folder in a browser because nothing had been typed yet would be a surprise.
+        if entry.url != nil {
+            guard let address = address(entry.url) else { return false }
+            for _ in 0..<max(1, entry.count) {
+                open(address, with: app, newWindow: entry.newWindow ?? false)
+            }
+            return true
+        }
         let folder = folder(entry.folder)
         if entry.bundleID == FinderWindow.bundleID {
             for _ in 0..<max(1, entry.count) { FinderWindow.open(folder) }
@@ -192,6 +231,27 @@ enum Launcher {
                                     completionHandler: nil)
         }
         return true
+    }
+
+    /// One address, in the application's own window or in a tab.
+    ///
+    /// A plain open is the system's own: measured on Helium, an address handed to a running browser is a
+    /// tab in the window in front, and no window is created. `--new-window` with a new instance is the
+    /// Chromium way of saying "a window, please" — the second instance hands its arguments to the running
+    /// browser and leaves, which is why the count is still one process afterwards. Measured the same way:
+    /// four windows before, five after, one of them the address.
+    private static func open(_ address: URL, with app: URL, newWindow: Bool) {
+        let configuration = NSWorkspace.OpenConfiguration()
+        configuration.activates = true
+        if newWindow {
+            configuration.arguments = ["--new-window", address.absoluteString]
+            configuration.createsNewApplicationInstance = true
+            NSWorkspace.shared.openApplication(at: app, configuration: configuration,
+                                               completionHandler: nil)
+        } else {
+            NSWorkspace.shared.open([address], withApplicationAt: app, configuration: configuration,
+                                    completionHandler: nil)
+        }
     }
 
     // MARK: names and icons

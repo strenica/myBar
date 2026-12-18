@@ -38,6 +38,7 @@ struct LauncherStrip: View {
     private func tooltip(_ entry: LauncherEntry, index: Int) -> String {
         let windows = entry.count == 1 ? "A window" : "\(entry.count) windows"
         let chord = Launcher.title(Launcher.chord(for: entry, at: index))
-        return "\(chord) — \(windows) of \(Launcher.name(for: entry.bundleID)) in \(Launcher.shortened(entry.folder))"
+        let target = entry.url.map(Launcher.shortenedAddress) ?? Launcher.shortened(entry.folder)
+        return "\(chord) — \(windows) of \(Launcher.name(for: entry.bundleID)) at \(target)"
     }
 }

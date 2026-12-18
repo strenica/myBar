@@ -753,6 +753,10 @@ struct SettingsView: View {
                 caption("Terminal and editors answer every request with a window, so a count of three is three windows, on the desktop in front.")
                 caption("Finder is the exception, and it is made to behave: a folder it already has a window for would be answered by bringing that window forward — from another desktop, by taking you there. So a Finder shortcut opens a window on an empty folder nobody shows, then points it at the folder you asked for. The window is new and on this desktop every time, at the price of one Automation grant for Finder, asked on the first press.")
             }
+            Section("Addresses") {
+                caption("A shortcut opens a folder or a web address: the folder menu on a row has Web address…, and the row takes the address instead — google.com is enough, the https:// is added when it opens. The address is handed to the application you chose, so a browser opens it the way it opens any link.")
+                caption("New window asks for a window rather than a tab. It is passed to the application as --new-window with a request for a new instance, which is what the Chromium browsers understand — Helium, Chrome, Brave, Edge — and each press then makes a fresh window at the address. Applications that do not take that flag are left with a tab, which is why it is a switch and not a default.")
+            }
             Section("Where it sits") {
                 caption("The applications as a row of icons at the left end of the bar, in the order above, before the window buttons. A click on one opens what its chord would — the same call, so a button and a chord cannot disagree. The row's place among the bar's modules is on the Modules page, under In the bar.")
             }
@@ -770,68 +774,112 @@ struct SettingsView: View {
         .onDisappear { chords.stop() }
     }
 
-    /// One shortcut, on one line: the chord, the application, the folder, how many windows.
+    /// One shortcut, on two lines: the chord, the application and how many windows on the first; what it
+    /// opens on the second — a folder, or a web address with the option of a window of its own.
     ///
-    /// Everything on it is a menu or a control that sizes itself, and nothing is a label beside a
-    /// button: a path is longer than the row, and the first cut of this pushed the page wider than its
-    /// window — a clipped list was the result, not a truncated string.
+    /// Everything on it is a control that sizes itself, and nothing is a label beside a button: a path is
+    /// longer than the row, and the first cut of this pushed the page wider than its window — a clipped
+    /// list was the result, not a truncated string.
     private func launcherRow(index: Int, entry: LauncherEntry) -> some View {
-        HStack(spacing: 8) {
-            Image(nsImage: Launcher.icon(for: entry.bundleID))
-                .resizable()
-                .frame(width: 16, height: 16)
-            Button {
-                chords.toggle(entry.id)
-            } label: {
-                Text(chords.waiting == entry.id
-                     ? "Press…"
-                     : Launcher.title(Launcher.chord(for: entry, at: index)))
-                    .font(.system(size: 11, weight: .medium, design: .rounded))
-                    .foregroundStyle(chords.waiting == entry.id ? Color.accentColor : Color.secondary)
-                    .frame(width: 56, alignment: .leading)
-            }
-            .buttonStyle(.borderless)
-            .help("Click, then press the chord to give this shortcut")
-            Menu(Launcher.name(for: entry.bundleID)) {
-                ForEach(runningApps, id: \.bundleID) { app in
-                    Button(app.name) { setLauncher(index) { $0.bundleID = app.bundleID } }
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 8) {
+                Image(nsImage: Launcher.icon(for: entry.bundleID))
+                    .resizable()
+                    .frame(width: 16, height: 16)
+                Button {
+                    chords.toggle(entry.id)
+                } label: {
+                    Text(chords.waiting == entry.id
+                         ? "Press…"
+                         : Launcher.title(Launcher.chord(for: entry, at: index)))
+                        .font(.system(size: 11, weight: .medium, design: .rounded))
+                        .foregroundStyle(chords.waiting == entry.id ? Color.accentColor : Color.secondary)
+                        .frame(width: 56, alignment: .leading)
                 }
-                Divider()
-                Button("Choose an application…") { chooseApplication(index) }
-            }
-            .menuStyle(.borderlessButton)
-            .fixedSize()
-            Spacer(minLength: 6)
-            Menu(Launcher.folderTitle(entry.folder)) {
-                ForEach(Self.commonFolders, id: \.path) { folder in
-                    Button(Launcher.folderTitle(folder.path)) {
-                        setLauncher(index) { $0.folder = folder.path }
+                .buttonStyle(.borderless)
+                .help("Click, then press the chord to give this shortcut")
+                Menu(Launcher.name(for: entry.bundleID)) {
+                    ForEach(runningApps, id: \.bundleID) { app in
+                        Button(app.name) { setLauncher(index) { $0.bundleID = app.bundleID } }
                     }
+                    Divider()
+                    Button("Choose an application…") { chooseApplication(index) }
                 }
-                Divider()
-                Button("Choose a folder…") { chooseFolder(index) }
-            }
-            .menuStyle(.borderlessButton)
-            .fixedSize()
-            .help(Launcher.shortened(entry.folder))
-            Spacer(minLength: 6)
-            Text("\(entry.count)")
-                .font(.system(size: 11, design: .rounded))
-                .monospacedDigit()
-                .foregroundStyle(.secondary)
-            Stepper(value: Binding(
-                get: { entry.count },
-                set: { value in setLauncher(index) { $0.count = value } }
-            ), in: 1...Launcher.mostWindows) { EmptyView() }
-                .labelsHidden()
+                .menuStyle(.borderlessButton)
                 .fixedSize()
-            Button {
-                removeLauncher(entry)
-            } label: {
-                Image(systemName: "minus.circle")
+                Spacer(minLength: 6)
+                Text("\(entry.count)")
+                    .font(.system(size: 11, design: .rounded))
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+                Stepper(value: Binding(
+                    get: { entry.count },
+                    set: { value in setLauncher(index) { $0.count = value } }
+                ), in: 1...Launcher.mostWindows) { EmptyView() }
+                    .labelsHidden()
+                    .fixedSize()
+                Button {
+                    removeLauncher(entry)
+                } label: {
+                    Image(systemName: "minus.circle")
+                }
+                .buttonStyle(.borderless)
+                .help("Remove this shortcut")
             }
-            .buttonStyle(.borderless)
-            .help("Remove this shortcut")
+            if entry.url != nil {
+                HStack(spacing: 8) {
+                    TextField("google.com", text: Binding(
+                        get: { entry.url ?? "" },
+                        set: { value in setLauncher(index) { $0.url = value } }
+                    ))
+                    .textFieldStyle(.roundedBorder)
+                    .controlSize(.small)
+                    .font(.system(size: 11))
+                    .frame(minWidth: 120, maxWidth: 280)
+                    .help("The web address this shortcut opens. google.com is enough — the https:// is added.")
+                    Toggle("New window", isOn: Binding(
+                        get: { entry.newWindow ?? false },
+                        set: { value in setLauncher(index) { $0.newWindow = value } }
+                    ))
+                    .toggleStyle(.checkbox)
+                    .controlSize(.small)
+                    .help("Ask for a window rather than a tab. Chromium browsers understand it — Helium, Chrome, Brave, Edge.")
+                    Spacer(minLength: 6)
+                    Menu {
+                        ForEach(Self.commonFolders, id: \.path) { folder in
+                            Button(Launcher.folderTitle(folder.path)) {
+                                setLauncher(index) { $0.url = nil; $0.folder = folder.path }
+                            }
+                        }
+                        Divider()
+                        Button("Choose a folder…") { chooseFolder(index) }
+                    } label: {
+                        Label("Folder", systemImage: "folder")
+                            .font(.system(size: 10))
+                    }
+                    .menuStyle(.borderlessButton)
+                    .fixedSize()
+                    .help("Open a folder with this application instead of an address")
+                }
+            } else {
+                HStack(spacing: 8) {
+                    Menu(Launcher.folderTitle(entry.folder)) {
+                        ForEach(Self.commonFolders, id: \.path) { folder in
+                            Button(Launcher.folderTitle(folder.path)) {
+                                setLauncher(index) { $0.folder = folder.path }
+                            }
+                        }
+                        Divider()
+                        Button("Choose a folder…") { chooseFolder(index) }
+                        Divider()
+                        Button("Web address…") { setLauncher(index) { $0.url = "" } }
+                    }
+                    .menuStyle(.borderlessButton)
+                    .fixedSize()
+                    .help(Launcher.shortened(entry.folder))
+                    Spacer(minLength: 6)
+                }
+            }
         }
         .padding(.vertical, 2)
     }
@@ -901,7 +949,10 @@ struct SettingsView: View {
                                              ? settings.launchers[index].folder : "~")
         NSApp.activate(ignoringOtherApps: true)
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        setLauncher(index) { $0.folder = url.path }
+        setLauncher(index) { entry in
+            entry.folder = url.path
+            entry.url = nil
+        }
     }
 
     /// One line of the mixer: icon, name, slider, number.

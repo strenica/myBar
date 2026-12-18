@@ -1100,6 +1100,24 @@ check("a chord is written the way a menu writes one",
       && Launcher.title(LauncherChord(key: 14, modifiers: [.maskCommand])) == "⌘" + Launcher.keyName(14)
       && Launcher.title(LauncherChord(key: 17, modifiers: [.maskControl, .maskAlternate,
                                                           .maskShift, .maskCommand])) == "⌃⌥⇧⌘" + Launcher.keyName(17))
+check("a bare host grows the https:// it must have meant",
+      Launcher.address("google.com") == URL(string: "https://google.com")
+      && Launcher.address("  example.com/a?b=1 ") == URL(string: "https://example.com/a?b=1"))
+check("an address that says how to open itself is left alone",
+      Launcher.address("https://example.com/x") == URL(string: "https://example.com/x")
+      && Launcher.address("http://example.com") == URL(string: "http://example.com")
+      && Launcher.address("mailto:someone@example.com") == URL(string: "mailto:someone@example.com"))
+check("an empty address is not an address",
+      Launcher.address(nil) == nil && Launcher.address("") == nil && Launcher.address("   ") == nil)
+check("the address a row shows is the one without its scheme",
+      Launcher.shortenedAddress("https://google.com") == "google.com"
+      && Launcher.shortenedAddress("http://example.com/x") == "example.com/x"
+      && Launcher.shortenedAddress("google.com") == "google.com")
+let addressEntry = LauncherEntry(bundleID: "net.imput.helium", folder: "~", count: 1,
+                                 url: "google.com", newWindow: true)
+check("an address entry survives the store with its window switch",
+      Launcher.decode(Launcher.encode([addressEntry])).first == addressEntry)
+
 check("the keys that are not letters are still named",
       Launcher.keyName(53) == "Esc" && Launcher.keyName(49) == "Space")
 check("a letter is named by the layout, not by a table",
